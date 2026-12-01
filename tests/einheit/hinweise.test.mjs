@@ -15,6 +15,7 @@ import {
   HINWEIS_FACE_EIN,
   HINWEIS_KEIN_GESICHT,
   HINWEIS_MIA_PACK_FEHLT,
+  HINWEIS_PACK_STILE,
   HINWEIS_PACK_OHNE_PATCH,
   HINWEIS_PACK_OHNE_STICKER,
   HINWEIS_WORT_OHNE_PACK,
@@ -67,7 +68,7 @@ test('Stilwahl: hoechstens ein gewoehnlicher Hinweis, Vorrang Sperre, kein Gesic
   // W21: kein Pack und ein Stil mit Woertern: "my word is MIA" vor dem allgemeinen Satz zum fehlenden Pack; ohne Woerter bleibt der allgemeine Satz
   const base = { frei: false, mitSticker: false, pack: null, faceAn: true, faceGeradeEingeschaltet: false, gesichter: null, woerterOhneThemen: false };
   assert.equal(waehleStilHinweise({ ...base, gilt: mitWort }).gewoehnlich?.text, HINWEIS_WORT_OHNE_PACK);
-  assert.equal(waehleStilHinweise({ ...base, gilt: klassisch }).gewoehnlich?.text, HINWEIS_MIA_PACK_FEHLT);
+  assert.equal(waehleStilHinweise({ ...base, gilt: klassisch }).gewoehnlich?.text, `${HINWEIS_MIA_PACK_FEHLT} ${HINWEIS_PACK_STILE}`); // Demo: ohne Pack nennt der Satz auch die Stile, die mit dem Pack kommen
   // mit Pack (ohne Sperre) bleibt F1: Wort ohne Themen erst ganz am Ende
   const mitPack = { ...base, pack: pack('stil:mia-patch', 'zensur:sticker'), frei: true, mitSticker: true, gilt: mitWort };
   assert.equal(waehleStilHinweise(mitPack).gewoehnlich, null);

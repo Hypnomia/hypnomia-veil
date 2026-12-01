@@ -36,6 +36,18 @@ export function malePlatzhalterGesicht(): HTMLCanvasElement {
   return c;
 }
 
+// Kostprobe-Gesicht (src/kostprobe.ts): das Bild auf einer deckenden Flaeche in Markenfarbe, damit auch ein Bild mit durchsichtigen Stellen nichts vom Beispielbild darunter
+// durchlaesst. Die Leinwand hat die Masse des Bilds (nie null: der Aufrufer prueft sie), der Zeichner setzt sie formatfuellend auf die Gesichtsflaeche.
+export function maleKostprobeGesicht(bild: ImageBitmap): HTMLCanvasElement {
+  const { c, ctx } = leinwand(bild.width, bild.height);
+  ctx.fillStyle = FARBEN['rosa-500'];
+  ctx.fillRect(0, 0, c.width, c.height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(bild, 0, 0);
+  return c;
+}
+
 // Ein Herz auf durchsichtigem Grund, mittig; `zeichneSticker` setzt es auf die Pastell-Flaeche (wie das Herz der Kartenbilder).
 export function maleHerz(): HTMLCanvasElement {
   const g = 256;

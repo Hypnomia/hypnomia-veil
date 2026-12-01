@@ -4,7 +4,7 @@
 // Blinken, keine Bewegung). Fehlen die Beispielbilder im Bau, zeigt sie wie vor Etappe 5 die Strichzeichnung.
 import { BEISPIELE, beispielAdresse, type BeispielKennung } from '../../beispiel';
 import type { Einstellungen } from '../../einstellungen';
-import { presetDef } from '../../preset-def';
+import { presetDef, presetDefFuerKennung } from '../../preset-def';
 import { nutztMiasGesicht } from '../../presets';
 import type { PackKurz } from '../../pack/vertrag';
 import { baueVorschauPlatz } from '../bausteine/bausteine';
@@ -167,13 +167,18 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
   });
   dialog.insertBefore(dialogSchauSatz, zu);
   platz.element.append(punkte.gruppe, hinweis, offenHinweis, schauSatz, zurueck, dialog);
+  // Der Stil, der fuer den Nutzer jetzt gilt (seine Einstellungen und sein Pack, nicht die gedachten der Schau): der Satz der Schau nennt ihn ("Right now I use ... for you"). Bei Custom "your own mix".
+  const schauStilName = (): string => {
+    const gilt = stand ? presetDef(stand.einstellungen, stand.pack).gilt : null;
+    return gilt ? (gilt.mischung ? SCHAU_TEXTE.eigeneMischung : gilt.name) : presetDefFuerKennung('mosaik').name;
+  };
   const zeigeSchauUi = (an: boolean): void => {
     schauAngezeigt = an;
     marke.hidden = !an;
     schauSatz.hidden = !an;
     dialogSchauSatz.hidden = !an;
     zurueck.hidden = !an;
-    const satz = schau ? (schau.wahl.art === 'karte' ? SCHAU_TEXTE.satzKarte : SCHAU_TEXTE.satzBaustein) : schauSatz.textContent;
+    const satz = schau ? (schau.wahl.art === 'karte' ? SCHAU_TEXTE.satzKarte(schauStilName()) : SCHAU_TEXTE.satzBaustein) : schauSatz.textContent;
     if (an && schauSatz.textContent !== satz) {
       schauSatz.textContent = satz;
       dialogSchauSatz.textContent = satz;

@@ -45,7 +45,8 @@ export const PRESET_IDS_SOLL = [
   'custom',
 ];
 // E6b: jede der zwoelf Karten hat ein Bedienelement fuer die Schau gesperrter Stile (`.preset-schau`, ohne id, nur bei gesperrter Karte sichtbar).
-export const SCHAU_KARTEN_SOLL = 12;
+// Demo-Sperre (Entscheidung 322): auch die Karte Custom hat es (ohne Pack gesperrt, mit Schau), darum dreizehn.
+export const SCHAU_KARTEN_SOLL = 13;
 export const ZONEN_SOLL = ['eyes', 'mouth', 'face', 'head', 'breast', 'genitals', 'buttocks', 'belly', 'feet', 'armpits'];
 
 // Bausteine (E4d2): Wurzel-id und die Bedienelemente darin als "Art:Kennung" (Art: Rolle, sonst Tag, bei input der Typ).

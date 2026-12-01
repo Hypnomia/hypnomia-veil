@@ -171,6 +171,8 @@ test('ganzer Durchgang mit echten Klicks: Einstellungen wie gewaehlt, einstieg f
   // d3. Style (Stilkarten und Eye bar wie heute)
   await expect(w.locator('#iv-preset-mosaik')).toBeChecked();
   await expect(w.locator('#iv-preset-mia-wort')).toBeDisabled();
+  // Demo-Sperre (Entscheidung 322): ohne Pack sind auch mosaik-wort, person-mosaik und person-blur gesperrt
+  for (const k of ['mosaik-wort', 'person-mosaik', 'person-blur']) await expect(w.locator(`#iv-preset-${k}`)).toBeDisabled();
   await expect(w.locator('#iv-stil-sperre')).toBeVisible();
   await expect(w.locator('#iv-preset-karten input[name="iv-preset"]')).toHaveCount(12); // dieselben Karten wie auf der Einstellungsseite
   await w.locator('label', { has: w.locator('#iv-preset-blur') }).click();

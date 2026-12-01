@@ -256,6 +256,13 @@ try {
   const gesperrt = [];
   for (const id of ['mia-wort', 'mia-mosaik', 'mia-mosaik-wort', 'mia-blur', 'mia-sticker', 'sticker']) gesperrt.push(await driver.findElement(By.css(`#preset-${id}`)).getAttribute('disabled'));
   pruefe(gesperrt.every((g) => g === 'true'), 'ohne Pack sind die sechs Presets mit meinem Gesicht oder meinen Stickern gesperrt');
+  // Demo-Sperre (Entscheidung 322): ohne Pack sind dazu mosaik-wort, person-mosaik, person-blur und Custom gesperrt (neun Karten und Custom), frei bleiben Mosaic, Blur und Censor bars
+  const gesperrtNeu = [];
+  for (const id of ['mosaik-wort', 'person-mosaik', 'person-blur', 'custom']) gesperrtNeu.push(await driver.findElement(By.css(`#preset-${id}`)).getAttribute('disabled'));
+  pruefe(gesperrtNeu.every((g) => g === 'true'), 'ohne Pack sind auch mosaik-wort, person-mosaik, person-blur und Custom gesperrt');
+  const frei = [];
+  for (const id of ['mosaik', 'blur', 'zensurbalken']) frei.push(await driver.findElement(By.css(`#preset-${id}`)).getAttribute('disabled'));
+  pruefe(frei.every((g) => g !== 'true'), 'ohne Pack bleiben Mosaic, Blur und Censor bars waehlbar');
   pruefe((await driver.findElement(By.css('#preset-mosaik')).isSelected()), 'Standard ohne Pack: Mosaik');
   pruefe((await text('#preset-pack-hinweis')).includes('Mia Pack'), 'Hinweis nennt das Mia Pack');
   pruefe(!(await sichtbar('#wort-themen')), 'ohne Pack keine Chips');

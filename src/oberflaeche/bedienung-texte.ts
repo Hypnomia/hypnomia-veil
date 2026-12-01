@@ -77,9 +77,12 @@ export const BAUKASTEN_TEXTE = {
 // Schau gesperrter Stile ohne Pack (E6b B8): die Marke an der Kachel, der Satz (Karte oder Baustein) und der Knopf zum Beenden. Die Schau schreibt nichts.
 export const SCHAU_TEXTE = {
   marke: 'Pack',
-  satzKarte: 'With my Pack it looks like this. Right now I use Mosaic for you.',
+  // `name`: der Stil, der jetzt gilt (Name der Definition; bei Custom "your own mix").
+  satzKarte: (name: string): string => `With my Pack it looks like this. Right now I use ${name} for you.`,
   satzBaustein: 'With my Pack it looks like this. Right now that part is Mosaic.',
   zurueck: 'Back to yours',
+  // Name des Stils im Satz der Schau, wenn Custom gilt
+  eigeneMischung: 'your own mix',
   // Name des Bedienelements einer gesperrten Karte fuer Vorleser
   kartenName: (name: string): string => `${name}, comes with my Pack, preview`,
 } as const;

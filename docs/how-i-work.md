@@ -24,16 +24,16 @@ With **Face** off, faces stay as they are, and Eyes and Mouth get the same as ev
 
 **With my stickers** needs the Mia Pack too, in a version that has my stickers in it. Everything you switched on gets a solid pastel patch with a little sticker of me in the middle, and with **My face, stickers** every face becomes mine first. The patch always covers the whole spot, even while the sticker loads or when the spot is too small for one.
 
-**Classic** works without the pack.
+**Classic:** **Mosaic**, **Blur** and **Censor bars** work without the pack. **Mosaic and words** comes with the Mia Pack. If you already picked it, I keep using it until you switch.
 
 - **Mosaic**, **Mosaic and words**, **Blur:** everything you switched on gets that. Without the pack, my word is MIA.
 - **Censor bars:** a black bar over the eyes of every face I find, always, and black over everything else you switched on.
 
 Under the cards sits the **Eye bar** switch: a black bar over the eyes of every face I find, on top of any style, whatever your switches under **Zones** say. Where I draw my own face over a face, my face goes over the bar, so the eyes are gone either way. Where I find no face, the switch adds nothing.
 
-**Whole person** works without the pack too. When I find something you switched on, I cover the whole person with one mosaic or one blur, not just that spot. I work out the person from the parts I recognize, so the edges can be off. When I’m unsure, I cover more rather than less.
+**Whole person** comes with the Mia Pack. If you already picked it, I keep using it until you switch. When I find something you switched on, I cover the whole person with one mosaic or one blur, not just that spot. I work out the person from the parts I recognize, so the edges can be off. When I’m unsure, I cover more rather than less.
 
-**Your own mix** has one card, **Custom**, and only in my settings. Below it you pick three things: **Face** (Nothing, Bar, My face, Sticker, Mosaic, Blur or Black), **Everything else** (Black, Mosaic, Blur or Stickers) and **Words**. Words need Black or Mosaic to sit on. Parts that need the Mia Pack are Mosaic until the pack is in.
+**Your own mix** has one card, **Custom**, and only in my settings. It comes with the Mia Pack, and if you already picked it, I keep it until you switch. Below it you pick three things: **Face** (Nothing, Bar, My face, Sticker, Mosaic, Blur or Black), **Everything else** (Black, Mosaic, Blur or Stickers) and **Words**. Words need Black or Mosaic to sit on. Parts that need the Mia Pack are Mosaic until the pack is in.
 
 **My words** come from the Mia Pack, sorted by topic. With a style that uses words, pick the topics under the cards: one, a few or all. With no topic picked, I write MIA. A spot too small for a word gets the same cover without one.
 

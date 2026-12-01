@@ -34,6 +34,16 @@ if (!process.env.VEIL_KERN && process.env.VEIL_NUR_RELEASEPRUEFUNG !== '1') {
   TESTBAU.VEIL_KERN = await baueKernTest(mkdtempSync(path.join(tmpdir(), 'veil-kern-test-')), 3);
 }
 TESTBAU.VEIL_KERN_PFLICHT = '1';
+// Kostprobe der Schau (Demo-Bauplan 322, Auftrag A2): synthetische Bilder (Farbflaechen, nie Mia) in einem Ordner ausserhalb des Repos mit einer eigenen Liste der
+// Pruefsummen. Die Liste ersetzt `data/kostprobe.json` nur, weil dieser Testbau WXT_TESTHAKEN=1 hat; ein Release-Bau prueft immer gegen die Datei im Repo.
+// Ein VEIL_KOSTPROBE von aussen gewinnt. VEIL_KOSTPROBE_PFLICHT=1: die Kostprobe-Tests duerfen ihre Faelle nicht still ueberspringen.
+if (!process.env.VEIL_KOSTPROBE && process.env.VEIL_NUR_RELEASEPRUEFUNG !== '1') {
+  const { baueKostprobeTest } = await import('./pack/baue-kostprobe-test.mjs');
+  const k = await baueKostprobeTest(mkdtempSync(path.join(tmpdir(), 'veil-kostprobe-test-')));
+  TESTBAU.VEIL_KOSTPROBE = k.ordner;
+  TESTBAU.VEIL_KOSTPROBE_LISTE = k.liste;
+}
+TESTBAU.VEIL_KOSTPROBE_PFLICHT = '1';
 // Spuren der Testhaken und ihre Suche stehen in scripts/testhaken-spuren.mjs (gemeinsam mit scripts/release/firefox.mjs).
 
 // Fuehrt ein npm-Skript aus, reicht die Ausgabe durch und liefert Exit-Code sowie Text.
@@ -83,13 +93,14 @@ for (const schritt of NUR_RELEASE ? [] : ['build', 'build:firefox', 'zip:firefox
 
 // Testbau ohne Kern-Bilder (Phase 7, Auftrag I3): VEIL_KERN zeigt auf einen Ordner, den es nicht gibt, der Bau warnt und kopiert nichts. Die Kern-Tests
 // pruefen damit den Fall "kein Rahmen ohne Bild", auch wenn `../02 Assets Mia/kern/` im Standardbau da ist.
-// Derselbe Bau laeuft auch ohne Beispielbilder der Vorschau (Phase 11 E5): VEIL_BEISPIEL zeigt auf einen leeren Ordner ausserhalb des Repos (ein nicht vorhandener
+// Derselbe Bau laeuft auch ohne Beispielbilder der Vorschau (Phase 11 E5): VEIL_BEISPIEL und VEIL_KOSTPROBE zeigen auf einen leeren Ordner ausserhalb des Repos (ein nicht vorhandener
 // Ordner waere bei einer ausdruecklich gesetzten Variable ein Baufehler). Kein dritter Bau.
 const OHNEKERN = {
   WXT_TESTHAKEN: '1',
   VEIL_AUSGABE: process.env.VEIL_AUSGABE_OHNE_KERN ?? '.output-test-ohnekern',
   VEIL_KERN: '/nonexistent-kern-ordner',
   VEIL_BEISPIEL: mkdtempSync(path.join(tmpdir(), 'veil-ohne-beispiel-')),
+  VEIL_KOSTPROBE: mkdtempSync(path.join(tmpdir(), 'veil-ohne-kostprobe-')),
 };
 for (const schritt of NUR_RELEASE ? [] : ['build', 'build:firefox', 'zip:firefox']) {
   console.log(`\n== ${schritt} (ohne Kern-Bilder, ${OHNEKERN.VEIL_AUSGABE}) ==`);

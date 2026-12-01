@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mitReitern } from './reiter-hilfe.mjs';
 import { baueDummyPack } from '../../scripts/pack/baue-pack.mjs';
+import { baueTestPackMitWoertern, baueTestPackNurDa, TEST_PACK_TITEL, TEST_PACK_WOERTER_TITEL } from '../gemeinsam/test-pack.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 
@@ -150,6 +151,20 @@ async function importierePack(neuLaden = true) {
   await bis('Pack importiert', async () => (await speicher('pack'))?.freischaltungen?.includes('zensur:sticker'));
   await warte(500);
 }
+// Demo-Sperre (Entscheidung 322): ohne Pack ist Custom nicht waehlbar und der Baukasten schreibt nichts. Wer waehlt, importiert vorher das Test-Pack (Pack da, nichts freigeschaltet).
+async function importiereTestPack(mitWoertern = false) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'veil-baukasten-'));
+  const datei = path.join(dir, 'test-nur-da.miapack');
+  writeFileSync(datei, await (mitWoertern ? baueTestPackMitWoertern() : baueTestPackNurDa()));
+  await driver.findElement(By.css('#datei')).sendKeys(datei);
+  await bis('Lizenz-Block', async () => sichtbar('#lizenz-block'));
+  const annehmen = await driver.findElement(By.css('#annehmen'));
+  await js(`arguments[0].scrollIntoView({ block: 'center' })`, annehmen);
+  await annehmen.click();
+  await bis('Test-Pack importiert', async () => (await text('#pack-titel')) === (mitWoertern ? TEST_PACK_WOERTER_TITEL : TEST_PACK_TITEL));
+  await warte(500);
+  await oeffneReiter('Cover style');
+}
 const haken = () => js(`const t = document.querySelector('[data-veil-vorschau]')?.getAttribute('data-veil-vorschau'); return t ? JSON.parse(t) : null;`);
 const vorschauRuht = () => bis('Vorschau fertig', async () => { const h = await haken(); return h && h.angefordert && h.gezeigt === h.angefordert ? h : null; }, 60_000);
 const kartenFeld = (id) => driver.findElement(By.css(`#preset-${id}`));
@@ -198,6 +213,7 @@ try {
   pruefe(!(await sichtbar('#preset-custom-ort')), 'S1: ohne Custom sind die drei Zeilen nicht sichtbar');
   pruefe((await js(`return [...document.querySelectorAll('#preset-custom-ort button, #preset-custom-ort [tabindex]')].filter((e) => e.getClientRects().length > 0).length`)) === 0, 'S1: ohne Custom nichts davon im Tastaturweg');
   pruefe((await js(`return !!document.getElementById('preset-mosaik').checked`)) === true, 'S1: Mosaic ist gewaehlt');
+  await importiereTestPack(true); // Pack mit nur `zensur:woerter` und einem Thema: kein Mia-Patch, kein Sticker
   await zaehlerAn();
   await tippeKarte('custom');
   await bis('Custom gespeichert', async () => (await einst())?.preset === 'custom');
@@ -441,6 +457,7 @@ try {
   await tippe(await js(`return document.getElementById('video-zonen').closest('label')`));
   await bis('Ende durch Einstellung', async () => (await haken()).schau === false);
   // Ende 4: ein freier Baustein (Custom waehlen, gesperrten Baustein antippen, freien waehlen)
+  await importiereTestPack(); // Pack da (ohne Mia-Freischaltung): Custom ist waehlbar, My face und Sticker bleiben gesperrt
   await tippeKarte('custom');
   await bis('custom', async () => (await einst()).preset === 'custom');
   await vorschauRuht();
@@ -457,6 +474,8 @@ try {
   pruefe(await markeSichtbar(), 'S2: Marke bei der Schau eines Bausteins');
   await tippe(await bausteinKnopf('flaeche', 'schwarz'));
   await bis('Ende durch Baustein', async () => { const h = await haken(); return h.schau === false && h.stil === 'custom:mosaik:schwarz:-'; });
+  await entfernePack(); // das Test-Pack wieder weg: Ende 5 braucht ein Pack, das neu kommt
+  await oeffneReiter('Cover style');
   // Ende 5: Pack kommt (Import)
   await tippe(await schauKnopf('mia-wort').catch(() => null) ?? (await bausteinSchau('face', 'mia')));
   await bis('Schau 5', async () => (await haken()).schau === true);
@@ -612,6 +631,7 @@ try {
   // ======================= S6: Tastatur und Namen =======================
   await driver.get(`moz-extension://${uuid}/options.html`);
   await stand({ preset: 'custom', zonen: GESICHT_AN, custom: { gesicht: 'mosaik', flaeche: 'mosaik', woerter: false } });
+  await importiereTestPack(); // Pack da (ohne Mia-Freischaltung): die Tasten waehlen und schreiben mit dem Baukasten
   for (const zeile of ['face', 'flaeche']) {
     pruefe(await js(`const g = document.querySelector('#baukasten-' + arguments[0] + ' [role=radiogroup]'); return !!g && !!g.getAttribute('aria-labelledby') && document.getElementById(g.getAttribute('aria-labelledby')).textContent.length > 0`, zeile), `S6: die Zeile ${zeile} ist eine Radiogruppe mit Namen`);
   }
@@ -627,6 +647,7 @@ try {
   await driver.actions().sendKeys(Key.ARROW_LEFT).perform();
   await driver.actions().sendKeys(Key.ARROW_LEFT).perform();
   pruefe((await js(`return document.activeElement.dataset.id`)) === 'sticker' || (await js(`return document.activeElement.dataset.id`)) === 'mia' || (await js(`return !!document.activeElement.dataset.id`)), 'S6: Pfeile laufen in der Zeile');
+  await entfernePack(); // das Test-Pack wieder weg: der Rest laeuft ohne Pack
   // ohne Pack: das Bedienelement der Schau ist per Tab erreichbar und startet mit Eingabe
   await stand({ preset: 'custom', zonen: GESICHT_AN, custom: { gesicht: 'mosaik', flaeche: 'mosaik', woerter: false } });
   const mia = await bausteinSchau('face', 'mia');

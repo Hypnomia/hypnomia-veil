@@ -382,7 +382,7 @@ annehmen.addEventListener('click', async () => {
     fortschritt.removeAttribute('value');
     fortschrittText.textContent = textFortschrittStart(geprueft.groesse);
     try {
-      const { kurz, stilGesetzt, fall, faceAn: faceEin } = await importierePack(
+      const { kurz, stilGesetzt, stilUmgestellt, fall, faceAn: faceEin } = await importierePack(
         datei,
         geprueft,
         (fertig, gesamt) => {
@@ -399,11 +399,13 @@ annehmen.addEventListener('click', async () => {
         ? TEXT_FERTIG_ERSETZT
         : !istFreigeschaltet(kurz, 'stil:mia-patch')
           ? ''
-          : stilGesetzt
-            ? faceEin
-              ? TEXT_FERTIG_STIL
-              : TEXT_FERTIG_STIL_FACE_AUS
-            : TEXT_FERTIG_STIL_FEHLT;
+          : !stilGesetzt
+            ? TEXT_FERTIG_STIL_FEHLT
+            : !stilUmgestellt
+              ? '' // die gespeicherte Wahl bleibt (Demo R5): kein Satz ueber einen neuen Stil oder Face
+              : faceEin
+                ? TEXT_FERTIG_STIL
+                : TEXT_FERTIG_STIL_FACE_AUS;
       // Ohne Nachsatz kein Leerzeichen am Ende (Fund aus dem Text-Einbau).
       zeigeMeldung(`${TEXT_FERTIG} ${textPatchBilder(kurz.bilder)} added.` + (nachsatz ? ` ${nachsatz}` : ''));
       // Fund 5 und 12: Dateiwahl wieder zu, Fokus zur Frage "Show my ads?" bzw. zu "Set me up", sonst bleibt er beim Erfolgssatz.

@@ -10,8 +10,10 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { PRESETS, PRESET_IDS } from '../../src/presets';
 import { PERSON_GRENZE } from '../../src/presets';
-import { HINWEIS_FACE_AUS, HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_KEINE_WOERTER, EYE_BAR_TEXT, EYE_BAR_TITEL, HINWEIS_MIA_PACK_FEHLT, HINWEIS_PACK_OHNE_STICKER, HINWEIS_WORT_OHNE_PACK, HINWEIS_ZONEN_MIA, HINWEIS_ZONEN_ZENSURBALKEN } from '../../src/oberflaeche/gemeinsam';
+import { HINWEIS_FACE_AUS, HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_KEINE_WOERTER, EYE_BAR_TEXT, EYE_BAR_TITEL, HINWEIS_MIA_PACK_FEHLT, HINWEIS_PACK_STILE, HINWEIS_PACK_OHNE_STICKER, HINWEIS_WORT_OHNE_PACK, HINWEIS_ZONEN_MIA, HINWEIS_ZONEN_ZENSURBALKEN } from '../../src/oberflaeche/gemeinsam';
 import { PACK_HINWEIS_BIS_DAHIN } from '../../entrypoints/popup/texte';
+import { baueTestPackNurDa, TEST_PACK_TITEL } from '../gemeinsam/test-pack.mjs';
+import { importiere as importiereDatei } from './demo-hilfen';
 import { mitReitern, reiter, zonenChip } from './einstellungen-ordnung';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -196,6 +198,9 @@ async function entfernePack(): Promise<void> {
   }
 }
 
+// Demo-Sperre (Entscheidung 322): ohne Pack sind nur diese drei Karten neu waehlbar. Tests, die mosaik-wort, person-mosaik, person-blur oder Custom ueber die Oberflaeche WAEHLEN,
+// importieren vorher das Test-Pack ohne Freischaltung (bedeutet nur "Pack da"); die Wirkung ist unveraendert.
+const FREI_OHNE_PACK = ['mosaik', 'blur', 'zensurbalken'];
 const bauModul = '../../scripts/pack/baue-pack.mjs';
 async function baueDummy(opts: Record<string, unknown> = {}): Promise<{ bytes: Uint8Array; farben: number[][] }> {
   const bau = (await import(bauModul)) as { baueDummyPack(o?: Record<string, unknown>): Promise<{ bytes: Uint8Array; farben: number[][] }> };
@@ -263,14 +268,26 @@ test('Einstellungsseite ohne Pack: zwoelf Karten (Eye bar ist keine Karte mehr, 
     await expect.poll(async () => (await speicher(seite, 'einstellungen')).augenbalken).toBe(false);
     for (const id of PRESET_IDS) {
       await expect(seite.locator(`#preset-${id}`).locator('xpath=..').locator('strong')).toHaveText(PRESETS[id].name);
+      // Demo-Sperre: ohne Pack sind neun Karten (und Custom) gesperrt, die alte Liste plus mosaik-wort, person-mosaik, person-blur
+      const gesperrt = !FREI_OHNE_PACK.includes(id);
+      if (gesperrt) await expect(seite.locator(`#preset-${id}`)).toBeDisabled();
+      else await expect(seite.locator(`#preset-${id}`)).toBeEnabled();
+    }
+    await expect(seite.locator('#preset-custom')).toBeDisabled();
+    await expect(seite.locator('#preset-mosaik')).toBeChecked(); // Standard ohne Pack
+    await expect(seite.locator('#preset-pack-hinweis')).toHaveText(`${HINWEIS_MIA_PACK_FEHLT} ${HINWEIS_PACK_STILE}`);
+    await expect(seite.locator('#wort-themen')).toBeHidden(); // ohne Pack keine Chips, Wort-Presets schreiben "MIA"
+    // Test-Pack importieren (Pack da, nichts freigeschaltet): jetzt gilt die alte Liste der Sperren (nur die Karten mit `braucht`)
+    await importiereDatei(seite, ordner, await baueTestPackNurDa(), 'test-nur-da.miapack', TEST_PACK_TITEL);
+    await reiter(seite, 'Cover style');
+    for (const id of PRESET_IDS) {
       const gesperrt = PRESETS[id].braucht !== null;
       if (gesperrt) await expect(seite.locator(`#preset-${id}`)).toBeDisabled();
       else await expect(seite.locator(`#preset-${id}`)).toBeEnabled();
     }
-    await expect(seite.locator('#preset-mosaik')).toBeChecked(); // Standard ohne Pack
-    await expect(seite.locator('#preset-pack-hinweis')).toHaveText(HINWEIS_MIA_PACK_FEHLT);
-    await expect(seite.locator('#wort-themen')).toBeHidden(); // ohne Pack keine Chips, Wort-Presets schreiben "MIA"
-    // Wort-Preset ohne Pack waehlbar, ohne Themen keine Chips
+    await expect(seite.locator('#preset-custom')).toBeEnabled();
+    await expect(seite.locator('#preset-mosaik')).toBeChecked(); // der Import ohne Mia-Freischaltung stellt nichts um
+    // Wort-Preset mit Pack (ohne Mia-Patch) waehlbar, ohne Themen keine Chips
     await seite.locator('label:has(#preset-mosaik-wort)').click();
     await expect.poll(async () => (await speicher(seite, 'einstellungen')).preset).toBe('mosaik-wort');
     await expect(seite.locator('#stil-hinweis')).toHaveText(PRESETS['mosaik-wort'].satz);
@@ -294,6 +311,7 @@ test('Einstellungsseite ohne Pack: zwoelf Karten (Eye bar ist keine Karte mehr, 
     await expect.poll(async () => (await speicher(seite, 'einstellungen')).preset).toBe('mosaik');
   } finally {
     await seite.close();
+    await entfernePack();
   }
 });
 
@@ -940,7 +958,10 @@ test('Ohne Pack: Wort-Presets sagen, dass ihr Wort MIA ist (statt der Chips)', a
       q.onsuccess = () => { const r = q.result.transaction('ergebnis', 'readonly').objectStore('ergebnis').getAllKeys(); r.onsuccess = () => { q.result.close(); ok(r.result as number[]); }; };
     }));
     expect(keys).toEqual([]);
-    await seite.locator('label:has(#preset-mosaik-wort)').click();
+    // Demo-Sperre: mosaik-wort ist ohne Pack nicht mehr waehlbar; der Stil steht hier gespeichert (Altbestand, Wirkung unveraendert) statt geklickt, die Pruefungen bleiben.
+    await setzeEinst(seite, { preset: 'mosaik-wort' });
+    await seite.reload();
+    await expect(seite.locator('#preset-mosaik-wort')).toBeChecked();
     // E4t W21: kein Pack und ein Stil mit Woertern: "my word is MIA" geht vor dem allgemeinen Satz zum fehlenden Pack (ein Hinweis je Element, der allgemeine ist verborgen).
     await expect(seite.locator('#wort-ohne-pack')).toHaveText(HINWEIS_WORT_OHNE_PACK);
     await expect(seite.locator('#preset-pack-hinweis')).toBeHidden();
@@ -948,7 +969,7 @@ test('Ohne Pack: Wort-Presets sagen, dass ihr Wort MIA ist (statt der Chips)', a
     await seite.locator('label:has(#preset-mosaik)').click();
     await expect(seite.locator('#wort-ohne-pack')).toBeHidden();
     // ein Stil ohne Woerter ohne Pack: weiter der allgemeine Satz zum fehlenden Pack
-    await expect(seite.locator('#preset-pack-hinweis')).toHaveText(HINWEIS_MIA_PACK_FEHLT);
+    await expect(seite.locator('#preset-pack-hinweis')).toHaveText(`${HINWEIS_MIA_PACK_FEHLT} ${HINWEIS_PACK_STILE}`);
   } finally {
     await seite.close();
   }
@@ -1325,7 +1346,7 @@ test('Pack ohne Sticker: die Sticker-Karten sind gesperrt mit Hinweis, das Popup
     await expect(s3.locator('#preset-mosaik')).toBeChecked();
     await expect(s3.locator('#preset-sticker')).toBeDisabled();
     await expect(s3.locator('#preset-mia-sticker')).toBeDisabled();
-    await expect(s3.locator('#preset-pack-hinweis')).toHaveText(HINWEIS_MIA_PACK_FEHLT);
+    await expect(s3.locator('#preset-pack-hinweis')).toHaveText(`${HINWEIS_MIA_PACK_FEHLT} ${HINWEIS_PACK_STILE}`); // ohne Pack nennt der Satz auch die Pack-Stile (Demo)
   } finally {
     await s3.close();
   }

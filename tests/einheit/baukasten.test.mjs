@@ -12,7 +12,7 @@ import { popupStilText } from '../../src/oberflaeche/preset-texte.ts';
 import { SCHAU_PACK, rechneVorschau, schauEinstellungen, zeichenSchluessel } from '../../src/oberflaeche/vorschau/rechnung.ts';
 
 const stand = (faceAn, balken, gesicht) => ({ zonen: { ...STANDARD.zonen, face: { an: faceAn } }, augenbalken: balken, custom: { gesicht, flaeche: 'blur', woerter: true } });
-const ALLES = { mia: true, sticker: true };
+const ALLES = { mia: true, sticker: true, packDa: true }; // packDa (Demo S4): ohne Pack schreibt keine Zeile; die Sperren der Bausteine (mia, sticker) sind unabhaengig davon
 const anwenden = (alt, teil) => ({ ...alt, ...teil });
 
 // ---------- U1: Zeile Face ----------
@@ -77,22 +77,22 @@ test('U1: unbekannte Wahlen und eine ungueltige gespeicherte Mischung schreiben 
     assert.equal(faceSchreibteil(alt, schlecht, ALLES), null);
     assert.equal(flaecheSchreibteil(alt, schlecht, ALLES), null);
   }
-  assert.equal(woerterSchreibteil(alt, 'ja'), null);
-  assert.equal(woerterSchreibteil(alt, 1), null);
+  assert.equal(woerterSchreibteil(alt, 'ja', ALLES), null);
+  assert.equal(woerterSchreibteil(alt, 1, ALLES), null);
   // ungueltige gespeicherte Mischung: Standard (alles Mosaik), nie eine teilweise Reparatur; die Wahl schreibt eine gueltige
   for (const kaputt of [null, undefined, 3, { gesicht: 'x', flaeche: 'mosaik', woerter: false }, { gesicht: 'mia' }]) {
     const t = faceSchreibteil({ ...alt, custom: kaputt }, 'blur', ALLES);
     assert.deepEqual(t.custom, { gesicht: 'blur', flaeche: 'mosaik', woerter: false });
   }
   assert.deepEqual(flaecheSchreibteil({ custom: 'kaputt' }, 'schwarz', ALLES).custom, { gesicht: 'mosaik', flaeche: 'schwarz', woerter: false });
-  assert.deepEqual(woerterSchreibteil({ custom: null }, true).custom, { gesicht: 'mosaik', flaeche: 'mosaik', woerter: true });
+  assert.deepEqual(woerterSchreibteil({ custom: null }, true, ALLES).custom, { gesicht: 'mosaik', flaeche: 'mosaik', woerter: true });
 });
 
 test('U1: Flaeche und Woerter schreiben nur ihr Feld', () => {
   for (const gesicht of CUSTOM_GESICHT) for (const flaeche of CUSTOM_FLAECHE) for (const woerter of [true, false]) {
     const alt = { custom: { gesicht, flaeche, woerter } };
     for (const neu of FLAECHE_WAHLEN) assert.deepEqual(flaecheSchreibteil(alt, neu, ALLES).custom, { gesicht, flaeche: neu, woerter });
-    for (const an of [true, false]) assert.deepEqual(woerterSchreibteil(alt, an).custom, { gesicht, flaeche, woerter: an });
+    for (const an of [true, false]) assert.deepEqual(woerterSchreibteil(alt, an, ALLES).custom, { gesicht, flaeche, woerter: an });
   }
 });
 
@@ -116,10 +116,10 @@ test('U2: Wort moeglich stimmt mit der Definition ueberein (ein Wort kann stehen
 });
 
 test('U2: gesperrt (Mias Gesicht ohne stil:mia-patch, Sticker an Gesicht und Flaeche ohne zensur:sticker), gespeichert gesperrt', () => {
-  const keins = { mia: false, sticker: false };
-  const nurMia = { mia: true, sticker: false };
-  const nurSticker = { mia: false, sticker: true };
-  const alles = { mia: true, sticker: true };
+  const keins = { mia: false, sticker: false, packDa: true };
+  const nurMia = { mia: true, sticker: false, packDa: true };
+  const nurSticker = { mia: false, sticker: true, packDa: true };
+  const alles = { mia: true, sticker: true, packDa: true };
   for (const w of FACE_WAHLEN) {
     assert.equal(faceGesperrt(w, alles), false);
     assert.equal(faceGesperrt(w, keins), w === 'mia' || w === 'sticker');
@@ -233,8 +233,8 @@ test('Popup M2: Mias Gesicht gesperrt bei Face aus sagt nichts (das Gesicht blei
 // ---------- N4: ein gesperrter Baustein ist in der Logik nicht speicherbar ----------
 test('N4: faceSchreibteil und flaecheSchreibteil liefern fuer einen gesperrten Baustein keinen Schreibteil', () => {
   const alt = stand(true, false, 'mosaik');
-  const keins = { mia: false, sticker: false };
-  const nurMia = { mia: true, sticker: false };
+  const keins = { mia: false, sticker: false, packDa: true };
+  const nurMia = { mia: true, sticker: false, packDa: true };
   for (const w of FACE_WAHLEN) {
     assert.equal(faceSchreibteil(alt, w, keins) === null, w === 'mia' || w === 'sticker', `ohne Pack ${w}`);
     assert.equal(faceSchreibteil(alt, w, nurMia) === null, w === 'sticker', `nur Mia ${w}`);

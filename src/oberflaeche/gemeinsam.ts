@@ -63,6 +63,10 @@ export const EYE_BAR_TEXT = 'a black bar over the eyes of every face I find; whe
 export const HINWEIS_ZONEN_ZENSURBALKEN = 'Censor bars always black out the eyes. Your zones decide what else turns black.';
 export const HINWEIS_ZONEN_MIA = 'My face only goes where Face is on. While it is, Eyes and Mouth add nothing on top.';
 export const HINWEIS_MIA_PACK_FEHLT = 'Styles with my face or stickers need the Mia Pack. Then all I cover can carry a bit of me.';
+// Demo (Entscheidung 322): ohne Pack sind nur Mosaic, Blur und Censor bars neu waehlbar. Der erste Satz steht bei allen Karten (Einstellungsseite, Einstieg), der zweite sagt einem
+// Nutzer, dessen gespeicherter Stil ohne Pack nicht mehr neu waehlbar ist (Whole person, Mosaic and words, Custom), dass er bleibt.
+export const HINWEIS_PACK_STILE = 'Whole person, my words and your own mix come with the Mia Pack.';
+export const HINWEIS_WAHL_BLEIBT = 'You keep this style until you switch. To pick it again, you need the Mia Pack.';
 // Sticker-Zensur (STICKER-BAUPLAN, Text aus STICKER-TEXTE.md): Pack ohne Sticker, die Sticker-Karten bleiben gesperrt.
 export const HINWEIS_PACK_OHNE_STICKER = 'This pack has no stickers of me yet, so sticker styles stay locked. The newest has them.';
 export const HINWEIS_KEINE_WOERTER = 'No topic picked, so I just write MIA.';

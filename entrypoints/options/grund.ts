@@ -10,7 +10,7 @@ import { baueBaukasten } from '../../src/oberflaeche/baukasten-ansicht';
 import { faceSchreibteil, flaecheSchreibteil, woerterSchreibteil } from '../../src/oberflaeche/baukasten';
 import { beendeSchau, starteSchau, zeigeVorschau } from './vorschau-platz';
 import { presetSatz, zonenHinweisTeile } from '../../src/oberflaeche/preset-texte';
-import { presetDef } from '../../src/preset-def';
+import { presetDef, waehlbar, wahlBleibt } from '../../src/preset-def';
 import { CUSTOM_STANDARD, pruefeCustom, type PresetDef } from '../../src/presets';
 import { ladeThemen } from '../../src/pack/woerter';
 import { speichere } from './grund-speichern';
@@ -53,11 +53,17 @@ const karten = baueKarten(el<HTMLDivElement>('preset-karten'), {
   beiSchau: (preset, ausloeser) => {
     if (aktuell) starteSchau({ teil: waehlePreset(aktuell, preset).teil, art: 'karte' }, ausloeser);
   },
-  // Custom waehlen: der gespeicherte Stil wird Custom mit der vorhandenen Mischung (Mias Gesicht schaltet Face ein wie bei den Mia-Presets, C10).
+  // Die Karte Custom ohne Pack: ihr Schau-Knopf zeigt die gespeicherte Mischung (die Schau rechnet mit allem frei, schreibt nichts und sendet nichts).
+  beiCustomSchau: (ausloeser) => {
+    if (aktuell) starteSchau({ teil: waehleCustom(aktuell, aktuell.custom).teil, art: 'karte' }, ausloeser);
+  },
+  // Custom waehlen: der gespeicherte Stil wird Custom mit der vorhandenen Mischung (Mias Gesicht schaltet Face ein wie bei den Mia-Presets, C10). Ohne Pack schreibt es nichts
+  // (Schutz gegen einen Klick trotz `disabled`, Demo S4).
   beiCustom: () => {
     beendeSchau();
     let faceEin = false;
     void aendere((alt) => {
+      if (!waehlbar('custom', pack)) return null;
       const r = waehleCustom(alt, alt.custom);
       faceEin = r.faceEingeschaltet;
       return r.teil;
@@ -70,6 +76,8 @@ const karten = baueKarten(el<HTMLDivElement>('preset-karten'), {
     beendeSchau();
     let faceEin = false;
     void aendere((alt) => {
+      // Schutz gegen einen Klick trotz `disabled` (Demo K1): eine Karte, die nicht waehlbar ist, schreibt nichts (die drei freien Karten gehen immer).
+      if (!waehlbar(preset, pack)) return null;
       const r = waehlePreset(alt, preset);
       faceEin = r.faceEingeschaltet;
       return r.teil;
@@ -84,9 +92,10 @@ const karten = baueKarten(el<HTMLDivElement>('preset-karten'), {
 let pack: PackKurz | null = null;
 let aktuell: Einstellungen | null = null;
 
-const ALLES_FREI = { mia: true, sticker: true };
-// Was das Pack jetzt freischaltet (die Schreibfunktionen des Baukastens speichern keinen gesperrten Baustein).
-const packFrei = (): { mia: boolean; sticker: boolean } => ({ mia: istFreigeschaltet(pack, 'stil:mia-patch'), sticker: istFreigeschaltet(pack, 'zensur:sticker') });
+// Die Schau rechnet wie mit Pack: alles frei.
+const ALLES_FREI = { mia: true, sticker: true, packDa: true };
+// Was das Pack jetzt freischaltet und ob irgendeins da ist (die Schreibfunktionen des Baukastens speichern keinen gesperrten Baustein und ohne Pack nichts).
+const packFrei = (): { mia: boolean; sticker: boolean; packDa: boolean } => ({ mia: istFreigeschaltet(pack, 'stil:mia-patch'), sticker: istFreigeschaltet(pack, 'zensur:sticker'), packDa: pack !== null });
 // Die drei Zeilen des Baukastens unter der Karte Custom (E6b). Jede Wahl beendet die Schau und schreibt in einem Zug (die Rechnung steht in src/oberflaeche/baukasten.ts).
 const baukasten = baueBaukasten({
   beiFace: (wahl) => {
@@ -95,7 +104,7 @@ const baukasten = baueBaukasten({
     void aendere((alt) => {
       const teil = faceSchreibteil(alt, wahl, packFrei());
       faceEin = teil !== null && wahl === 'mia' && !alt.zonen.face.an; // Hinweis nur, wenn wirklich geschrieben wird
-      return teil ?? {};
+      return teil as Partial<Einstellungen> | null; // ohne Pack (oder gesperrter Baustein) null: es wird nichts geschrieben
     }).then((gespeichert) => {
       faceHinweisAn = gespeichert && faceEin;
       if (aktuell) zeichnePreset(aktuell);
@@ -103,11 +112,11 @@ const baukasten = baueBaukasten({
   },
   beiFlaeche: (wahl) => {
     beendeSchau();
-    void aendere((alt) => flaecheSchreibteil(alt, wahl, packFrei()) ?? {});
+    void aendere((alt) => flaecheSchreibteil(alt, wahl, packFrei()));
   },
   beiWoerter: (an) => {
     beendeSchau();
-    void aendere((alt) => woerterSchreibteil(alt, an) ?? {});
+    void aendere((alt) => woerterSchreibteil(alt, an, packFrei()));
   },
   beiSchau: (zeile, wert, ausloeser) => {
     if (!aktuell) return;
@@ -167,8 +176,8 @@ function zeichnePreset(e: Einstellungen): void {
   const mitSticker = istFreigeschaltet(pack, 'zensur:sticker');
   const def = presetDef(e, pack).gilt;
   const gilt = def.id;
-  karten.aktualisiere(e.preset, frei, mitSticker, e.custom);
-  baukasten.zeichne({ stand: e, frei: { mia: frei, sticker: mitSticker }, gilt: def.mischung ?? pruefeCustom(e.custom) ?? CUSTOM_STANDARD });
+  karten.aktualisiere(e.preset, frei, mitSticker, e.custom, pack !== null);
+  baukasten.zeichne({ stand: e, frei: packFrei(), gilt: def.mischung ?? pruefeCustom(e.custom) ?? CUSTOM_STANDARD });
   // Platz der festen Vorschau (E4d1): derselbe Stil, der wirklich gilt, nur gelesen.
   zeigeVorschau({ einstellungen: e, pack, gesichter });
   stilHinweis.textContent = presetSatz(gilt, frei, gesichter?.fertig ? gesichter.mit : null);
@@ -182,6 +191,7 @@ function zeichnePreset(e: Einstellungen): void {
     faceGeradeEingeschaltet: faceHinweisAn,
     gesichter: gesichter,
     woerterOhneThemen: def.woerter && themen.length === 0,
+    wahlBleibt: wahlBleibt(e, pack),
   });
   const art = sh.gewoehnlich?.art ?? null;
   const ft = sh.nie || (art === 'face-ein' ? HINWEIS_FACE_EIN : '');
@@ -280,7 +290,7 @@ function zeichne(e: Einstellungen, erzwingen = false): void {
 // ---------- Aenderungen schreiben (immer auf den frisch geladenen Stand aufsetzen) ----------
 
 // Fund 26: scheitert das Speichern, steht der Fehlersatz in der Leiste und alles springt auf den gespeicherten Stand zurueck.
-async function aendere(teil: (alt: Einstellungen) => Partial<Einstellungen>): Promise<boolean> {
+async function aendere(teil: (alt: Einstellungen) => Partial<Einstellungen> | null): Promise<boolean> {
   // Bei Erfolg normal zeichnen (ein Regler mit Fokus laesst sich bei schneller Tastenfolge nicht zurueckstellen), beim Scheitern erzwungen.
   const neu = await speichere(teil, (e) => zeichne(e, true), false);
   if (neu) zeichne(neu);

@@ -26,7 +26,7 @@ import { FEHLER_SPEICHERN, NAME_STRENG, STUFE_TEXT, ZONEN_NAMEN, stimmungsWort }
 import { abdeckungStand, popupStufe } from '../../src/oberflaeche/abdeckung';
 import type { Texte } from '../../src/quiz/vertrag';
 import { PACK_SPEICHER_SCHLUESSEL, istFreigeschaltet, ladePackKurz, type PackKurz } from '../../src/pack/vertrag';
-import { presetDef } from '../../src/preset-def';
+import { presetDef, wahlBleibt } from '../../src/preset-def';
 import { presetVorschau } from '../../src/oberflaeche/presets-ansicht';
 import { beobachteGesichter, type GesichterStand } from '../../src/oberflaeche/gesichter-status';
 import { popupStilText, zonenHinweis } from '../../src/oberflaeche/preset-texte';
@@ -197,7 +197,7 @@ function zeichnePreset(e: Einstellungen): void {
   presetName.textContent = def.gilt.name;
   // Sperre der Pack-Presets (Mia, Sticker): der Hinweis auf das Pack hat Vorrang, sonst der Satz zum Preset. Ohne Pack steht dabei, was bis dahin gilt (Mosaik); mit Pack aber
   // ohne brauchbares Patch der Hinweis des Packs allein. Bei Custom sagt ein Satz, dass nur der gesperrte Teil Mosaik ist (popupStilText).
-  const stilText = popupStilText({ def, frei, mitSticker, pack, faceAn: e.zonen.face.an, gesichterMit: frei && gesichter?.fertig ? gesichter.mit : null, bisDahin: T.PACK_HINWEIS_BIS_DAHIN });
+  const stilText = popupStilText({ def, frei, mitSticker, pack, faceAn: e.zonen.face.an, gesichterMit: frei && gesichter?.fertig ? gesichter.mit : null, bisDahin: T.PACK_HINWEIS_BIS_DAHIN, wahlBleibt: wahlBleibt(e, pack) });
   const gesperrt = stilText.gesperrt;
   packHinweis_.textContent = stilText.text;
   // Mia-Preset gilt, aber Face steht aus: sagen, was dann gilt (der Satz der Karte klaenge sonst nach mehr)

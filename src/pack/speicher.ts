@@ -87,6 +87,9 @@ export interface ImportErgebnis {
   kurz: PackKurz;
   // false: das Pack ist drin, aber der Stil liess sich nicht auf Mia-Patch stellen (im Popup waehlbar).
   stilGesetzt: boolean;
+  // Der Import hat den Stil wirklich auf Mia-Patch umgestellt. Falsch, wenn die gespeicherte Wahl bleibt (Whole person, Mosaic and words, Custom und andere Stile, die ohne Pack nicht
+  // frei waehlbar waren, Demo R5) oder das Pack keinen Mia-Patch freischaltet oder vorhandene Packs ersetzt wurden: dann darf kein Satz behaupten, der Stil sei umgestellt.
+  stilUmgestellt: boolean;
   // Session 12: was der Import mit einem vorhandenen Pack gemacht hat. Nur bei 'erstes' stellt er den Stil um; sonst bleiben alle
   // Einstellungen unveraendert (Entscheidung 141).
   fall: PackVergleich;
@@ -211,21 +214,23 @@ export async function importierePack(
     throw new PackSpeicherFehler('kurzfassung', e);
   }
   let stilGesetzt = true;
+  let stilUmgestellt = false;
   let faceEingeschaltet = false;
   let faceAn = false;
   if (!ersetztVorhandenes(fall) && istFreigeschaltet(kurz, 'stil:mia-patch')) {
     try {
       await aendereEinstellungen((alt) => {
-        const r = waehleBeimErstenPack(alt); // Stil mia-wort, schaltet Face mit ein (Entscheidung der Inhaberin); der Schalter Eye bar bleibt unberuehrt (E4c R8)
+        const r = waehleBeimErstenPack(alt); // Stil mia-wort, schaltet Face mit ein (Entscheidung der Inhaberin); der Schalter Eye bar bleibt unberuehrt (E4c R8). Nur von mosaik, blur und zensurbalken aus (Demo R5)
+        stilUmgestellt = r.teil.preset !== undefined; // mia-wort stand schon: gilt als gesetzt, Meldung wie bisher
         faceEingeschaltet = r.faceEingeschaltet;
         faceAn = r.faceEingeschaltet || alt.zonen.face.an;
-        return r.teil;
+        return stilUmgestellt ? r.teil : null; // bleibt die Wahl, wird nichts geschrieben
       });
     } catch {
       stilGesetzt = false;
     }
   }
-  return { kurz, stilGesetzt, fall, faceEingeschaltet, faceAn };
+  return { kurz, stilGesetzt, stilUmgestellt, fall, faceEingeschaltet, faceAn };
 }
 
 async function leereAblage(): Promise<void> {

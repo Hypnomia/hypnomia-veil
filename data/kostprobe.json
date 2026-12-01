@@ -1,0 +1,19 @@
+{
+ "version": 1,
+ "bilder": [
+  {
+   "rolle": "gesicht",
+   "datei": "gesicht.webp",
+   "sha256": "f98c1ff91fd09a0a2b5b90a35da4ca141524c1c43030ad0e22bc1f3b6486dac0",
+   "breite": 420,
+   "hoehe": 560
+  },
+  {
+   "rolle": "sticker",
+   "datei": "sticker.webp",
+   "sha256": "41111d8b29259578fe9a0b2a1b19b2f5f1acbdda7706db8ca4b0f57a523bbe2a",
+   "breite": 512,
+   "hoehe": 512
+  }
+ ]
+}

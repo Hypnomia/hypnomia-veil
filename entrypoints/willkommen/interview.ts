@@ -14,7 +14,7 @@ import { baueKarten } from '../../src/oberflaeche/presets-ansicht';
 import { EYE_BAR_TEXT, EYE_BAR_TITEL } from '../../src/oberflaeche/gemeinsam';
 import { ersatzWarnungGilt, gesperrtText, waehleErwachsenHinweis, waehleKleidungHinweis, waehleStilHinweise, waehleZonenHinweis } from '../../src/oberflaeche/hinweise';
 import { beobachteGesichter, type GesichterStand } from '../../src/oberflaeche/gesichter-status';
-import { presetDef } from '../../src/preset-def';
+import { presetDef, waehlbar, wahlBleibt } from '../../src/preset-def';
 import { baueLiveVorschau, type LiveVorschau } from '../../src/oberflaeche/vorschau/ansicht';
 import { INTERVIEW_CUSTOM_ZEILE } from '../../src/oberflaeche/bedienung-texte';
 import { presetSatz, zonenHinweisTeile } from '../../src/oberflaeche/preset-texte';
@@ -187,6 +187,8 @@ export function seiteStil(k: Kontext, seiten: number): Seite {
       let faceEin = false;
       void k
         .speichere((alt) => {
+          // Schutz gegen einen Klick trotz `disabled` (Demo K1, S5): eine Karte, die nicht waehlbar ist, schreibt nichts.
+          if (!waehlbar(preset, letzt?.p ?? null)) return null;
           const r = waehlePreset(alt, preset);
           faceEin = r.faceEingeschaltet;
           return r.teil;
@@ -237,7 +239,7 @@ export function seiteStil(k: Kontext, seiten: number): Seite {
     augenbalken.setze(e.augenbalken);
     const patchFrei = istFreigeschaltet(p, 'stil:mia-patch');
     const stickerFrei = istFreigeschaltet(p, 'zensur:sticker');
-    karten.aktualisiere(e.preset, patchFrei, stickerFrei);
+    karten.aktualisiere(e.preset, patchFrei, stickerFrei, e.custom, p !== null);
     customZeile.hidden = e.preset !== 'custom';
     const def = presetDef(e, p).gilt;
     const wirksam = def.id;
@@ -250,7 +252,7 @@ export function seiteStil(k: Kontext, seiten: number): Seite {
     satz.textContent = presetSatz(wirksam, patchFrei, patchFrei && gesichter?.fertig ? gesichter.mit : null);
     // E4t W5: ein gewoehnlicher Hinweis (Sperre des Packs, Gesicht nicht klar genug, Face gerade eingeschaltet, Censor bars), dazu nie verdraengt der Satz zu Mias Gesicht
     // und der Satz "Face aus". "Wort ohne Pack" gilt hier nur ohne Pack (dann gibt es keine Themen, W21); mit Pack kennt die Seite die Themen nicht.
-    const sh = waehleStilHinweise({ gilt: def, frei: patchFrei, mitSticker: stickerFrei, pack: p, faceAn: e.zonen.face.an, faceGeradeEingeschaltet: faceHinweisAn, gesichter, woerterOhneThemen: !p });
+    const sh = waehleStilHinweise({ gilt: def, frei: patchFrei, mitSticker: stickerFrei, pack: p, faceAn: e.zonen.face.an, faceGeradeEingeschaltet: faceHinweisAn, gesichter, woerterOhneThemen: !p, wahlBleibt: wahlBleibt(e, p) });
     const art = sh.gewoehnlich?.art ?? null;
     const zt = zonenHinweisTeile(wirksam);
     const sperreText = art === 'pack' || art === 'kein-gesicht' || art === 'wort-ohne-pack' ? sh.gewoehnlich!.text : '';

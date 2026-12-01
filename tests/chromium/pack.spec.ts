@@ -212,7 +212,8 @@ test('Einstellungsseite: ohne Pack leerer Stand, die Presets mit meinem Gesicht 
     await expect(seite.locator('#entfernen')).toBeHidden();
     await reiterFuer(seite, '#lizenz-block');
     await expect(seite.locator('#lizenz-block')).toBeHidden();
-    for (const id of ['mia-wort', 'mia-mosaik', 'mia-mosaik-wort', 'mia-blur', 'mia-sticker', 'sticker']) await expect(seite.locator(`#preset-${id}`)).toBeDisabled();
+    // Demo-Sperre (Entscheidung 322): ohne Pack sind neun Karten und Custom gesperrt (die alten sechs plus mosaik-wort, person-mosaik, person-blur und Custom)
+    for (const id of ['mia-wort', 'mia-mosaik', 'mia-mosaik-wort', 'mia-blur', 'mia-sticker', 'sticker', 'mosaik-wort', 'person-mosaik', 'person-blur', 'custom']) await expect(seite.locator(`#preset-${id}`)).toBeDisabled();
     await expect(seite.locator('#preset-mosaik')).toBeChecked();
 
     // Popup: Mia-Preset gespeichert, aber ohne Pack gilt Mosaik, mit Hinweis auf das Pack

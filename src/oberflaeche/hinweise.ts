@@ -7,7 +7,7 @@ import type { Freischaltung, PackKurz } from '../pack/vertrag.ts';
 import type { PresetDef } from '../presets.ts';
 import { istFreigeschaltet } from '../preset-def.ts';
 import { ERWACHSEN_TEXTE, KLEIDUNG_ANTWORT_GILT, KLEIDUNG_HEUTE, KLEIDUNG_HEUTE_NICHTS } from './bedienung-texte.ts';
-import { HINWEIS_FACE_AUS, HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_WORT_OHNE_PACK } from './gemeinsam.ts';
+import { HINWEIS_FACE_AUS, HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_WAHL_BLEIBT, HINWEIS_WORT_OHNE_PACK } from './gemeinsam.ts';
 import { packHinweis } from './preset-texte.ts';
 
 // ---------- Stilwahl (F1 Einstellungsseite, F2 Seite Cover style des Interviews) ----------
@@ -23,6 +23,8 @@ export interface StilHinweisZustand {
   faceGeradeEingeschaltet: boolean; // die Wahl hat Face eben eingeschaltet (kurzer Hinweis)
   gesichter: { fertig: boolean; gesamt: number; mit: number } | null; // Stand der Gesichtssuche in den Patch-Bildern
   woerterOhneThemen: boolean; // das Preset nutzt Woerter, das Pack bringt aber keine Themen (nur wo die Seite das fragt, sonst false)
+  // Demo R6: die gespeicherte Wahl ist ohne Pack nicht neu waehlbar und wirkt trotzdem (`wahlBleibt` in src/preset-def.ts). Fehlt das Feld, gilt es als falsch (jede Antwort wie bisher). R6 geht vor dem allgemeinen Satz zum fehlenden Pack, W21 geht vor R6.
+  wahlBleibt?: boolean;
 }
 
 export interface StilHinweise {
@@ -35,8 +37,10 @@ export interface StilHinweise {
 export function waehleStilHinweise(z: StilHinweisZustand): StilHinweise {
   const mia = z.gilt.gesicht === 'mia-gesicht';
   const nie = mia && !z.faceAn ? HINWEIS_FACE_AUS : '';
-  // W21: kein Pack und der geltende Stil nutzt Woerter: "my word is MIA" sagt, was der Nutzer jetzt sieht, und geht vor dem allgemeinen Satz zum fehlenden Pack.
+  // W21: kein Pack und der geltende Stil nutzt Woerter: "my word is MIA" sagt, was der Nutzer jetzt sieht, und geht vor R6 und vor dem allgemeinen Satz zum fehlenden Pack.
   if (!z.pack && z.gilt.woerter) return { nie, gewoehnlich: { art: 'wort-ohne-pack', text: HINWEIS_WORT_OHNE_PACK } };
+  // R6: eine bleibende Wahl ohne Pack sagt es vor dem allgemeinen Satz zum fehlenden Pack und vor allen weiteren gewoehnlichen Hinweisen (W21 geht davor, weil er sagt, was man jetzt sieht).
+  if (z.wahlBleibt === true) return { nie, gewoehnlich: { art: 'pack', text: HINWEIS_WAHL_BLEIBT } };
   const sperre = packHinweis(z.frei, z.pack, z.mitSticker);
   if (sperre !== '') return { nie, gewoehnlich: { art: 'pack', text: sperre } };
   // Nur bei Face an: steht Face aus, bekommt Mias Gesicht ohnehin keine Flaeche (der Satz oben sagt es).

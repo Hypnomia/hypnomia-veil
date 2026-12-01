@@ -101,7 +101,7 @@ export const TEXT_PACK_GEAENDERT =
   'Your pack changed while this file was waiting (maybe in another tab). Nothing was stored. Choose the file again and I’ll check it against what’s there now.';
 export const TEXT_VORHANDENES_NICHT_LESBAR =
   'I couldn’t look at your current pack just now, so I’m not touching anything. Nothing was stored. Try again in a moment.';
-export const STATUS_LEER = 'No pack yet. The Classic and Whole person styles work without it.';
+export const STATUS_LEER = 'No pack yet. Mosaic, Blur and Censor bars work without it.';
 export const STATUS_VERWAIST = 'I found leftover pictures from an earlier pack. Remove them to start clean.';
 export const STATUS_DA = 'Pack in place. Stored on this device only.';
 export const TEXT_ABGEBROCHEN = 'Not yet, then. Nothing was stored.';

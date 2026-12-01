@@ -216,6 +216,8 @@ try {
   // Seite 3: Style
   await bisSchritt('interview-3');
   pruefe((await eigenschaft('#iv-preset-mia-wort', 'disabled')) === true && (await sichtbar('#iv-stil-sperre')), 'ohne Pack: Presets mit meinem Gesicht gesperrt mit Hinweis');
+  // Demo-Sperre (Entscheidung 322): ohne Pack sind auch mosaik-wort, person-mosaik und person-blur gesperrt (neun Karten), frei bleiben Mosaic, Blur und Censor bars
+  pruefe((await eigenschaft('#iv-preset-mosaik-wort', 'disabled')) === true && (await eigenschaft('#iv-preset-person-mosaik', 'disabled')) === true && (await eigenschaft('#iv-preset-person-blur', 'disabled')) === true && (await eigenschaft('#iv-preset-mosaik', 'disabled')) === false && (await eigenschaft('#iv-preset-blur', 'disabled')) === false && (await eigenschaft('#iv-preset-zensurbalken', 'disabled')) === false, 'ohne Pack: mosaik-wort, person-mosaik und person-blur gesperrt, Mosaic, Blur und Censor bars frei');
   pruefe((await driver.findElements(By.css('#iv-preset-karten input[name="iv-preset"]'))).length === 12, 'Seite 3 zeigt zwoelf Preset-Karten');
   await klick('#iv-preset-blur');
   await bis('preset blur', async () => (await einst()).preset === 'blur');

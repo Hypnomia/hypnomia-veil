@@ -8,6 +8,8 @@ import {
   HINWEIS_PACK_OHNE_PATCH,
   HINWEIS_PACK_OHNE_STICKER,
   HINWEIS_MIA_PACK_FEHLT,
+  HINWEIS_PACK_STILE,
+  HINWEIS_WAHL_BLEIBT,
   HINWEIS_ZONEN_MIA,
   HINWEIS_ZONEN_ZENSURBALKEN,
 } from './gemeinsam.ts';
@@ -25,11 +27,12 @@ export function presetSatz(gilt: AnyKennung, mitPack: boolean, gesichtBilder: nu
 
 // Hinweis zum Pack unter der Wahl, wenn Presets gesperrt sind (mit meinem Gesicht: kein Patch-Bild im Pack; mit Stickern: keine Sticker im Pack); sonst ''.
 // Fehlt das Pack ganz, sagt ein Satz alles. `braucht`: das gewaehlte Preset (Feld `braucht` der Definition), dann steht nur der Hinweis dazu (Popup); ohne Angabe
-// stehen beide, wo beide zutreffen (Einstellungsseite und Einstieg zeigen alle Karten).
+// stehen beide, wo beide zutreffen (Einstellungsseite und Einstieg zeigen alle Karten). Ohne Pack und ohne Angabe nennt der Hinweis dazu die Stile, die ohne Pack gesperrt sind
+// (Whole person, Words, Custom, Demo).
 export function packHinweis(mitPatch: boolean, pack: PackKurz | null | undefined, mitSticker = true, braucht?: 'pack' | 'sticker' | null): string {
   if (braucht === 'pack') mitSticker = true;
   else if (braucht === 'sticker') mitPatch = true;
-  if (!pack && !(mitPatch && mitSticker)) return HINWEIS_MIA_PACK_FEHLT;
+  if (!pack && !(mitPatch && mitSticker)) return braucht === undefined ? `${HINWEIS_MIA_PACK_FEHLT} ${HINWEIS_PACK_STILE}` : HINWEIS_MIA_PACK_FEHLT;
   return [mitPatch ? '' : HINWEIS_PACK_OHNE_PATCH, mitSticker ? '' : HINWEIS_PACK_OHNE_STICKER].filter((t) => t !== '').join(' ');
 }
 
@@ -59,14 +62,19 @@ export function popupStilText(a: {
   faceAn: boolean; // Zone Face an: nur dann wirkt der Baustein am Gesicht
   gesichterMit: number | null;
   bisDahin: string;
+  // Demo R6: die gespeicherte Wahl ist ohne Pack nicht neu waehlbar und wirkt trotzdem (`wahlBleibt` in src/preset-def.ts). Fehlt der Wert, gilt er als falsch.
+  wahlBleibt?: boolean;
 }): { text: string; gesperrt: boolean } {
   const { def, frei, mitSticker, pack } = a;
   if (def.gewaehlt.mischung) {
     // derselbe reine Entscheid wie die Zeile Face (`gespeichertGesperrt`): ein ersetzter Baustein zaehlt nur, wenn er wirkt (das Gesicht nur bei Face an)
-    const g = gespeichertGesperrt({ zonen: { face: { an: a.faceAn } }, augenbalken: false, custom: def.gewaehlt.mischung }, { mia: frei, sticker: mitSticker });
+    const g = gespeichertGesperrt({ zonen: { face: { an: a.faceAn } }, augenbalken: false, custom: def.gewaehlt.mischung }, { mia: frei, sticker: mitSticker, packDa: pack != null });
     const teilGesperrt = g.face || g.flaeche;
+    // Kein Baustein ersetzt und die Wahl bleibt (ohne Pack): der Satz R6 statt des Satzes zum Stil.
+    if (!teilGesperrt && a.wahlBleibt === true) return { text: HINWEIS_WAHL_BLEIBT, gesperrt: false };
     return { text: teilGesperrt ? BAUKASTEN_TEXTE.gespeichertGesperrt : presetSatz(def.gilt.id, frei, a.gesichterMit), gesperrt: teilGesperrt };
   }
   const gesperrt = !packGenuegt(def.gewaehlt.braucht, frei, mitSticker);
+  if (!gesperrt && a.wahlBleibt === true) return { text: HINWEIS_WAHL_BLEIBT, gesperrt: false }; // Whole person, Mosaic and words: die Wahl gilt weiter, nur das Waehlen braucht das Pack
   return { text: gesperrt ? packHinweis(frei, pack, mitSticker, def.gewaehlt.braucht) + (pack ? '' : a.bisDahin) : presetSatz(def.gilt.id, frei, a.gesichterMit), gesperrt };
 }

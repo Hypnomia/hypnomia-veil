@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { STANDARD, vervollstaendige } from '../../src/einstellungen';
 import { BEISPIELE } from '../../src/beispiel';
 import { rechneVorschau } from '../../src/oberflaeche/vorschau/rechnung';
+import { baueTestPackNurDa, TEST_PACK_TITEL } from '../gemeinsam/test-pack.mjs';
+import { importiere as importiereDatei } from './demo-hilfen';
 import { mitReitern, reiter } from './einstellungen-ordnung';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -69,6 +71,11 @@ const karte = (s: Page, k: string) => s.locator(`label.preset-karte:has(#preset-
 const schauKarte = (s: Page, k: string) => s.locator(`.preset-huelle:has(#preset-${k}) .preset-schau`);
 const baustein = (s: Page, zeile: string, wert: string) => s.locator(`#baukasten-${zeile} .v-bk-knopf[data-id="${wert}"]`);
 const bausteinSchau = (s: Page, zeile: string, wert: string) => s.locator(`#baukasten-${zeile} .v-bk-schau[data-schau="${wert}"]`);
+// Demo-Sperre (Entscheidung 322): ohne Pack ist Custom nicht waehlbar und der Baukasten schreibt nichts. Wer waehlt, importiert vorher das Test-Pack (Pack da, nichts freigeschaltet).
+async function mitTestPack(s: Page): Promise<void> {
+  await importiereDatei(s, ordner, await baueTestPackNurDa(), 'test-nur-da.miapack', TEST_PACK_TITEL);
+  await reiter(s, 'Cover style');
+}
 const gewaehlt = (s: Page, zeile: string) => s.locator(`#baukasten-${zeile} .v-bk-knopf[aria-checked="true"]`);
 
 test.describe.configure({ mode: 'serial' });
@@ -101,6 +108,7 @@ test('S1: Karte, Zeilen, Speichern (je Tipp ein Schreiben), Vorschau, Face folgt
   await expect(s.locator('input[name="preset"]')).toHaveCount(13);
   await expect(s.locator('#preset-gruppe-custom')).toHaveText('Your own mix');
   await expect(s.locator('#preset-custom-ort')).toBeHidden();
+  await mitTestPack(s);
   await karte(s, 'custom').click();
   await expect.poll(async () => (await einst(s)).preset).toBe('custom');
   expect((await einst(s)).custom).toEqual({ gesicht: 'mosaik', flaeche: 'mosaik', woerter: false });
@@ -233,6 +241,7 @@ test('S2: ohne Pack starten gesperrte Karten und Bausteine die Schau, der Speich
   await expect.poll(async () => (await haken(s))?.schau).toBe(true);
   await s.locator('#video-zonen').locator('xpath=ancestor::label').click();
   await expect.poll(async () => (await haken(s))?.schau).toBe(false);
+  await mitTestPack(s); // ab hier waehlt der Test Custom und schreibt mit dem Baukasten: Pack da (ohne Mia-Freischaltung)
   await karte(s, 'custom').click();
   await expect.poll(async () => (await einst(s)).preset).toBe('custom');
   await expect(baustein(s, 'face', 'mia')).toBeDisabled();
@@ -420,6 +429,7 @@ test('S5: Interview ohne Karte Custom, mit der Zeile, Schau gesperrter Karten la
 
 test('S6: Tastatur und Namen: Radiogruppen mit Namen, Pfeile bewegen nur den Fokus, das Bedienelement der Schau ist erreichbar, der Fokus kehrt zurueck', async () => {
   const s = await oeffneSeite({ preset: 'custom', zonen: GESICHT_AN, custom: { gesicht: 'mosaik', flaeche: 'mosaik', woerter: false } });
+  await mitTestPack(s); // Pack da (ohne Mia-Freischaltung): die Tasten waehlen und schreiben mit dem Baukasten
   for (const zeile of ['face', 'flaeche']) {
     const g = s.locator(`#baukasten-${zeile} [role=radiogroup]`);
     await expect(g).toHaveAttribute('aria-labelledby', /.+/);

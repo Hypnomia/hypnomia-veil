@@ -18,10 +18,13 @@ export interface BaukastenStand {
   custom?: unknown;
 }
 
-// Was Pack und Freischaltungen erlauben: `mia` = `stil:mia-patch`, `sticker` = `zensur:sticker`.
+// Was Pack und Freischaltungen erlauben: `mia` = `stil:mia-patch`, `sticker` = `zensur:sticker`; `packDa`: irgendein Pack ist gespeichert (Kurzfassung nicht null, Demo S4). Ohne
+// `packDa` schreibt keine Zeile des Baukastens etwas (das Waehlen von Custom und seinen Bausteinen kommt mit dem Pack); `faceGesperrt`, `flaecheGesperrt` und
+// `gespeichertGesperrt` fragen es nicht (sie sagen, ob ein Baustein eine Freischaltung braucht und was wirkt).
 export interface BaukastenFrei {
   mia: boolean;
   sticker: boolean;
+  packDa: boolean;
 }
 
 const mischungVon = (s: { custom?: unknown }): CustomMischung => ({ ...(pruefeCustom(s.custom) ?? CUSTOM_STANDARD) });
@@ -35,9 +38,9 @@ export function faceAnzeige(s: BaukastenStand): FaceWahl {
 
 // Wahl in der Zeile Face (B3): ein Teil der Einstellungen, der in einem Zug geschrieben wird. "Nothing" schreibt Face aus und `augenbalken: false`, "Bar" Face aus und
 // `augenbalken: true`; jede deckende Wahl schreibt Face an und `custom.gesicht` (`augenbalken` bleibt). In `custom.gesicht` steht nie etwas anderes als die fuenf Werte aus C1.
-// Eine unbekannte Wahl und ein gesperrter Baustein (ohne die Freischaltung in `frei`) schreiben nichts (null).
+// Eine unbekannte Wahl, ein gesperrter Baustein (ohne die Freischaltung in `frei`) und jede Wahl ohne Pack (`frei.packDa` falsch) schreiben nichts (null).
 export function faceSchreibteil(alt: BaukastenStand, wahl: unknown, frei: BaukastenFrei): { preset: typeof CUSTOM_ID; custom: CustomMischung; zonen: BaukastenStand['zonen']; augenbalken: boolean } | null {
-  if (!istFaceWahl(wahl) || faceGesperrt(wahl, frei)) return null; // ein gesperrter Baustein ist nicht speicherbar (B6)
+  if (!frei.packDa || !istFaceWahl(wahl) || faceGesperrt(wahl, frei)) return null; // ein gesperrter Baustein ist nicht speicherbar (B6), ohne Pack schreibt nichts (S4)
   const custom = mischungVon(alt);
   const face = (an: boolean): BaukastenStand['zonen'] => ({ ...alt.zonen, face: { ...alt.zonen.face, an } });
   if (wahl === 'nothing') return { preset: CUSTOM_ID, custom, zonen: face(false), augenbalken: false };
@@ -45,15 +48,15 @@ export function faceSchreibteil(alt: BaukastenStand, wahl: unknown, frei: Baukas
   return { preset: CUSTOM_ID, custom: { ...custom, gesicht: wahl as CustomGesicht }, zonen: face(true), augenbalken: alt.augenbalken };
 }
 
-// Wahl in der Zeile "Everything else" (B4): schreibt `custom.flaeche`, sonst nichts.
+// Wahl in der Zeile "Everything else" (B4): schreibt `custom.flaeche`, sonst nichts (ohne Pack gar nichts).
 export function flaecheSchreibteil(alt: { custom?: unknown }, wahl: unknown, frei: BaukastenFrei): { preset: typeof CUSTOM_ID; custom: CustomMischung } | null {
-  if (!istFlaechenWahl(wahl) || flaecheGesperrt(wahl, frei)) return null;
+  if (!frei.packDa || !istFlaechenWahl(wahl) || flaecheGesperrt(wahl, frei)) return null;
   return { preset: CUSTOM_ID, custom: { ...mischungVon(alt), flaeche: wahl } };
 }
 
-// Der Schalter Words (B5): schreibt `custom.woerter`, sonst nichts.
-export function woerterSchreibteil(alt: { custom?: unknown }, an: unknown): { preset: typeof CUSTOM_ID; custom: CustomMischung } | null {
-  if (typeof an !== 'boolean') return null;
+// Der Schalter Words (B5): schreibt `custom.woerter`, sonst nichts (ohne Pack gar nichts).
+export function woerterSchreibteil(alt: { custom?: unknown }, an: unknown, frei: BaukastenFrei): { preset: typeof CUSTOM_ID; custom: CustomMischung } | null {
+  if (!frei.packDa || typeof an !== 'boolean') return null;
   return { preset: CUSTOM_ID, custom: { ...mischungVon(alt), woerter: an } };
 }
 

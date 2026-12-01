@@ -2,8 +2,8 @@
 // gemeinsam fuer Einstellungsseite und Einstieg (kompakt), dazu die Vorschau-Figur fuer die Zeile im Popup. Farben nur aus werte.ts.
 // Die Vorschau ist eine stilisierte Figur (nichts Explizites): Kopf, Augenlinie, Oberkoerper, Unterkoerper mit der Behandlung des Presets.
 import { FARBEN } from './design/werte';
-import { presetDefFuerKennung, presetKatalog } from '../preset-def.ts';
-import { CUSTOM_ID, CUSTOM_NAME, CUSTOM_STANDARD, GRUPPEN, GRUPPEN_NAMEN, customKennung, packGenuegt, presetFuerPack, pruefeCustom, type AnyKennung, type Behandlung, type Preset, type PresetKennung } from '../presets.ts';
+import { presetDefFuerKennung, presetKatalog, waehlbarAus } from '../preset-def.ts';
+import { CUSTOM_ID, CUSTOM_NAME, CUSTOM_STANDARD, GRUPPEN, GRUPPEN_NAMEN, customKennung, presetFuerPack, pruefeCustom, type AnyKennung, type Behandlung, type Preset, type PresetKennung } from '../presets.ts';
 import { BAUKASTEN_TEXTE, SCHAU_TEXTE } from './bedienung-texte.ts';
 
 const F = FARBEN;
@@ -124,7 +124,9 @@ export interface KartenOptionen {
   mitCustom?: boolean;
   beiCustom?: () => void;
   // Eine gesperrte Karte (ohne Pack) hat ein eigenes Bedienelement fuer die Schau (E6b B8 e), nie das Radio selbst. `ausloeser` ist dieses Bedienelement.
+  // Die Karte Custom hat es ebenso (Demo S1): ihre Schau zeigt die gespeicherte Mischung (`beiCustomSchau`), sie schreibt nichts.
   beiSchau?: (preset: Preset, ausloeser: HTMLElement) => void;
+  beiCustomSchau?: (ausloeser: HTMLElement) => void;
   // Jeder Tipp auf eine freie Karte, auch auf die schon gewaehlte (die loest kein `change` aus): beendet die Schau (B8 d).
   beiTipp?: () => void;
 }
@@ -132,12 +134,14 @@ export interface KartenOptionen {
 export interface Karten {
   // Zeichnet die Auswahl: `aktuell` ist das gespeicherte Preset, `miaPack` ob die Mia-Presets frei sind, `mitSticker` ob das Pack Sticker mitbringt.
   // `custom`: die gespeicherte Mischung (das Kartenbild von Custom ist die Strichfigur der Mischung, die gilt, und folgt jeder Aenderung).
-  aktualisiere(aktuell: PresetKennung, miaPack: boolean, mitSticker: boolean, custom?: unknown): void;
+  // `packDa`: irgendein Pack ist gespeichert (Demo): ohne Pack sind nur Mosaic, Blur und Censor bars waehlbar, alle anderen Karten und Custom sind `disabled` (mit Schau-Knopf).
+  // Angehakt bleibt, was gilt (`presetFuerPack`): eine gespeicherte, nicht waehlbare Wahl (zum Beispiel Whole person ohne Pack) steht angehakt UND `disabled` da (R6).
+  aktualisiere(aktuell: PresetKennung, miaPack: boolean, mitSticker: boolean, custom: unknown, packDa: boolean): void;
   felder: ReadonlyMap<PresetKennung, HTMLInputElement>;
   // Der Platz direkt unter der Karte Custom (nur mit `mitCustom`, ein Geschwister des Hosts, der Host muss im Dokument stehen): hier stehen die drei Zeilen des Baukastens.
   customOrt: HTMLElement | null;
   // Die Bedienelemente der Schau je gesperrter Karte (nur sichtbar, solange die Karte gesperrt ist).
-  schauKnoepfe: ReadonlyMap<Preset, HTMLButtonElement>;
+  schauKnoepfe: ReadonlyMap<PresetKennung, HTMLButtonElement>;
 }
 
 function neu<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -151,7 +155,7 @@ function neu<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, tex
 export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
   const felder = new Map<PresetKennung, HTMLInputElement>();
   const karten = new Map<Preset, HTMLLabelElement>();
-  const schauKnoepfe = new Map<Preset, HTMLButtonElement>();
+  const schauKnoepfe = new Map<PresetKennung, HTMLButtonElement>();
   host.classList.add('preset-wahl');
   // Eine einzige Radiogruppe (name gilt fuer alle zwoelf Karten), darin vier benannte Gruppen: so sagt der Screenreader "Auswahl 3 von 12".
   host.setAttribute('role', 'radiogroup');
@@ -209,6 +213,7 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
   let customFeld: HTMLInputElement | null = null;
   let customBild: HTMLElement | null = null;
   let customStand = '';
+  let customKarte: HTMLLabelElement | null = null;
   if (o.mitCustom) {
     const gruppe = neu('div', 'preset-gruppe preset-gruppe-custom');
     gruppe.setAttribute('role', 'group');
@@ -235,6 +240,17 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
     });
     const huelle = neu('div', 'preset-huelle');
     huelle.append(label);
+    // Ohne Pack ist Custom nicht waehlbar und hat wie die anderen gesperrten Karten ein eigenes Bedienelement fuer die Schau (der Schau zeigt die gespeicherte Mischung).
+    if (o.beiCustomSchau) {
+      const schau = neu('button', 'preset-schau');
+      schau.type = 'button';
+      schau.hidden = true;
+      schau.setAttribute('aria-label', SCHAU_TEXTE.kartenName(CUSTOM_NAME));
+      schau.addEventListener('click', () => o.beiCustomSchau!(schau));
+      schauKnoepfe.set(CUSTOM_ID, schau);
+      huelle.append(schau);
+    }
+    customKarte = label;
     liste.append(huelle);
     customOrt = neu('div', 'preset-custom-ort');
     customOrt.id = `${o.praefix}-custom-ort`;
@@ -251,13 +267,14 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
     felder,
     customOrt,
     schauKnoepfe,
-    aktualisiere(aktuell, miaPack, mitSticker, custom) {
+    aktualisiere(aktuell, miaPack, mitSticker, custom, packDa) {
       const gilt = presetFuerPack(aktuell, miaPack, mitSticker);
       for (const [id, feld] of felder) {
         if (id === CUSTOM_ID) continue;
         // Custom (E6a) hat keine Karte unter diesen zwoelf: ist es gewaehlt, ist keine Karte angehakt (nie die von Mosaik).
         feld.checked = aktuell !== CUSTOM_ID && id === gilt;
-        const gesperrt = !packGenuegt(presetDefFuerKennung(id).braucht, miaPack, mitSticker);
+        // Gesperrt heisst: nicht NEU waehlbar (`waehlbar`, Demo): Freischaltung fehlt, oder ohne Pack eine der neun Karten. Die Wirkung ist davon unberuehrt.
+        const gesperrt = !waehlbarAus(id, packDa, miaPack, mitSticker);
         feld.disabled = gesperrt;
         karten.get(id as Preset)!.classList.toggle('gesperrt', gesperrt);
         const schau = schauKnoepfe.get(id as Preset);
@@ -265,6 +282,11 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
       }
       if (customFeld) {
         customFeld.checked = aktuell === CUSTOM_ID;
+        const customGesperrt = !waehlbarAus(CUSTOM_ID, packDa, miaPack, mitSticker);
+        customFeld.disabled = customGesperrt;
+        customKarte?.classList.toggle('gesperrt', customGesperrt);
+        const customSchau = schauKnoepfe.get(CUSTOM_ID);
+        if (customSchau) customSchau.hidden = !customGesperrt;
         if (customOrt) customOrt.hidden = aktuell !== CUSTOM_ID;
         // Das Kartenbild ist die Strichfigur der Mischung, die gilt (E7 A5): ohne das Pack steht Mosaik an der Stelle des gesperrten Bausteins (bausteinweise wie
         // `presetFuerPack`), nicht der gespeicherte. Es folgt jeder Aenderung der Mischung und des Packs. Die Schau malt ihr eigenes Bild und ist davon unberuehrt.

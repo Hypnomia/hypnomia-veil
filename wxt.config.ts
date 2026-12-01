@@ -5,6 +5,7 @@ import { defineConfig } from 'wxt';
 import { manifestMuster, musterAusListe } from './scripts/ausnahmen-muster.mjs';
 import { baudatumAusUmgebung, geckoEinstellungen, kanalAusUmgebung } from './scripts/release/kanal.mjs';
 import { pruefeBeispielSatz } from './scripts/beispiel-pruefung.mjs';
+import { kostprobeBilder as kostprobeDateien } from './scripts/kostprobe-pruefung.mjs';
 import { pruefeWebpDateien } from './scripts/webp-pruefung.mjs';
 
 const paket = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
@@ -101,12 +102,24 @@ function beispielBilder(): { absoluteSrc: string; relativeDest: string }[] {
   return satz.bilder.map((b) => ({ absoluteSrc: `${ordner}${b.datei}`, relativeDest: `beispiel/${b.kennung}.webp` }));
 }
 
+// Kostprobe der Schau gesperrter Stile (Demo-Bauplan 322 Abschnitt 5.3, src/kostprobe.ts): `../02 Assets Mia/kostprobe/{gesicht,sticker}.webp` (Namen und SHA-256 in
+// `data/kostprobe.json`) kommen beim Bau nach `kostprobe/<rolle>.webp`, nie ins Repo, nie in web_accessible_resources (K3). K4: ein gesetzter (`VEIL_KOSTPROBE=<ordner>`),
+// fehlender Ordner ist ein Baufehler; fehlt der Standardordner oder ist der Ordner leer, warnt der Bau und die Schau behaelt die gemalten Platzhalter; ein unvollstaendiger
+// Satz oder eine abweichende SHA-256 bricht ab. Nur ein Testbau (WXT_TESTHAKEN=1) darf die Liste mit `VEIL_KOSTPROBE_LISTE` ersetzen. Logik: scripts/kostprobe-pruefung.mjs.
+function kostprobeBilder(): { absoluteSrc: string; relativeDest: string }[] {
+  return kostprobeDateien({
+    env: process.env,
+    standardOrdner: fileURLToPath(new URL('../02 Assets Mia/kostprobe/', import.meta.url)),
+    standardListe: fileURLToPath(new URL('./data/kostprobe.json', import.meta.url)),
+  });
+}
+
 export default defineConfig({
   // VEIL_AUSGABE erlaubt einen zweiten Ausgabeordner (z. B. waehrend eine Messung auf .output laeuft).
   outDir: process.env.VEIL_AUSGABE ?? '.output',
   hooks: {
     'build:publicAssets': (_wxt, dateien) => {
-      const kopiert = [...demoChibis(), ...kernBilder(), ...beispielBilder()];
+      const kopiert = [...demoChibis(), ...kernBilder(), ...beispielBilder(), ...kostprobeBilder()];
       // Regel 1: keine EXIF- oder XMP-Chunks in kopierten Bildern, sonst bricht der Bau ab.
       pruefeWebpDateien(kopiert.map((d) => [d.relativeDest, readFileSync(d.absoluteSrc)] as [string, Uint8Array]));
       dateien.push(...kopiert);

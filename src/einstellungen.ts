@@ -9,7 +9,7 @@ export const BEDECKBARE_ZONEN: ReadonlySet<Zone> = new Set<Zone>(['breast', 'gen
 
 // Zensur-Preset (ZENSUR-PRESETS-BAUPLAN, ersetzt die frueheree Stil-Wahl): Tabelle und Logik in src/presets.ts. Mia-Presets gelten nur mit
 // Pack (presetFuerPack), sonst zeichnet der Erkenner Mosaik. Alte gespeicherte `stil`-Werte werden beim Laden zu Presets (presetAusStil).
-import { CUSTOM_ID, CUSTOM_STANDARD, nutztMiasGesicht, PACK_PRESET, STANDARD_PRESET, THEMA_ID_MUSTER, MAX_THEMEN, istPresetKennung, presetAusStil, pruefeCustom, wirkKennungVon, zonenFuerPreset as zonenFuerPresetAllgemein, type AnyKennung, type CustomMischung, type Preset, type PresetDef, type PresetKennung } from './presets.ts';
+import { CUSTOM_ID, CUSTOM_STANDARD, FREI_OHNE_PACK, nutztMiasGesicht, PACK_PRESET, STANDARD_PRESET, THEMA_ID_MUSTER, MAX_THEMEN, istPresetKennung, presetAusStil, pruefeCustom, wirkKennungVon, zonenFuerPreset as zonenFuerPresetAllgemein, type AnyKennung, type CustomMischung, type Preset, type PresetDef, type PresetKennung } from './presets.ts';
 export { PRESET_IDS, type CustomMischung, type Preset, type PresetKennung } from './presets.ts';
 
 // Videos (Bauplan Video-Zonen): 'zonen' = laufende Videos werden nur an den erkannten Stellen verdeckt (Leinwand-Wiedergabe, Stil wie bei Bildern),
@@ -208,10 +208,13 @@ export function waehleCustom(alt: Pick<Einstellungen, 'preset' | 'zonen'> & { cu
   return { teil: { preset: CUSTOM_ID, custom: mischung }, faceEingeschaltet: false };
 }
 
-// Das Preset, das beim ersten Pack gewaehlt wird (src/pack/speicher.ts): `mia-wort`, Face wird mit eingeschaltet (waehlePreset). Rein, damit der Verhaltens-
-// test in Node laeuft. Der Teil enthaelt nur `preset` und (bei Face) `zonen`: der Schalter `augenbalken` bleibt unberuehrt, wer den Balken hatte, behaelt ihn
+// Das Preset, das beim ersten Pack gewaehlt wird (src/pack/speicher.ts): `mia-wort`, Face wird mit eingeschaltet (waehlePreset), aber NUR wenn die gespeicherte Wahl einer der
+// Stile war, die ohne Pack frei waehlbar sind (mosaik, blur, zensurbalken, `FREI_OHNE_PACK`). Jede andere gespeicherte Wahl (Whole person, Mosaic and words, Custom, ein Mia-Stil
+// oder ein Sticker-Stil) bleibt, wie sie ist, und Face wird nicht eingeschaltet (Demo, Regel R5): sonst wuerde Whole person beim Kauf still zu Mias Gesicht ueber Zonen. Rein, damit
+// der Verhaltenstest in Node laeuft. Der Teil enthaelt nur `preset` und (bei Face) `zonen`: der Schalter `augenbalken` bleibt unberuehrt, wer den Balken hatte, behaelt ihn
 // (Phase 11 E4c R8, Befund 3 der Karte: frueher nahm der Stilwechsel dem Eye-bar-Nutzer den Balken).
 export function waehleBeimErstenPack(alt: Pick<Einstellungen, 'preset' | 'zonen'>): { teil: Partial<Einstellungen>; faceEingeschaltet: boolean } {
+  if (alt.preset !== PACK_PRESET && !(FREI_OHNE_PACK as readonly string[]).includes(alt.preset)) return { teil: {}, faceEingeschaltet: false };
   return waehlePreset(alt, PACK_PRESET);
 }
 

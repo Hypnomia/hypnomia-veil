@@ -105,6 +105,9 @@ export const STANDARD_PRESET: Preset = 'mosaik';
 export const PACK_PRESET: Preset = 'mia-wort';
 // Preset, auf das Mia-Presets ohne Pack zurueckfallen.
 export const OHNE_PACK_PRESET: Preset = 'mosaik';
+// Die Stile, die ohne Pack NEU waehlbar sind (Demo, Entscheidung 322): Mosaic, Blur und Censor bars. Nur das Waehlen haengt daran (`waehlbar` in src/preset-def.ts und das
+// erste Pack in src/einstellungen.ts); die Wirkung (`presetFuerPack`, `braucht`) bleibt, wie sie ist: was gespeichert ist, wirkt weiter.
+export const FREI_OHNE_PACK: readonly Preset[] = Object.freeze(['mosaik', 'blur', 'zensurbalken'] as const);
 // Hinweis, der die Grenze der Ganze-Person-Presets ehrlich nennt (Plan, Abschnitt "Ganze Person").
 export const PERSON_GRENZE = 'I build the person from parts I spot, so edges can be off. I add a margin around them.';
 

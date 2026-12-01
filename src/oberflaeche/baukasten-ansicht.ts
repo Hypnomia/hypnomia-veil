@@ -6,6 +6,7 @@ import { baueSchalter, type SchalterHandle } from './bausteine/bausteine';
 import { HinweisFach, baueTitel, el, knopf, markiereRadios, radioTastatur } from './bausteine/dom';
 import { FACE_WAHLEN, FLAECHE_WAHLEN, faceAnzeige, faceGesperrt, flaecheGesperrt, gespeichertGesperrt, wortMoeglich, type BaukastenFrei, type BaukastenStand, type FaceWahl } from './baukasten';
 import { BAUKASTEN_TEXTE } from './bedienung-texte';
+import { HINWEIS_WAHL_BLEIBT } from './gemeinsam';
 import { CUSTOM_STANDARD, pruefeCustom, type CustomFlaeche, type CustomMischung } from '../presets';
 
 export type BaukastenZeile = 'face' | 'flaeche';
@@ -20,7 +21,7 @@ export interface BaukastenEingabe {
 
 export interface BaukastenZeichnung {
   stand: BaukastenStand; // Zonen, Eye bar und die gespeicherte Mischung
-  frei: BaukastenFrei; // was das Pack freischaltet
+  frei: BaukastenFrei; // was das Pack freischaltet und ob irgendein Pack da ist
   gilt: Pick<CustomMischung, 'gesicht' | 'flaeche'>; // die geltende Mischung (nach dem Pack ersetzt), fuer "Wort moeglich"
 }
 
@@ -31,7 +32,8 @@ export interface BaukastenAnsicht {
 
 interface RadioZeile {
   element: HTMLElement;
-  setze(wert: string | null, gesperrt: ReadonlySet<string>, hinweis: string | null): void;
+  // `gesperrt`: Bausteine mit Schau-Knopf (Freischaltung fehlt); `alleAus`: kein Pack, alle Knoepfe der Zeile sind nicht waehlbar (Demo S4), den Schau-Knopf behalten nur die Bausteine in `gesperrt`.
+  setze(wert: string | null, gesperrt: ReadonlySet<string>, hinweis: string | null, alleAus: boolean): void;
 }
 
 function baueRadioZeile(titelText: string, optionen: readonly { wert: string; name: string }[], wahl: (wert: string) => void, schau: (wert: string, ausloeser: HTMLElement) => void): RadioZeile {
@@ -65,10 +67,10 @@ function baueRadioZeile(titelText: string, optionen: readonly { wert: string; na
   const fach = new HinweisFach(gruppe, gruppe, null);
   return {
     element: w,
-    setze(wert, gesperrt, hinweis) {
+    setze(wert, gesperrt, hinweis, alleAus) {
       for (const e of eintraege) {
         const g = gesperrt.has(e.o.wert);
-        e.k.disabled = g;
+        e.k.disabled = g || alleAus;
         e.s.hidden = !g;
       }
       markiereRadios(
@@ -109,12 +111,14 @@ export function baueBaukasten(e: BaukastenEingabe): BaukastenAnsicht {
       const faceGesperrtSet = new Set<string>(FACE_WAHLEN.filter((x) => faceGesperrt(x, frei)));
       const flaecheGesperrtSet = new Set<string>(FLAECHE_WAHLEN.filter((x) => flaecheGesperrt(x, frei)));
       const gesp = gespeichertGesperrt(stand, frei);
-      face.setze(anzeige, faceGesperrtSet, gesp.face ? BAUKASTEN_TEXTE.gespeichertGesperrt : anzeige === 'nothing' ? BAUKASTEN_TEXTE.hinweisNothing : anzeige === 'bar' ? BAUKASTEN_TEXTE.hinweisBar : null);
-      flaeche.setze(m.flaeche, flaecheGesperrtSet, gesp.flaeche ? BAUKASTEN_TEXTE.gespeichertGesperrt : null);
-      // Words: der Schalter zeigt den gespeicherten Wert; kann nirgends ein Wort stehen, ist er nicht bedienbar und traegt den Hinweis (der Wert bleibt).
+      // Ohne Pack (die Zeilen stehen nur, wenn Custom gespeichert ist) ist nichts davon waehlbar: alle Knoepfe `disabled`, der Schalter Words nicht bedienbar, der Satz R6 (die Wahl bleibt), aber nie vor einem Satz, der sagt, dass etwas NICHT verdeckt wird (Regel W5 in hinweise.ts: Nothing und Bar gehen vor).
+      const ohnePack = !frei.packDa;
+      face.setze(anzeige, faceGesperrtSet, gesp.face ? BAUKASTEN_TEXTE.gespeichertGesperrt : anzeige === 'nothing' ? BAUKASTEN_TEXTE.hinweisNothing : anzeige === 'bar' ? BAUKASTEN_TEXTE.hinweisBar : ohnePack ? HINWEIS_WAHL_BLEIBT : null, ohnePack);
+      flaeche.setze(m.flaeche, flaecheGesperrtSet, gesp.flaeche ? BAUKASTEN_TEXTE.gespeichertGesperrt : null, ohnePack);
+      // Words: der Schalter zeigt den gespeicherten Wert; kann nirgends ein Wort stehen (oder ohne Pack), ist er nicht bedienbar und traegt, wo es einen gibt, den Hinweis (der Wert bleibt).
       const moeglich = wortMoeglich(gilt, stand.zonen.face.an);
       woerter.setze(m.woerter);
-      woerter.setzeGesperrt(!moeglich);
+      woerter.setzeGesperrt(!moeglich || ohnePack);
       woerter.setzeHinweis(moeglich ? null : BAUKASTEN_TEXTE.hinweisWortNein);
     },
   };

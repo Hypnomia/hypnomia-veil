@@ -2,7 +2,7 @@
 // Rein: keine Laufzeit-Importe ausser src/presets.ts (Einheitstests mit `node --experimental-strip-types`), kein Speicher, kein Pack-Zugriff.
 // Das Pack kommt als Wert herein (Kurzfassung), nie als Abfrage. Ausserhalb von src/presets.ts und dieser Datei liest keine Stelle die Tabelle direkt.
 // Die Nachschlage-Regel (unbekannt gilt als Mosaik) steht in `presetOderMosaik`, die Rueckfall-Regel (Pack fehlt) in `presetFuerPack`, beide in src/presets.ts.
-import { PRESET_IDS, presetFuerPack, presetOderMosaik, wirkKennungVon, type AnyKennung, type PresetDef } from './presets.ts';
+import { FREI_OHNE_PACK, PRESET_IDS, istPreset, mischungAusKennung, CUSTOM_ID, packGenuegt, presetFuerPack, presetOderMosaik, wirkKennungVon, type AnyKennung, type PresetDef } from './presets.ts';
 import type { Freischaltung, PackKurz } from './pack/vertrag.ts';
 
 // Die Definition zu einer Kennung ohne Pack-Blick (= `gewaehlt`): fuer Stellen, die nur eine Kennung halten (Videozensur, Kartenbilder, Texte).
@@ -45,4 +45,36 @@ export function presetDef(e: { preset?: string | null; augenbalken?: boolean | n
 // Alle 12 Definitionen in der Reihenfolge von PRESET_IDS (Raster der Karten, Kartenbilder, Sperre je Karte); ohne Schalter, so wie die Karte sie nennt.
 export function presetKatalog(): readonly PresetDef[] {
   return PRESET_IDS.map((id) => presetOderMosaik(id));
+}
+
+// ---------- Waehlen ohne Pack (Demo, Entscheidung 322) ----------
+// Gesperrt ist ohne Pack nur das NEU-Waehlen (Karten und Schreibwege des Baukastens). Die Wirkung bleibt: `presetFuerPack` und `presetDef(...).gilt` sind davon unberuehrt, was
+// gespeichert ist, wirkt weiter genau so (Mias Gesicht und Sticker fallen wie bisher auf Mosaik). "Pack da" ist die Kurzfassung (nicht null), nicht eine Freischaltung:
+// auch ein Pack ohne `stil:mia-patch` macht die vier Stile (mosaik-wort, person-mosaik, person-blur, Custom) waehlbar.
+
+// Die Rechnung hinter `waehlbar` mit den Werten einzeln (`packDa`, die beiden Freischaltungen): fuer Stellen, die das Pack schon aufgeloest halten (Karten, Baukasten).
+export function waehlbarAus(kennung: unknown, packDa: boolean, mitMiaPack: boolean, mitSticker: boolean): boolean {
+  if (typeof kennung !== 'string') return false;
+  // Custom ('custom' und jede Kennung einer Mischung): nur mit irgendeinem Pack. Mias Gesicht und Sticker darin sind Bausteine (`faceGesperrt`, `flaecheGesperrt`) und gelten bausteinweise.
+  if (kennung === CUSTOM_ID || mischungAusKennung(kennung) !== null) return packDa;
+  if (!istPreset(kennung)) return false;
+  const d = presetOderMosaik(kennung);
+  return packGenuegt(d.braucht, mitMiaPack, mitSticker) && ((FREI_OHNE_PACK as readonly string[]).includes(kennung) || packDa);
+}
+
+// Darf diese Karte jetzt NEU gewaehlt werden? Eine der zwoelf Kennungen: wenn das Pack ihre Freischaltung hat (`braucht`) UND (sie frei ohne Pack ist ODER ein Pack da ist).
+// Custom: wenn ein Pack da ist. Unbekannte Kennung: nie.
+export function waehlbar(kennung: unknown, pack: PackKurz | null | undefined): boolean {
+  return waehlbarAus(kennung, pack != null, istFreigeschaltet(pack, 'stil:mia-patch'), istFreigeschaltet(pack, 'zensur:sticker'));
+}
+
+// Regel R6: bleibt die gespeicherte Wahl stehen, obwohl sie ohne Pack nicht neu waehlbar ist? Wahr genau dann, wenn kein Pack da ist UND die Wahl nicht waehlbar ist UND sie trotzdem
+// selbst weiter wirkt (Custom, oder eine der zwoelf mit `braucht` null ausserhalb von FREI_OHNE_PACK). Bei einem gespeicherten Mia- oder Sticker-Stil ohne Pack ist sie falsch:
+// dort gilt Mosaik und der bisherige Satz.
+export function wahlBleibt(e: { preset?: unknown }, pack: PackKurz | null | undefined): boolean {
+  if (pack != null) return false;
+  const k = e.preset;
+  if (k === CUSTOM_ID || (typeof k === 'string' && mischungAusKennung(k) !== null)) return true;
+  if (!istPreset(k)) return false;
+  return presetOderMosaik(k).braucht === null && !(FREI_OHNE_PACK as readonly string[]).includes(k);
 }
