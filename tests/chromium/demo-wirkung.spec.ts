@@ -25,6 +25,11 @@ const basis = `http://127.0.0.1:${port}`;
 const OHNE_TESTBILDER = process.env.VEIL_OHNE_TESTBILDER === '1';
 
 const KOERPER = '_DSC6278.JPG';
+// Dieselbe Aufnahme, vom Test auf 853 x 1280 gebracht (die Groesse, auf die `lesePixel` ein grosses Bild ohnehin verkleinert) und unter diesem Namen per context.route ausgeliefert
+// (nie als Datei im Repo oder im Bilderordner). Die Hash-Vergleiche nehmen dieses Bild: das Verkleinern des 4672 x 7008 grossen Originals auf dem Canvas des Content-Scripts liefert in
+// Chromium je Seite eines von zwei Eingangsbildern (gemessen in der Sonde am 1.12.2026, src/schleier/pruefung.ts `lesePixel`), und damit zwei Hashes. Ein Bild, das nicht verkleinert wird,
+// gibt je Stil genau einen Hash (40 frische Seiten je Stil, Tor der Messung). Der Raster-Teil von F4 bleibt beim grossen Bild.
+const KLEIN = 'veil-test-klein.jpg';
 const BEDECKBAR = ['breast', 'genitals', 'buttocks', 'belly', 'feet', 'armpits'];
 const ALLE_ZONEN = ['eyes', 'mouth', 'face', 'head', ...BEDECKBAR];
 const zonenNur = (an: string[]): Record<string, { an: boolean; bedeckt?: boolean }> =>
@@ -40,6 +45,7 @@ let context: BrowserContext;
 let worker: Worker;
 let id = '';
 let hilf: Page;
+let kleinBytes: Buffer;
 const url = (seite: string) => `chrome-extension://${id}/${seite}`;
 const speicher = (s: Page, k: string) => s.evaluate(async (x) => ((await (globalThis as any).chrome.storage.local.get(x)) as Record<string, any>)[x], k);
 const schreibe = (s: Page, o: Record<string, unknown>) => s.evaluate((x) => (globalThis as any).chrome.storage.local.set(x), o);
@@ -63,6 +69,11 @@ test.beforeAll(async () => {
   profil = await mkdtemp(path.join(tmpdir(), 'veil-demo-wirkung-'));
   ordner = await mkdtemp(path.join(tmpdir(), 'veil-demo-wirkung-datei-'));
   context = await chromium.launchPersistentContext(profil, { channel: 'chromium', headless: true, args: [`--disable-extensions-except=${erweiterung}`, `--load-extension=${erweiterung}`] });
+  const grossBild = await fetch(`${basis}/testbild/nsfw/${encodeURIComponent(KOERPER)}`);
+  if (grossBild.ok) {
+    kleinBytes = await sharp(Buffer.from(await grossBild.arrayBuffer())).rotate().resize(853, 1280, { fit: 'fill' }).jpeg({ quality: 92 }).toBuffer();
+    await context.route(`${basis}/testbild/nsfw/${KLEIN}`, (r) => r.fulfill({ status: 200, contentType: 'image/jpeg', body: kleinBytes }));
+  }
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
   id = new URL(worker.url()).host;
   hilf = await context.newPage();
@@ -139,9 +150,9 @@ async function oeffneBildSeite(bildName = KOERPER): Promise<Page> {
   return seite;
 }
 // Hash der Seite, wenn `einst` mit `pack` (nur Kurzfassung) gespeichert ist.
-async function hashFuer(einst: Record<string, unknown>, pack: Record<string, unknown> | null): Promise<{ hash: string; pixel: Pixel }> {
+async function hashFuer(einst: Record<string, unknown>, pack: Record<string, unknown> | null, bildName = KOERPER): Promise<{ hash: string; pixel: Pixel }> {
   await setzeStand(einst, pack);
-  const s = await oeffneBildSeite();
+  const s = await oeffneBildSeite(bildName);
   try {
     await warteZensiert(s);
     const hash = await ruhenderHash(s);
@@ -169,6 +180,28 @@ function geaenderteZellen(orig: Pixel, aus: Pixel, zelle = 16, schwelle = 3): Se
     }
   }
   return zellen;
+}
+
+// Diagnose bei ungleichen Hashes auf dem kleinen Bild (aendert kein Urteil, der strenge Vergleich danach bleibt): gedeckte Zellen beider Bilder gegen das kleine Original und die
+// Abweichung der Bildpunkte. Ein Rot sagt damit sofort, ob eines der Bilder weniger deckt oder ob nur das Eingangsbild um Bildpunkte anders war.
+async function meldeUnterschied(name: string, a: { hash: string; pixel: Pixel }, b: { hash: string; pixel: Pixel }): Promise<void> {
+  if (a.hash === b.hash) return;
+  const kopf = `chromium: ${name} UNGLEICH ${a.hash.slice(0, 10)} gegen ${b.hash.slice(0, 10)}: Groesse ${a.pixel.b}x${a.pixel.h} und ${b.pixel.b}x${b.pixel.h}`;
+  if (a.pixel.b !== b.pixel.b || a.pixel.h !== b.pixel.h) return console.log(kopf);
+  const roh = await sharp(kleinBytes).resize(a.pixel.b, a.pixel.h, { fit: 'fill' }).removeAlpha().raw().toBuffer();
+  const orig: Pixel = { daten: Buffer.from(roh), b: a.pixel.b, h: a.pixel.h };
+  const za = geaenderteZellen(orig, a.pixel);
+  const zb = geaenderteZellen(orig, b.pixel);
+  let summe = 0;
+  let verschieden = 0;
+  for (let i = 0; i < a.pixel.daten.length; i++) {
+    const d = Math.abs(a.pixel.daten[i]! - b.pixel.daten[i]!);
+    summe += d;
+    if (d > 0) verschieden++;
+  }
+  const nurA = [...za].filter((z) => !zb.has(z)).length;
+  const nurB = [...zb].filter((z) => !za.has(z)).length;
+  console.log(`${kopf}, gedeckte Zellen ${za.size} und ${zb.size}, nur im ersten ${nurA}, nur im zweiten ${nurB}, verschiedene Werte ${verschieden} von ${a.pixel.daten.length}, mittlere Abweichung ${(summe / a.pixel.daten.length).toFixed(3)}`);
 }
 
 test('F4 Bild: person-blur ohne Pack deckt die ganze Person (Raster), nicht nur die Zone Feet, und genau so wie mit einem Pack ohne Freischaltung', async () => {
@@ -199,15 +232,11 @@ test('F4 Bild: person-blur ohne Pack deckt die ganze Person (Raster), nicht nur 
   console.log(`chromium: F4 Huelle ${huelle} Zellen, gedeckt ${zellenPerson.size}`);
   expect(zellenPerson.size / huelle).toBeGreaterThan(0.3);
   // gleich wie mit einem Pack, das nichts freischaltet (die Wirkung haengt nicht am Pack)
-  // (Die Seite malt person-blur in zwei Ausgaengen, die sich im Hash unterscheiden, unabhaengig vom Pack; ein Unterschied wird darum einmal mit frischen Durchlaeufen wiederholt.)
-  let ohnePackHash = person.hash;
-  let mitPack = await hashFuer(grund(['feet'], { preset: 'person-blur' }), PACK_NUR_DA);
-  if (mitPack.hash !== ohnePackHash) {
-    ohnePackHash = (await hashFuer(grund(['feet'], { preset: 'person-blur' }), null)).hash;
-    mitPack = await hashFuer(grund(['feet'], { preset: 'person-blur' }), PACK_NUR_DA);
-    console.log(`chromium: F4 Wiederholung: ohne Pack ${ohnePackHash.slice(0, 10)}, mit Pack ${mitPack.hash.slice(0, 10)}`);
-  }
-  expect(mitPack.hash).toBe(ohnePackHash);
+  // Streng und einmalig, mit dem kleinen Bild (ohne Verkleinern gibt es je Stil genau einen Hash).
+  const ohnePack = await hashFuer(grund(['feet'], { preset: 'person-blur' }), null, KLEIN);
+  const mitPack = await hashFuer(grund(['feet'], { preset: 'person-blur' }), PACK_NUR_DA, KLEIN);
+  await meldeUnterschied('F4 ohne Pack gegen mit Pack', ohnePack, mitPack);
+  expect(mitPack.hash).toBe(ohnePack.hash);
   await entferne(hilf, ['pack']);
 });
 
@@ -278,7 +307,7 @@ test('F4 Abgleich ohne alles (weder Kurzfassung noch Ablage): das Oeffnen der Ei
 // ---------- F5: Start vor dem Laden des Packs ----------
 // Der Schleier wendet die Einstellungen erst an, wenn auch das Pack gelesen ist (Promise.all in schleier.ts). Es gibt keinen Haken, der das Laden anhaelt. Darum beobachtet der Test
 // jedes Bild, das die Seite von der Ladung an zeigt: es darf nur EIN verdecktes Bild geben (von Anfang an die Wirkung, die gespeichert ist), nie zuerst ein anderes.
-async function beobachteStart(einst: Record<string, unknown>): Promise<{ srcs: string[]; hash: string }> {
+async function beobachteStart(einst: Record<string, unknown>, bildName = KOERPER): Promise<{ srcs: string[]; hash: string; pixel: Pixel }> {
   await setzeStand(einst, null);
   const seite = await context.newPage();
   await seite.addInitScript(() => {
@@ -294,50 +323,57 @@ async function beobachteStart(einst: Record<string, unknown>): Promise<{ srcs: s
     setInterval(lies, 5);
   });
   try {
-    await seite.goto(`${basis}/custom.html?satz=nsfw&bild=${encodeURIComponent(KOERPER)}`);
+    await seite.goto(`${basis}/custom.html?satz=nsfw&bild=${encodeURIComponent(bildName)}`);
     await warteZensiert(seite);
     const hash = await ruhenderHash(seite);
     await seite.waitForTimeout(1500);
-    return { srcs: await seite.evaluate(() => (window as any).__srcs as string[]), hash };
+    return { srcs: await seite.evaluate(() => (window as any).__srcs as string[]), hash, pixel: await seitenBildPixel(seite) };
   } finally {
     await seite.close();
   }
 }
 
 test('F5 Start: person-blur gespeichert, kein Pack: von Anfang an dieselbe ganze Person (ein einziges verdecktes Bild); mia-wort zuerst Mosaik, nie Mias Wirkung', async () => {
-  // Der erste Durchlauf nach dem Start des Erkenners malt manchmal anders als die folgenden (gemessen: zwei von acht Laeufen, immer der Start-Durchlauf, nie eine Folge der Wahl).
-  // Darum waermt ein Durchlauf den Erkenner an, und ein Hashunterschied wird einmal wiederholt (der Fall "ein einziges verdecktes Bild" wird in jedem Durchlauf geprueft).
-  await hashFuer(grund(['feet'], { preset: 'person-blur' }), null);
-  let person = await beobachteStart(grund(['feet'], { preset: 'person-blur' }));
-  let direkt = await hashFuer(grund(['feet'], { preset: 'person-blur' }), PACK_NUR_DA);
+  // Die Hashes werden mit dem kleinen Bild streng und einmalig verglichen, ohne Anwaermen und ohne Wiederholung (ein Bild ohne Verkleinern gibt je Stil genau einen Hash).
+  // Der Fall "ein einziges verdecktes Bild" wird in jedem Durchlauf geprueft.
+  const person = await beobachteStart(grund(['feet'], { preset: 'person-blur' }), KLEIN);
+  const direkt = await hashFuer(grund(['feet'], { preset: 'person-blur' }), PACK_NUR_DA, KLEIN);
   console.log(`chromium: F5 person-blur: ${person.srcs.length} verdeckte Bilder; Hashes Start ${person.hash.slice(0, 10)}, mit Pack ${direkt.hash.slice(0, 10)}`);
   expect(person.srcs.length, 'nur ein verdecktes Bild, kein Zwischenstand').toBe(1);
-  if (person.hash !== direkt.hash) {
-    person = await beobachteStart(grund(['feet'], { preset: 'person-blur' }));
-    direkt = await hashFuer(grund(['feet'], { preset: 'person-blur' }), PACK_NUR_DA);
-    console.log(`chromium: F5 Wiederholung: Hashes Start ${person.hash.slice(0, 10)}, mit Pack ${direkt.hash.slice(0, 10)}`);
-    expect(person.srcs.length, 'nur ein verdecktes Bild, kein Zwischenstand').toBe(1);
-  }
+  await meldeUnterschied('F5 person-blur Start gegen mit Pack', person, direkt);
   expect(person.hash, 'von Anfang an dieselbe Wirkung wie mit Pack').toBe(direkt.hash);
-  const mosaik = await hashFuer(grund(['feet'], { preset: 'mosaik' }), null);
-  let mia = await beobachteStart(grund(['feet'], { preset: 'mia-wort' }));
+  const mosaik = await hashFuer(grund(['feet'], { preset: 'mosaik' }), null, KLEIN);
+  const mia = await beobachteStart(grund(['feet'], { preset: 'mia-wort' }), KLEIN);
   console.log(`chromium: F5 mia-wort: ${mia.srcs.length} verdeckte Bilder`);
   expect(mia.srcs.length, 'nur ein verdecktes Bild').toBe(1);
-  if (mia.hash !== mosaik.hash) mia = await beobachteStart(grund(['feet'], { preset: 'mia-wort' }));
-  expect(mia.srcs.length, 'nur ein verdecktes Bild').toBe(1);
+  await meldeUnterschied('F5 mia-wort Start gegen Mosaik', mia, mosaik);
   expect(mia.hash, 'mia-wort ohne Pack malt Mosaik, von Anfang an').toBe(mosaik.hash);
+  // Das grosse Bild (wie vor dem Umbau): nur "ein einziges verdecktes Bild", ohne Hash-Vergleich (das Verkleinern gibt zwei moegliche Eingaenge)
+  for (const preset of ['person-blur', 'mia-wort']) {
+    const gross = await beobachteStart(grund(['feet'], { preset }), KOERPER);
+    console.log(`chromium: F5 gross ${preset}: ${gross.srcs.length} verdeckte Bilder`);
+    expect(gross.srcs.length, `grosses Bild ${preset}: nur ein verdecktes Bild`).toBe(1);
+  }
   await entferne(hilf, ['pack']);
 });
 
 // ---------- F6: das Pack verschwindet bei offener Seite ----------
-test('F6 Pack bei offener Seite entfernt (gespeichert mia-wort, Bild verdeckt): das Bild ist zu keinem Zeitpunkt offen, danach Mosaik', async () => {
+// Ablauf von F6 und F6b: gespeichert mia-wort mit Pack, die Seite zeigt das verdeckte Bild, die dichte Abtastung "nie offen" laeuft, dann verschwindet das Pack.
+//   weg 'oberflaeche': ueber die Einstellungsseite (entfernePack schreibt dabei selbst das Preset mosaik)
+//   weg 'roh': nur `storage.local.pack` wird entfernt, die Einstellungen bleiben mia-wort; die Einstellungsseite ist dann zu und wird nicht geoeffnet (ihr Abgleich wuerde das Preset
+//   umschreiben). Der Rueckfall auf Mosaik muss dann aus der Wirkung der Seite kommen, nicht aus dem Speicher.
+// Kleines Bild: danach ist der Hash gleich der Mosaik-Referenz. Grosses Bild (Verkleinern, zwei moegliche Eingaenge): kein Hash-Vergleich, sondern weiter zensiert, nicht das Original
+// und ein anderer Hash als mit dem Pack (es wurde neu gemalt).
+async function f6Lauf(bildName: string, weg: 'oberflaeche' | 'roh'): Promise<void> {
+  const klein = bildName === KLEIN;
   // Referenz zuerst (sie setzt den Speicher): so sieht Mosaik aus
-  const mosaik = await hashFuer(grund(['feet'], { preset: 'mosaik' }), null);
+  const mosaik = klein ? await hashFuer(grund(['feet'], { preset: 'mosaik' }), null, KLEIN) : null;
   const o = mitReitern(await context.newPage());
   await o.goto(url('options.html'));
   await importiere(o, ordner, await dummyPack(), 'dummy.miapack', DUMMY_TITEL);
   await schreibe(o, { einstellungen: { ...grund(['feet'], { preset: 'mia-wort' }) } });
-  const s = await oeffneBildSeite();
+  if (weg === 'roh') await o.close();
+  const s = await oeffneBildSeite(bildName);
   try {
     await warteZensiert(s);
     const mitPack = await ruhenderHash(s);
@@ -362,32 +398,62 @@ test('F6 Pack bei offener Seite entfernt (gespeichert mia-wort, Bild verdeckt): 
       new MutationObserver(pruefe).observe(el, { attributes: true });
       w.__zaehler = setInterval(pruefe, 2);
     });
-    await entfernePackUeberOberflaeche(o);
-    // die Seite wechselt auf Mosaik: das Bild ist danach ein anderes als mit dem Pack und wird Mosaik (der Verlauf der Hashes steht im Protokoll)
+    if (weg === 'oberflaeche') await entfernePackUeberOberflaeche(o);
+    else await entferne(hilf, ['pack']);
     const verlauf: string[] = [];
-    await expect
-      .poll(
-        async () => {
-          const h = await seitenHash(s);
-          if (verlauf[verlauf.length - 1] !== h.slice(0, 10)) verlauf.push(h.slice(0, 10));
-          return h;
-        },
-        { timeout: 90_000, intervals: [300], message: `Verlauf ${verlauf.join(' ')}` },
-      )
-      .toBe(mosaik.hash);
+    if (mosaik) {
+      // die Seite wechselt auf Mosaik: das Bild ist danach ein anderes als mit dem Pack und wird Mosaik (der Verlauf der Hashes steht im Protokoll)
+      await expect
+        .poll(
+          async () => {
+            const h = await seitenHash(s);
+            if (verlauf[verlauf.length - 1] !== h.slice(0, 10)) verlauf.push(h.slice(0, 10));
+            return h;
+          },
+          { timeout: 90_000, intervals: [300], message: `Verlauf ${verlauf.join(' ')}` },
+        )
+        .toBe(mosaik.hash);
+    } else {
+      await expect
+        .poll(
+          async () => {
+            const h = await seitenHash(s);
+            if (verlauf[verlauf.length - 1] !== h.slice(0, 10)) verlauf.push(h.slice(0, 10));
+            return h !== mitPack;
+          },
+          { timeout: 90_000, intervals: [300], message: `Verlauf ${verlauf.join(' ')}` },
+        )
+        .toBe(true);
+    }
     await s.waitForTimeout(1500);
     const danach = await seitenHash(s);
-    console.log(`chromium: F6 Hashes: mit Pack ${mitPack.slice(0, 10)}, Verlauf ${verlauf.join(' ')}, Mosaik ${mosaik.hash.slice(0, 10)}`);
+    console.log(`chromium: F6 ${bildName} ${weg}: Hashes: mit Pack ${mitPack.slice(0, 10)}, Verlauf ${verlauf.join(' ')}, Mosaik ${mosaik ? mosaik.hash.slice(0, 10) : '-'}`);
     const r = await s.evaluate(() => ({ offen: (window as any).__offen as string[], proben: (window as any).__proben as number }));
-    console.log(`chromium: F6 ${r.proben} Proben, offen: ${JSON.stringify(r.offen)}`);
+    console.log(`chromium: F6 ${bildName} ${weg}: ${r.proben} Proben, offen: ${JSON.stringify(r.offen)}`);
     expect(r.proben).toBeGreaterThan(200);
     expect(r.offen, 'das Bild war nie offen').toEqual([]);
-    expect((await speicher(o, 'einstellungen')).preset).toBe('mosaik');
-    expect(danach, 'danach bleibt es Mosaik').toBe(mosaik.hash);
+    const einst = (await speicher(hilf, 'einstellungen')) as Record<string, unknown>;
+    expect(einst.preset).toBe(weg === 'roh' ? 'mia-wort' : 'mosaik');
+    if (mosaik) {
+      expect(danach, 'danach bleibt es Mosaik').toBe(mosaik.hash);
+    } else {
+      expect(await urteil(s), 'danach weiter zensiert').toBe('zensiert');
+      expect(await s.evaluate(() => /^(\/|http)/.test(document.getElementById('bild')!.getAttribute('src') ?? '')), 'zeigt nicht das Original').toBe(false);
+      expect(danach, 'neu gemalt: ein anderer Hash als mit dem Pack').not.toBe(mitPack);
+    }
   } finally {
     await s.close();
-    await o.close();
+    if (weg === 'oberflaeche') await o.close();
   }
+}
+
+test('F6 Pack bei offener Seite entfernt (gespeichert mia-wort, Bild verdeckt): das Bild ist zu keinem Zeitpunkt offen, danach Mosaik', async () => {
+  await f6Lauf(KLEIN, 'oberflaeche');
+  await f6Lauf(KOERPER, 'oberflaeche');
+});
+
+test('F6b Pack nur aus storage.local entfernt (Einstellungen bleiben mia-wort, keine Einstellungsseite): das Bild ist zu keinem Zeitpunkt offen, danach malt die Seite Mosaik', async () => {
+  await f6Lauf(KLEIN, 'roh');
 });
 
 // ---------- F8: erstes Pack im Browser ----------
