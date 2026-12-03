@@ -3,7 +3,7 @@
 // --pruefen: schreibt nichts, Exit 1 wenn die Datei nicht dem erzeugten Stand entspricht (auch als Einheitstest).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { WERTE, SCHRIFTEN, GEMEINSAM, ERWEITERUNG } from '../../src/oberflaeche/design/werte.ts';
+import { WERTE, SCHRIFTEN, GEMEINSAM, ERWEITERUNG, ROSE_HELL, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY, SCHRIFTEN_ROSE } from '../../src/oberflaeche/design/werte.ts';
 
 
 export function erzeugeTokensCss() {
@@ -24,6 +24,19 @@ export function erzeugeTokensCss() {
   zeilen.push('/* Nur Erweiterungsseiten: gemeinsamer Regler (regler.ts setzt --wert fuer Chromium). */');
   zeilen.push(ERWEITERUNG);
   zeilen.push('@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }');
+  zeilen.push('');
+  // Etappe 9 "Rose" (E9b): neue Werte NEBEN den alten, angehaengt, der Anfang oben bleibt bytegleich.
+  zeilen.push('/* Etappe 9 "Rose" (E9b): neue Werte und Schriften, liegen bis E9c bis E9e neben den alten. */');
+  for (const s of SCHRIFTEN_ROSE) {
+    zeilen.push(`@font-face { font-family: '${s.familie}'; font-style: ${s.stil}; font-weight: ${s.gewicht}; font-display: swap; src: url('/${s.datei}') format('woff2'); }`);
+  }
+  const block = (satz, einzug) => Object.entries(satz).map(([k, v]) => `${einzug}--v-${k}: ${v};`);
+  zeilen.push('', ':root {', ...block(ROSE_HELL, '  '), '}');
+  zeilen.push('/* Dunkel "Nachtschwarz": eigene Palette, folgt dem System. */');
+  zeilen.push('@media (prefers-color-scheme: dark) {', '  :root {', ...block(ROSE_DUNKEL, '    '), '  }', '}');
+  zeilen.push('/* Dichtere Luft und Handy: die Seite setzt das Attribut an der Wurzel (kommt mit E9d). */');
+  zeilen.push(":root[data-luft='dicht'] {", ...block(ROSE_DICHT, '  '), '}');
+  zeilen.push(":root[data-handy='1'] {", ...block(ROSE_HANDY, '  '), '}');
   zeilen.push('');
   return zeilen.join('\n');
 }

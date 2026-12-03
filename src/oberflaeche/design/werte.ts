@@ -2,6 +2,7 @@
 // Erweiterungsseiten lesen `tokens.css` (gleiche Werte, ein Einheitstest prueft die Gleichheit), Shadow Roots in fremden Seiten
 // bekommen `SEITEN_TOKENS` aus `tokens.ts`. Namen als CSS-Variable: `--v-<schluessel>`.
 // Kontraste (Einheitstest): Text auf Weiss, rosa-50 und Glas mindestens 4,5:1; Raender und Bahnen mindestens 3:1.
+// Etappe 9 "Rose" (E9b): neue Werte und Schriften stehen ganz unten (ROSE_*, SCHRIFTEN_ROSE), neben den alten und von niemandem gelesen.
 
 export const FARBEN = {
   // Rosa (Sakura)
@@ -138,3 +139,182 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border-radius
 input[type='range']:disabled { opacity: 0.55; cursor: default; }
 input[type='range']:focus-visible { outline: 3px solid var(--v-lav-500); outline-offset: 3px; border-radius: 999px; }
 @media (max-width: 480px), (pointer: coarse) { input[type='range'] { min-height: 44px; } }`;
+
+// Etappe 9 'Rose' (E9b, Entscheidungen 314 bis 324 und 330): liegt bis E9c bis E9e NEBEN den alten Werten, niemand liest sie noch.
+// Fremde Seiten sehen nichts davon: `deklarationen()` und `SEITEN_TOKENS` lesen weiter nur `WERTE`.
+
+/** Farben hell. Zierde (f-linie, f-karte-rand, f-blase-rand) ist vom 3-zu-1 ausgenommen, jeder Bedienrand und der Fokusring halten es. */
+export const ROSE_FARBEN_HELL = {
+  'f-grund': '#fff1f5',
+  'f-flaeche': '#ffffff',
+  'f-puder': '#fbd7e5',
+  'f-puder-zart': '#fde6ef',
+  'f-linie': '#f0cbda', // Zierde, traegt keine Bedienung (unter 3 zu 1); Bedienrand ist f-linie-steuer
+  'f-linie-steuer': '#a26a84',
+  'f-text': '#2e1824',
+  'f-text-leise': '#74435a',
+  'f-akzent': '#c2186b', // nie als Text auf f-puder oder f-blase (hell 4,39 zu 1), dafuer f-akzent-tief
+  'f-akzent-tief': '#9a0f54',
+  'f-auf-akzent': '#ffffff',
+  'f-schleier-schwarz': '#24101b',
+  'f-schleier-wort': '#ff8fc4',
+  'f-fokus': '#2e1824',
+  'f-karte-rand': 'transparent', // Zierde, traegt keine Bedienung (unter 3 zu 1); Bedienrand ist f-linie-steuer
+  'f-blase': '#fbd7e5',
+  'f-blase-rand': 'transparent',
+  'f-sticker-flaeche': '#fbd7e5',
+  'f-sticker-text': '#2e1824',
+  'f-sticker-rand': '#c2186b',
+  'f-sticker-rand-leise': '#a26a84',
+} as const;
+
+/** Farben dunkel "Nachtschwarz": dieselben Schluessel ohne die vier f-sticker-*, die in jeder Palette gleich bleiben. */
+export const ROSE_FARBEN_DUNKEL = {
+  'f-grund': '#131114',
+  'f-flaeche': '#1c191d',
+  'f-puder': '#2a2229',
+  'f-puder-zart': '#231e23',
+  'f-linie': '#353037', // Zierde, traegt keine Bedienung (unter 3 zu 1); Bedienrand ist f-linie-steuer
+  'f-linie-steuer': '#8c7f88',
+  'f-text': '#f3eef1',
+  'f-text-leise': '#b9aeb5',
+  'f-akzent': '#ff6fa8',
+  'f-akzent-tief': '#ffa8cb',
+  'f-auf-akzent': '#24060f',
+  'f-schleier-schwarz': '#0a090a',
+  'f-schleier-wort': '#ff6fa8',
+  'f-fokus': '#f3eef1',
+  'f-karte-rand': '#353037', // Zierde, traegt keine Bedienung (unter 3 zu 1); Bedienrand ist f-linie-steuer
+  'f-blase': '#3b3239',
+  'f-blase-rand': '#8c7f88',
+} as const;
+
+/** Grundsatz (hell): alle Schluessel. */
+export const ROSE_HELL: Record<string, string> = {
+  schema: 'light',
+  ...ROSE_FARBEN_HELL,
+  // der eine erlaubte weiche Schatten, nur an der Vorschau (Regel 5)
+  'schatten-vorschau': '0 1px 2px rgb(150 20 80 / 0.06), 0 16px 32px rgb(150 20 80 / 0.08)',
+  'schatten-figur': 'none',
+  'fam-titel': "'VEIL Serif', Georgia, serif",
+  'fam-text': "'VEIL Sans', -apple-system, 'Segoe UI', sans-serif",
+  'fam-stimme': "'VEIL Sans', -apple-system, 'Segoe UI', sans-serif", // Mias Stimme: kursiv 500 setzt der Baustein
+  'g-12': '12px',
+  'g-14': '14px',
+  'g-16': '16px',
+  'g-20': '20px',
+  'g-28': '28px',
+  'g-40': '40px',
+  'g-schau': '64px',
+  'z-12': '16px',
+  'z-14': '20px',
+  'z-16': '24px',
+  'z-20': '28px',
+  'z-28': '34px',
+  'z-40': '48px',
+  'z-schau': '72px',
+  'gw-text': '400',
+  'gw-mittel': '500',
+  'gw-stark': '600',
+  'gw-wort': '700',
+  'titel-laufweite': '-0.01em',
+  'ab-4': '4px',
+  'ab-8': '8px',
+  'ab-12': '12px',
+  'ab-16': '16px',
+  'ab-24': '24px',
+  'ab-32': '32px',
+  'ab-48': '48px',
+  'ab-64': '64px',
+  'luft-4': '4px',
+  'luft-8': '8px',
+  'luft-12': '12px',
+  'luft-16': '16px',
+  'luft-24': '24px',
+  'luft-32': '32px',
+  'luft-48': '48px',
+  'luft-64': '64px',
+  'kopf-hoehe': '88px',
+  'ecke-steuer': '8px',
+  'ecke-flaeche': '16px',
+  'ecke-pille': '999px', // Pille nur am Schalter
+  strich: '1px',
+  'strich-wahl': '2px',
+  'fokus-breite': '2px',
+  'fokus-abstand': '2px',
+  ziel: '44px',
+  'ziel-haupt': '48px',
+  'ziel-gross': '56px',
+  'ikon-mass': '20px',
+  'ikon-mass-klein': '16px',
+  'schalter-b': '44px',
+  'schalter-h': '24px',
+  'schalter-knopf': '18px',
+  'schalter-weg': '20px',
+  dauer: '180ms',
+  kurve: 'cubic-bezier(0.23, 1, 0.32, 1)',
+};
+
+/** Nur was sich im Dunkeln aendert (folgt dem System). */
+export const ROSE_DUNKEL: Record<string, string> = {
+  schema: 'dark',
+  ...ROSE_FARBEN_DUNKEL,
+  'schatten-vorschau': '0 1px 2px rgb(0 0 0 / 0.6), 0 16px 32px rgb(0 0 0 / 0.5)',
+  'schatten-figur': 'drop-shadow(0 6px 14px rgb(0 0 0 / 0.6))',
+};
+
+/** Dichtere Luft, die Ziele bleiben. Die Vorlage hat bei luft-4 hier 2px; 2 steht nicht in der Leiter, darum bleibt es bei 4px. */
+export const ROSE_DICHT: Record<string, string> = {
+  'z-12': '15px',
+  'z-14': '18px',
+  'z-16': '22px',
+  'z-20': '26px',
+  'z-28': '32px',
+  'z-40': '44px',
+  'z-schau': '68px',
+  'luft-4': '4px',
+  'luft-8': '4px',
+  'luft-12': '8px',
+  'luft-16': '12px',
+  'luft-24': '16px',
+  'luft-32': '24px',
+  'luft-48': '32px',
+  'luft-64': '48px',
+  'kopf-hoehe': '72px',
+};
+
+/** Handy: groessere Ziele, Schrift ab 16 px. */
+export const ROSE_HANDY: Record<string, string> = {
+  ziel: '48px',
+  'ziel-haupt': '48px',
+  'g-12': '16px',
+  'g-14': '16px',
+  'g-20': '18px',
+  'g-28': '24px',
+  'g-40': '32px',
+  'g-schau': '40px',
+  'z-12': '22px',
+  'z-14': '22px',
+  'z-20': '26px',
+  'z-28': '30px',
+  'z-40': '38px',
+  'z-schau': '46px',
+  'kopf-hoehe': '64px',
+};
+
+// Schriftdateien der Rose (public/schrift/): VEIL Serif (Young Serif) fuer Titel, VEIL Sans (Figtree) fuer alles andere.
+export const SCHRIFTEN_ROSE = [
+  { familie: 'VEIL Serif', gewicht: '400', stil: 'normal', datei: 'schrift/serif-400.woff2' },
+  { familie: 'VEIL Sans', gewicht: '400', stil: 'normal', datei: 'schrift/sans-400.woff2' },
+  { familie: 'VEIL Sans', gewicht: '500', stil: 'normal', datei: 'schrift/sans-500.woff2' },
+  { familie: 'VEIL Sans', gewicht: '600', stil: 'normal', datei: 'schrift/sans-600.woff2' },
+  { familie: 'VEIL Sans', gewicht: '700', stil: 'normal', datei: 'schrift/sans-700.woff2' },
+  { familie: 'VEIL Sans', gewicht: '500', stil: 'italic', datei: 'schrift/sans-500-kursiv.woff2' },
+] as const;
+
+/** Ein Satz als Deklarationen `--v-<schluessel>: <wert>;`, mit Leerzeichen verbunden, wie `deklarationen()`. */
+export function deklarationenRose(satz: Record<string, string>): string {
+  return Object.entries(satz)
+    .map(([k, v]) => `--v-${k}: ${v};`)
+    .join(' ');
+}
