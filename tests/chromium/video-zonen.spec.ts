@@ -1278,6 +1278,11 @@ interface VideoBoxen {
   flaechen: number[][];
   boxen: number[][];
   mt: number;
+  // Testhaken: `stand` zaehlt JEDES gemalte Bild, dessen Ansicht, Zeichenarten oder Flaechen (auf den Bildpunkt) sich vom Bild davor unterscheiden; jedes solche Bild schreibt sofort.
+  // `verlauf` hat die letzten 16 solcher Bilder mit ihrer Nummer, der letzte Eintrag ist der Stand des Attributs; `inst` ist die Nummer der Leinwand.
+  stand: number;
+  inst: number;
+  verlauf: Array<[number, string, string[], number[][]]>;
 }
 const lies = async (s: Page): Promise<VideoBoxen | null> => {
   const roh = await attr(s, 'v1', 'data-veil-video-boxen');
@@ -1306,6 +1311,19 @@ interface Messung {
 }
 // Ein stimmiger Augenblick der Zonen-Leinwand im stillen Abschnitt des Films (2 bis 5 s): Flaechen mit den gewuenschten Zeichenarten, Aufnahme der Seite.
 // Die Boxen zittern um einen Bildpunkt (jede Antwort setzt sie neu): die Flaechen vor und nach der Aufnahme muessen auf 3 Bildpunkte genau gleich sein.
+// Ursache (Entscheidung 329, `00 Planung/MESSUNG-WACKLER-329.md`): die Huelle einer Spur springt in der Lage um bis zu 20 Bildpunkte, das Attribut stand aber hoechstens alle 60 ms; `vor` und `nach` lasen oft dieselbe Schreibung.
+// Darum muss jede Lage, die der Testhaken zwischen den zwei Lesungen meldet (sein Verlauf), hoechstens 3 Bildpunkte neben `vor` liegen und dieselben Zeichenarten haben; mehr als 16 Wechsel dazwischen: der Augenblick gilt nicht.
+// Nicht im Verlauf stehen Bilder, nach denen `schreibeBoxen` nicht laeuft (Rohbild vor einer Stoerung der Analyse, Leeren der Leinwand beim Groessenwechsel, Testhaken malenAus); das war schon vorher so.
+const pruefeVerlauf = (v: VideoBoxen | null): void => {
+  if (!v) return;
+  if (typeof v.stand !== 'number' || typeof v.inst !== 'number' || !Array.isArray(v.verlauf)) throw new Error('data-veil-video-boxen ohne Felder "stand", "inst" und "verlauf": der Testbau ist veraltet (neu bauen)');
+  const nr = v.verlauf.map((e) => e[0]);
+  const letzter = v.verlauf[v.verlauf.length - 1];
+  const lueckenlos = nr.every((n, i) => i === 0 || n === nr[i - 1]! + 1);
+  if (v.stand < 1 || !letzter || !lueckenlos || JSON.stringify(letzter) !== JSON.stringify([v.stand, v.ansicht, v.arten, v.flaechen])) {
+    throw new Error(`Verlauf des Testhakens passt nicht zum Stand: stand ${v.stand}, inst ${v.inst}, Nummern ${JSON.stringify(nr)}, letzter Eintrag ${JSON.stringify(letzter)}, Attribut ${JSON.stringify([v.stand, v.ansicht, v.arten, v.flaechen])}`);
+  }
+};
 async function augenblick(s: Page, art?: (arten: string[]) => boolean, nach_s = 60_000): Promise<{ v: VideoBoxen; aus: Pix }> {
   let v: VideoBoxen | null = null;
   let png: Buffer | null = null;
@@ -1313,12 +1331,18 @@ async function augenblick(s: Page, art?: (arten: string[]) => boolean, nach_s = 
     // "zensiert": die Leinwand liegt wirklich vor dem Video (davor ist es noch Blur, auch wenn die Leinwand schon malt)
     if ((await attr(s, 'v1', 'data-veil-video-modus')) !== 'zonen' || (await attr(s, 'v1', 'data-veil')) !== 'zensiert') return false;
     const vor = await lies(s);
+    pruefeVerlauf(vor);
     if (!vor || vor.ansicht !== 'zonen' || vor.arten.length === 0 || (art && !art(vor.arten)) || vor.mt < 2.9 || vor.mt > 4.3) return false;
     const bild = await s.screenshot({ type: 'png' });
     const nach = await lies(s);
+    pruefeVerlauf(nach);
     if ((await attr(s, 'v1', 'data-veil')) !== 'zensiert') return false;
     const gleich = !!nach && nach.flaechen.length === vor.flaechen.length && nach.flaechen.every((f, i) => f.every((x, j) => Math.abs(x - vor.flaechen[i]![j]!) <= 3));
     if (!nach || nach.mt > 4.7 || !gleich || JSON.stringify(nach.arten) !== JSON.stringify(vor.arten)) return false;
+    const zwischen = nach.verlauf.filter((e) => e[0] > vor.stand);
+    const lueckenlos = nach.inst === vor.inst && nach.stand >= vor.stand && zwischen.length === nach.stand - vor.stand;
+    const ruhig = zwischen.every((e) => e[1] === 'zonen' && JSON.stringify(e[2]) === JSON.stringify(vor.arten) && e[3].length === vor.flaechen.length && e[3].every((f, i) => f.every((x, j) => Math.abs(x - vor.flaechen[i]![j]!) <= 3)));
+    if (!lueckenlos || !ruhig) return false;
     v = vor;
     png = bild;
     return true;
@@ -1777,6 +1801,7 @@ test('P5 Preset-Wechsel im laufenden Video: die Leinwand zeichnet neu, ohne Misc
   const z = await augenblick(m.s, (a) => a.length > 0 && a.every((x) => x === 'schwarz' || x === 'balken'));
   const fz = groesste(z.v, 'schwarz')!;
   expect(kenn(m.ref, z.aus, fz, 3).dunkel, 'Schwarz deckt').toBeGreaterThan(0.95);
+  console.log(`chromium: P5 stand mosaik ${m.v.stand}, blur ${b.v.stand}, schwarz ${z.v.stand}`);
   await m.s.close();
 });
 

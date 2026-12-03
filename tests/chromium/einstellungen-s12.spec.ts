@@ -115,6 +115,9 @@ test('Fund 5 und 29: die Leiste klebt oben, nach dem Scrollen sichtbar, Pause da
       const e = p.width > 0 ? document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2) : null;
       return { grossAus: g.bottom <= 0 || g.top >= innerHeight, kleinBreit: p.width, kleinOben: p.top, trifft: e?.id === 'pause-leiste', karte: getComputedStyle(document.querySelector('.leiste-karte')!).display };
     });
+    // Das Produkt nimmt hidden der kleinen Pause erst im Rueckruf des IntersectionObserver weg (naechstes Bild); gemessen Breite groesser 0 nach 20 bis 26 ms (45 Seiten), nie ausgeblieben.
+    // Vorher las der Test 1 bis 5 ms nach scrollTo und lief dem Rueckruf voraus. Jetzt wartet er (Grenze 2 s) und liest danach EINEN Stand fuer alle vier Pruefungen.
+    await expect.poll(async () => (await kleinLage()).kleinBreit, { message: 'kleine Pause erscheint nach dem Scrollen', timeout: 2000 }).toBeGreaterThan(0);
     const unten = await kleinLage();
     expect(unten.grossAus, 'grosser Knopf aus dem Bild').toBe(true);
     expect(unten.kleinBreit, 'kleine Pause sichtbar').toBeGreaterThan(0);

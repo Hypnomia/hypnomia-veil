@@ -194,6 +194,10 @@ export function setzeMalenAus(aus: boolean): void {
 
 const rundeMs = (x: number): number => Math.round(x * 100) / 100;
 
+// Testhaken: Zahl der Eintraege im Verlauf des Attributs `data-veil-video-boxen`.
+const VERLAUF_LAENGE = 16;
+let testInstanzen = 0;
+
 export class ZonenVideo {
   readonly el: HTMLVideoElement;
   private readonly h: LeinwandHaken;
@@ -247,6 +251,11 @@ export class ZonenVideo {
   private modusText = '';
   private boxenText = '';
   private boxenZeit = 0;
+  // Testhaken `stand`, `inst`, `verlauf` (nur mit testAn): Nummer dieser Leinwand, Zaehler der Lagewechsel, Text der letzten Lage und die letzten VERLAUF_LAENGE Lagen.
+  private instanz = 0;
+  private standZaehler = 0;
+  private lageText = '';
+  private verlauf: Array<[number, string, string[], number[][]]> = [];
   private sichtbarWar = true;
   // Das Videobild dieses Durchgangs liegt schon auf der Leinwand (verarbeite hat es vor der Analyse gemalt).
   private videoGezeichnet = false;
@@ -1059,8 +1068,7 @@ export class ZonenVideo {
   }
 
   private schreibeBoxen(jetzt: number, kanten: readonly Kanten[], m: Masse): void {
-    if (!this.testAn || !ATTR_VIDEO_BOXEN || jetzt - this.boxenZeit < 60) return;
-    this.boxenZeit = jetzt;
+    if (!this.testAn || !ATTR_VIDEO_BOXEN) return;
     const el = this.el;
     // Boxen in CSS-Pixeln des Fensters (zum Vergleichen mit Aufnahmen der Seite).
     const r = m.rect;
@@ -1068,13 +1076,24 @@ export class ZonenVideo {
     const q = this.leinwand.width / Math.max(1, r.width);
     const fx = ir.w / Math.max(1, el.videoWidth) / q;
     const fy = ir.h / Math.max(1, el.videoHeight) / q;
+    // `flaechen`: die wirklich gemalten Rechtecke in CSS-Pixeln des Fensters (die Leinwand liegt auf dem Rechteck des Videos).
+    const flaechen = this.malRechtecke.map((g) => [Math.round(r.left + g[0] / q), Math.round(r.top + g[1] / q), Math.round(g[2] / q), Math.round(g[3] / q)]);
+    // `stand` zaehlt JEDES gemalte Bild, dessen Ansicht, Zeichenarten oder Flaechen (auf den Bildpunkt) sich vom Bild davor unterscheiden; jedes solche Bild schreibt sofort
+    // (die 60-ms-Drossel gilt nur fuer unveraenderte Bilder) und steht mit seiner Nummer im `verlauf` (die letzten VERLAUF_LAENGE). Der letzte Eintrag des Verlaufs ist immer der Stand des Attributs.
+    if (!this.instanz) this.instanz = ++testInstanzen;
+    const lage = JSON.stringify([this.ansicht, this.arten, flaechen]);
+    if (lage !== this.lageText) {
+      this.lageText = lage;
+      this.standZaehler++;
+      this.verlauf.push([this.standZaehler, this.ansicht, this.arten.slice(), flaechen]);
+      if (this.verlauf.length > VERLAUF_LAENGE) this.verlauf.splice(0, this.verlauf.length - VERLAUF_LAENGE);
+    } else if (jetzt - this.boxenZeit < 60) return;
+    this.boxenZeit = jetzt;
     const liste = kanten.map((k) => {
       const rr = kantenZuRechteck(k);
       return [Math.round(r.left + ir.x / q + rr.x * fx), Math.round(r.top + ir.y / q + rr.y * fy), Math.round(rr.w * fx), Math.round(rr.h * fy)];
     });
-    // `flaechen`: die wirklich gemalten Rechtecke in CSS-Pixeln des Fensters (die Leinwand liegt auf dem Rechteck des Videos).
-    const flaechen = this.malRechtecke.map((g) => [Math.round(r.left + g[0] / q), Math.round(r.top + g[1] / q), Math.round(g[2] / q), Math.round(g[3] / q)]);
-    const text = JSON.stringify({ ansicht: this.ansicht, grund: this.grund, szene: this.szene, arten: this.arten, ids: this.malIds, motive: this.malMotive, flaechen, boxen: liste, mt: Math.round(this.letzteMt * 1000) / 1000 });
+    const text = JSON.stringify({ ansicht: this.ansicht, grund: this.grund, szene: this.szene, arten: this.arten, ids: this.malIds, motive: this.malMotive, flaechen, boxen: liste, mt: Math.round(this.letzteMt * 1000) / 1000, stand: this.standZaehler, inst: this.instanz, verlauf: this.verlauf });
     if (text === this.boxenText) return;
     this.boxenText = text;
     el.setAttribute(ATTR_VIDEO_BOXEN, text);

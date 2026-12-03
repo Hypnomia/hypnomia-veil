@@ -91,7 +91,7 @@ async function brauchtBild(satz: string, name: string): Promise<Buffer> {
 interface Pixel { daten: Buffer; b: number; h: number }
 async function rohPixel(bytes: Buffer): Promise<Pixel> {
   const { data, info } = await sharp(bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  // Eigene Kopie je Aufruf: ein geteilter oder wiederverwendeter Rohpuffer von sharp machte zwei Vergleichsbilder inhaltsgleich (Wackler Session 21: Mitte genau 0,0).
+  // Eigene Kopie je Aufruf, als Vorsicht gegen geteilte Rohpuffer von sharp. Die Ursache der Mitte 0,0 (Wackler Session 21) war sie nicht: die Puffer waren im roten Lauf verschieden, siehe geprueftesMittel.
   return { daten: Buffer.from(data), b: info.width, h: info.height };
 }
 const ausDataUrl = (url: string): Buffer => Buffer.from(url.slice(url.indexOf(',') + 1), 'base64');
@@ -134,6 +134,35 @@ function stat(orig: Pixel, aus: Pixel, box: Box, inset = 0) {
     }
   }
   return { n, wortSpanne: maxX > minX ? (maxX - minX) / bw : 0, dunkel: dunkel / Math.max(1, n), wort, rahmen, mittel: summe / Math.max(1, n), gross: gross / Math.max(1, n) };
+}
+// Mittlere Abweichung zweier Bilder in einer Box, eigene schlichte Schleife ohne Aufruf von stat (gleiche Formel und gleiche Summenfolge wie dort).
+function abweichung(a: Pixel, b: Pixel, box: Box): { n: number; mittel: number } {
+  const [bx, by, bw, bh] = box;
+  let n = 0;
+  let summe = 0;
+  for (let y = by; y < by + bh; y++) {
+    for (let x = bx; x < bx + bw; x++) {
+      const i = (y * b.b + x) * 3;
+      summe += (Math.abs(b.daten[i]! - a.daten[i]!) + Math.abs(b.daten[i + 1]! - a.daten[i + 1]!) + Math.abs(b.daten[i + 2]! - a.daten[i + 2]!)) / 3;
+      n++;
+    }
+  }
+  return { n, mittel: summe / Math.max(1, n) };
+}
+// Mittlere Abweichung, gegen einen Fehler der Laufzeit abgesichert. Gemessen (Entscheidung 329, `00 Planung/MESSUNG-WACKLER-329.md`): in einem von vier
+// Teillaeufen lieferte der erste Aufruf von stat fuer Mitte genau 0, obwohl beide Puffer verschieden waren; dieselben Puffer danach in jedem Aufruf 81,8338
+// (unabhaengige Schleife ebenso). Daten und Produkt waren richtig, ein einzelner Aufruf der Rechnung falsch (Node v26.3.0). Ein Wert gilt darum nur, wenn
+// zwei voneinander unabhaengige Rechnungen dasselbe liefern; bei Abweichung wird protokolliert und neu gerechnet, ein Rest-Zweifel laesst den Test rot.
+function geprueftesMittel(a: Pixel, b: Pixel, box: Box, name: string): number {
+  const s1 = stat(a, b, box);
+  const u1 = abweichung(a, b, box);
+  if (s1.n === u1.n && Math.abs(s1.mittel - u1.mittel) <= 1e-9) return s1.mittel;
+  const s2 = stat(a, b, box);
+  const u2 = abweichung(a, b, box);
+  console.log(`chromium: MESSRECHNUNG UNEINS (${name}): stat ${s1.mittel} (n ${s1.n}), unabhaengig ${u1.mittel} (n ${u1.n}), stat erneut ${s2.mittel}, unabhaengig erneut ${u2.mittel}`);
+  expect(u2.mittel, 'die unabhaengige Rechnung ist nicht wiederholbar').toBe(u1.mittel);
+  expect(Math.abs(s2.mittel - u1.mittel) <= 1e-9, 'stat weicht auch im zweiten Aufruf von der unabhaengigen Rechnung ab').toBe(true);
+  return u1.mittel;
 }
 // Ausserhalb aller Boxen (8 px Abstand): mittlere Abweichung und Anteil grosser Abweichungen.
 function aussen(orig: Pixel, aus: Pixel, boxen: Box[]) {
@@ -790,11 +819,11 @@ test('Koerper-Behandlungen im Pixeltest: Schwarz mit Wort, Mosaik mit Wort und U
   // Vor dem Vergleich: Mosaik und Mosaik-Wort sind zwei eigene Puffer mit verschiedenem Inhalt (sonst wuerde die Mitte 0,0 und der Fehler laege am Messen, nicht am Bild).
   expect(mw.aus.daten !== mo.aus.daten, 'Mosaik und Mosaik-Wort teilen sich denselben Pixelpuffer').toBe(true);
   expect(mw.aus.daten.equals(mo.aus.daten), 'Mosaik und Mosaik-Wort sind inhaltsgleich (Pixelpuffer identisch)').toBe(false);
-  const mitte = stat(mo.aus, mw.aus, [mx + Math.round(mbw * 0.15), my + Math.round(mbh * 0.4), Math.round(mbw * 0.7), Math.round(mbh * 0.2)]);
-  const ecke = stat(mo.aus, mw.aus, [mx + 12, my + 12, Math.round(mbw * 0.25), Math.round(mbh * 0.2)]);
-  console.log(`chromium: mosaik-wort gegen Mosaik: Mitte ${mitte.mittel.toFixed(1)}, Ecke ${ecke.mittel.toFixed(1)}`);
-  expect(mitte.mittel).toBeGreaterThan(25);
-  expect(ecke.mittel).toBeLessThan(3);
+  const mitte = geprueftesMittel(mo.aus, mw.aus, [mx + Math.round(mbw * 0.15), my + Math.round(mbh * 0.4), Math.round(mbw * 0.7), Math.round(mbh * 0.2)], 'Mitte');
+  const ecke = geprueftesMittel(mo.aus, mw.aus, [mx + 12, my + 12, Math.round(mbw * 0.25), Math.round(mbh * 0.2)], 'Ecke');
+  console.log(`chromium: mosaik-wort gegen Mosaik: Mitte ${mitte.toFixed(1)}, Ecke ${ecke.toFixed(1)}`);
+  expect(mitte).toBeGreaterThan(25);
+  expect(ecke).toBeLessThan(3);
   expect(rahmenMw).toBeGreaterThan(Math.round(Math.min(mw.f.box[2], mw.f.box[3]) * 0.9)); // pinker Rahmen wie beim Mosaik
   expect(stat(orig, mo.aus, mo.f.box, 0).rahmen).toBeGreaterThan(Math.round(Math.min(mo.f.box[2], mo.f.box[3]) * 0.9));
   // blur: kein pinker Rahmen, Flaeche veraendert

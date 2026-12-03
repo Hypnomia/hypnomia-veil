@@ -41,6 +41,8 @@ const riegel = (s: Page) =>
     const a = document.documentElement.getAttribute('data-veil-riegel');
     return a ? JSON.parse(a) : null;
   });
+// Service Worker der Erweiterung: Speicher lesen und aendern, ohne eine Einstellungsseite (und ihren Abgleich) zu oeffnen. Frisch geholt, weil ein schlafender Worker als neues Objekt wiederkommt.
+const dienst = async () => context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
 const extSeite = async () => {
   const s = mitReitern(await context.newPage());
   await s.goto(`chrome-extension://${erweiterungsId}/options.html`);
@@ -127,8 +129,7 @@ test.beforeAll(async () => {
     headless: true,
     args: [`--disable-extensions-except=${erweiterung}`, `--load-extension=${erweiterung}`],
   });
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
-  erweiterungsId = new URL(worker.url()).host;
+  erweiterungsId = new URL((await dienst()).url()).host;
 });
 
 test.afterAll(async () => {
@@ -475,10 +476,19 @@ test('Pack entfernt: Knoepfe sofort weg', async () => {
   try {
     await warteZensiert(s);
     await expect.poll(async () => (await knoepfe(s)).length, { timeout: 8000 }).toBe(2);
-    const e = await extSeite();
-    await e.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
-    await e.close();
+    // Pruefung zu Entscheidung 329 (3.12.2026): rund 100 ms nach dem ersten Stand 2 baut die Seite die Knoepfe einmal neu auf (kurz 0, dann wieder 2, gemessen ohne jedes Entfernen).
+    // Ohne dieses Warten konnte der Poll auf 0 unten an diesem Flackern enden, auch wenn das Entfernen nichts bewirkt. Darum erst zwei Lesungen mit 2 im Abstand von 300 ms.
+    await expect.poll(async () => { const erst = (await knoepfe(s)).length; await s.waitForTimeout(300); return erst === 2 && (await knoepfe(s)).length === 2; }, { message: 'zwei Knoepfe stehen stabil (zwei Lesungen im Abstand von 300 ms)', timeout: 8000 }).toBe(true);
+    // Gemessen (Entscheidung 329, 2.12.2026, Wettlauf im Test): eine frisch geoeffnete Einstellungsseite gleicht ihren Speicher ab (erst IndexedDB, dann storage.local) und schrieb
+    // die Kurzfassung in 9 von 40 Durchgaengen 1 bis 12 ms NACH dem Entfernen zurueck; die Knoepfe kamen 190 bis 290 ms spaeter wieder. Daher wird der Schluessel ueber den Worker entfernt.
+    await (await dienst()).evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
     await expect.poll(async () => (await knoepfe(s)).length, { timeout: 5000 }).toBe(0);
+    // Der Beweis der Reaktion ist die Pruefung NACH 600 ms (Eintrag weg UND Knoepfe weg); der Poll davor zeigt nur, dass sie verschwinden.
+    // Das gemessene Wiederkommen lag bei 190 bis 330 ms: danach darf weder der Eintrag noch ein Knopf zurueck sein.
+    await s.waitForTimeout(600);
+    const zurueck = await (await dienst()).evaluate(async () => 'pack' in ((await (globalThis as any).chrome.storage.local.get('pack')) as Record<string, unknown>));
+    expect(zurueck, 'Pack-Eintrag kam zurueck (Abgleich einer Einstellungsseite?)').toBe(false);
+    expect((await knoepfe(s)).length, 'Knoepfe nach dem Entfernen nicht weg oder zurueckgekommen').toBe(0);
     console.log('chromium freilegen: ohne Pack verschwinden die Knoepfe');
   } finally {
     await s.close();
