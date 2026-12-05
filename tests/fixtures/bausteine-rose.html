@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Bausteine Rose</title>
+  <link rel="stylesheet" href="/tokens.css" />
+  <link rel="stylesheet" href="/rose.css" />
+  <style>
+    /* Nur der Rahmen der Musterseite, ausschliesslich aus --v-Werten */
+    .v-seite { padding: var(--v-ab-16); }
+    #wurzel { display: flex; flex-direction: column; gap: var(--v-luft-32); max-width: calc(var(--v-dialog-breite) * 1.5); margin: 0 auto; }
+  </style>
+</head>
+<body class="v-seite">
+  <!-- Musterseite fuer src/oberflaeche/bausteine/rose.css: das Buendel baut der Test selbst (tests/bausteine-server.mjs). Alle Texte hier sind Testtexte. -->
+  <main id="wurzel"></main>
+  <script type="module" src="/buendel-rose.js"></script>
+</body>
+</html>

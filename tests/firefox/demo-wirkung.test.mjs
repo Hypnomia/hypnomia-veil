@@ -236,7 +236,8 @@ async function hashFuer(einst, pack) {
 // ---- Video: die Fixture video-zonen.html (ein 15-s-Video aus einem Testbild) und die Testhaken der Leinwand ----
 const attr = (i, n) => js(`return document.getElementById(arguments[0])?.getAttribute(arguments[1]) ?? null`, i, n);
 let verpassteAnlaeufe = 0;
-async function videoMessung(einst, pack) {
+// opt (wahlfrei, nur der Custom-Fall): opt.fertig(vor) sagt, ob die Lesung schon fertig ist; opt.video (breite, hoehe in CSS Pixeln) geht an window.neuesVideo. Ohne opt bleibt alles wie vorher.
+async function videoMessung(einst, pack, opt = {}) {
   await setzeStand({ ...einst, pause: false, video: 'zonen' }, pack);
   await driver.switchTo().newWindow('tab');
   try {
@@ -245,9 +246,16 @@ async function videoMessung(einst, pack) {
     for (let anlauf = 1; anlauf <= 4; anlauf++) {
       await driver.get(`${basis}/video-zonen.html?satz=nsfw&bild=${encodeURIComponent(VIDEO_BILD)}&ohne=1&kurz=1`);
       await bis('Film bereit', async () => (await js('return document.documentElement.dataset.filmBereit ?? ""')) === '1', 90_000);
-      await js('window.neuesVideo({ id: "v1" })');
+      await js('window.neuesVideo(arguments[0])', { id: 'v1', ...opt.video });
       let grund = 'nichts gesehen';
       let letzteMt = 0;
+      // Protokoll (ohne Einfluss auf die Pruefung): wie oft welcher Grund gesetzt wurde (ohne Zahlen) und die groesste Abweichung bei "Flaechen nicht ruhig"
+      const zaehler = {};
+      let maxAbweichung = 0;
+      const merke = (schluessel, text) => {
+        grund = text;
+        zaehler[schluessel] = (zaehler[schluessel] ?? 0) + 1;
+      };
       const t0 = Date.now();
       const erg = await bis(
         'Boxen stabil',
@@ -259,7 +267,7 @@ async function videoMessung(einst, pack) {
             return roh ? JSON.parse(roh) : null;
           };
           if (modus !== 'zonen' || urteil !== 'zensiert') {
-            grund = `modus ${modus}, urteil ${urteil}`;
+            merke('modus', `modus ${modus}, urteil ${urteil}`);
             const b = await lies();
             if (b) letzteMt = b.mt;
             return letzteMt > 4.7 || Date.now() - t0 > 40_000 ? 'verpasst' : null;
@@ -267,22 +275,44 @@ async function videoMessung(einst, pack) {
           const vor = await lies();
           if (vor) letzteMt = vor.mt;
           if (!vor || vor.ansicht !== 'zonen' || vor.arten.length === 0 || vor.mt < 2.9 || vor.mt > 4.3) {
-            grund = !vor ? 'keine Boxen' : vor.ansicht !== 'zonen' ? `ansicht ${vor.ansicht}/${vor.grund}` : vor.arten.length === 0 ? 'keine Arten' : `mt ${vor.mt} ausserhalb 2,9 bis 4,3`;
+            if (!vor) merke('keine Boxen', 'keine Boxen');
+            else if (vor.ansicht !== 'zonen') merke('ansicht', `ansicht ${vor.ansicht}/${vor.grund}`);
+            else if (vor.arten.length === 0) merke('keine Arten', 'keine Arten');
+            else merke('mt ausserhalb', `mt ${vor.mt} ausserhalb 2,9 bis 4,3`);
+            return letzteMt > 4.7 || Date.now() - t0 > 40_000 ? 'verpasst' : null;
+          }
+          // `fertig` (nur der Custom-Fall): ist die Lesung noch im Zustand vor dem Wort, ist sie noch nicht fertig (Ursache und Zahlen am Aufruf des Custom-Falls)
+          if (opt.fertig && !opt.fertig(vor)) {
+            merke('noch nicht fertig', `noch nicht fertig (Arten ${JSON.stringify(vor.arten)})`);
             return letzteMt > 4.7 || Date.now() - t0 > 40_000 ? 'verpasst' : null;
           }
           await warte(150);
           const nach = await lies();
           if (!nach || nach.mt > 4.7 || nach.flaechen.length !== vor.flaechen.length || !nach.flaechen.every((f, i) => f.every((x, j) => Math.abs(x - vor.flaechen[i][j]) <= 3))) {
-            grund = !nach ? 'nach: keine Boxen' : nach.mt > 4.7 ? `nach: mt ${nach.mt} ueber 4,7` : 'Flaechen nicht ruhig (3 px)';
+            if (nach && nach.flaechen.length === vor.flaechen.length) {
+              for (let i = 0; i < nach.flaechen.length; i++) for (let j = 0; j < 4; j++) maxAbweichung = Math.max(maxAbweichung, Math.abs(nach.flaechen[i][j] - vor.flaechen[i][j]));
+            }
+            if (!nach) merke('nach: keine Boxen', 'nach: keine Boxen');
+            else if (nach.mt > 4.7) merke('nach: mt ueber 4,7', `nach: mt ${nach.mt} ueber 4,7`);
+            else merke('Flaechen nicht ruhig', 'Flaechen nicht ruhig (3 px)');
+            return letzteMt > 4.7 || Date.now() - t0 > 40_000 ? 'verpasst' : null;
+          }
+          // Auch die Zeichenarten muessen zwischen vor und nach gleich sein (wie in Chromium): sonst waere ein Wort, das zwischen beiden Lesungen kommt, ein Vergleich zweier Augenblicke
+          if (nach.arten.length !== vor.arten.length || !nach.arten.every((x, i) => x === vor.arten[i])) {
+            merke('Arten nicht ruhig', `Arten nicht ruhig (${JSON.stringify(vor.arten)} dann ${JSON.stringify(nach.arten)})`);
             return letzteMt > 4.7 || Date.now() - t0 > 40_000 ? 'verpasst' : null;
           }
           return vor;
         },
         60_000,
       ).catch(() => 'verpasst');
-      if (erg !== 'verpasst') return erg;
+      const fall = JSON.stringify({ preset: einst.preset, pack: pack ? 'mit' : 'ohne', breite: opt.video?.breite ?? 640, anlauf, gruende: zaehler, maxAbweichung });
+      if (erg !== 'verpasst') {
+        if (process.env.VEIL_VIDEO_LOG) console.log(`firefox: Video-Anlauf ${anlauf} angenommen (mt ${erg.mt}) ${fall}`);
+        return erg;
+      }
       verpassteAnlaeufe++;
-      console.log(`firefox: Video-Anlauf ${anlauf} verpasst (letzte mt ${letzteMt}, Grund: ${grund})`);
+      console.log(`firefox: Video-Anlauf ${anlauf} verpasst (letzte mt ${letzteMt}, Grund: ${grund}) ${fall}`);
     }
     throw new Error('Video-Messung: vier Anlaeufe ohne Ergebnis');
   } catch (f) {
@@ -480,8 +510,16 @@ try {
     const flaeche = (v) => v.flaechen.reduce((sum, f) => sum + f[2] * f[3], 0);
     pruefe(flaeche(ohne) > flaeche(nurZone) * 1.5, `F1: ganze Person im Video (${flaeche(ohne)} gegen ${flaeche(nurZone)})`);
     const einstCustom = { version: 1, preset: 'custom', custom: { gesicht: 'blur', flaeche: 'schwarz', woerter: true }, woerterThemen: null };
-    const cOhne = await videoMessung(einstCustom, null);
-    const cMit = await videoMessung(einstCustom, PACK_NUR_DA);
+    // Die Mischung dieses Falls ist Schwarz mit Wort. Eine Flaeche, die als `schwarz` gemalt ist, ist entweder der Zustand vor dem Wort (die Schrift laedt erst beim ersten Malen, Entscheidung 328)
+    // oder sie liegt unter der Wortschwelle des Produkts (Hoehe 48 und Breite 64 Anzeigepixel, `wortPasst`). Gemessen 5.12.2026 in Firefox bei Anzeige 640 mal 360: die zweite Flaeche ist 43 bis 50
+    // Anzeigepixel hoch und liegt genau auf der Schwelle; nach dem ersten Wort 41116 Lesungen, alle folgen der Regel (unter 48 `schwarz`, ab 48 `schwarz-wort`), das Wort kommt und geht dort Bild fuer Bild.
+    // Darum hier eine Anzeige von 960 mal 540: die zweite Flaeche ist dann 65 bis 75 hoch und 117 bis 134 breit (Gegenmessung 5.12.2026, 6 Seiten, nach dem ersten Wort 0 Lesungen mit `schwarz`),
+    // klar ueber der Schwelle. Der Fall prueft "gleiche Zeichenarten ohne und mit Pack", nicht die Wortschwelle. `fertig` wartet, bis kein `schwarz` mehr da ist; kommt das Wort nie, sind vier
+    // Anlaeufe verpasst und der Test ist rot. Nicht gesehen: das Flackern an der Schwelle selbst und ein Wort, das nur zeitweise fehlt. `schwarz` deckt dieselbe Flaeche wie `schwarz-wort`.
+    const wortDa = (v) => !v.arten.includes('schwarz');
+    const optCustom = { fertig: wortDa, video: { breite: 960, hoehe: 540 } };
+    const cOhne = await videoMessung(einstCustom, null, optCustom);
+    const cMit = await videoMessung(einstCustom, PACK_NUR_DA, optCustom);
     pruefe(arten(cOhne).includes('schwarz-wort') && gleich(arten(cOhne), arten(cMit)), `F1: Custom ohne Pack malt dieselben Zeichenarten wie mit Pack (${arten(cOhne)} / ${arten(cMit)})`);
     pruefe(gleichFlaechen(cOhne, cMit), 'F1: Custom ohne Pack malt dieselben Flaechen wie mit Pack');
     const mia = await videoMessung({ version: 1, preset: 'mia-wort', woerterThemen: null }, null);

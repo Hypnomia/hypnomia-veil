@@ -118,6 +118,7 @@ input[type='range']:focus-visible { outline: 3px solid var(--v-lav-500); outline
   --v-f-puder-zart: #fde6ef;
   --v-f-linie: #f0cbda;
   --v-f-linie-steuer: #a26a84;
+  --v-f-fehler: #a12a00;
   --v-f-text: #2e1824;
   --v-f-text-leise: #74435a;
   --v-f-akzent: #c2186b;
@@ -190,6 +191,15 @@ input[type='range']:focus-visible { outline: 3px solid var(--v-lav-500); outline
   --v-schalter-h: 24px;
   --v-schalter-knopf: 18px;
   --v-schalter-weg: 20px;
+  --v-regler-spur: 4px;
+  --v-regler-griff: 20px;
+  --v-zeichen-mass: 28px;
+  --v-feld-zahl: 88px;
+  --v-feld-text: 320px;
+  --v-dialog-breite: 480px;
+  --v-prosa: 60ch;
+  --v-ikon-strich: 1.5;
+  --v-ikon-strich-stark: 2;
   --v-dauer: 180ms;
   --v-kurve: cubic-bezier(0.23, 1, 0.32, 1);
 }
@@ -203,6 +213,7 @@ input[type='range']:focus-visible { outline: 3px solid var(--v-lav-500); outline
     --v-f-puder-zart: #231e23;
     --v-f-linie: #353037;
     --v-f-linie-steuer: #8c7f88;
+    --v-f-fehler: #ffab8a;
     --v-f-text: #f3eef1;
     --v-f-text-leise: #b9aeb5;
     --v-f-akzent: #ff6fa8;

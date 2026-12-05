@@ -151,6 +151,7 @@ export const ROSE_FARBEN_HELL = {
   'f-puder-zart': '#fde6ef',
   'f-linie': '#f0cbda', // Zierde, traegt keine Bedienung (unter 3 zu 1); Bedienrand ist f-linie-steuer
   'f-linie-steuer': '#a26a84',
+  'f-fehler': '#a12a00', // Fehlertext und Fehlerrand, nie fuer Schmuck; Erfolg hat keine eigene Farbe (Haken-Zeichen plus Satz in Textfarbe)
   'f-text': '#2e1824',
   'f-text-leise': '#74435a',
   'f-akzent': '#c2186b', // nie als Text auf f-puder oder f-blase (hell 4,39 zu 1), dafuer f-akzent-tief
@@ -176,6 +177,7 @@ export const ROSE_FARBEN_DUNKEL = {
   'f-puder-zart': '#231e23',
   'f-linie': '#353037', // Zierde, traegt keine Bedienung (unter 3 zu 1); Bedienrand ist f-linie-steuer
   'f-linie-steuer': '#8c7f88',
+  'f-fehler': '#ffab8a', // Fehlertext und Fehlerrand, nie fuer Schmuck; Erfolg hat keine eigene Farbe
   'f-text': '#f3eef1',
   'f-text-leise': '#b9aeb5',
   'f-akzent': '#ff6fa8',
@@ -251,6 +253,16 @@ export const ROSE_HELL: Record<string, string> = {
   'schalter-h': '24px',
   'schalter-knopf': '18px',
   'schalter-weg': '20px',
+  // E9c Bausteine: Regler (schlanke Spur, runder Griff), Zustandsfeld, Feldbreiten, Dialog, Lesebreite, Strichstaerken der Zeichen (Zahl, kein Mass)
+  'regler-spur': '4px',
+  'regler-griff': '20px',
+  'zeichen-mass': '28px',
+  'feld-zahl': '88px',
+  'feld-text': '320px',
+  'dialog-breite': '480px',
+  prosa: '60ch',
+  'ikon-strich': '1.5',
+  'ikon-strich-stark': '2',
   dauer: '180ms',
   kurve: 'cubic-bezier(0.23, 1, 0.32, 1)',
 };

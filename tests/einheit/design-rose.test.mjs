@@ -43,6 +43,7 @@ const TEXT = {
     ['f-text', ['f-grund', 'f-flaeche', 'f-puder', 'f-puder-zart', 'f-blase']],
     ['f-text-leise', ['f-grund', 'f-flaeche', 'f-puder', 'f-puder-zart', 'f-blase']],
     ['f-akzent-tief', ['f-grund', 'f-flaeche', 'f-puder', 'f-puder-zart', 'f-blase']],
+    ['f-fehler', ['f-grund', 'f-flaeche', 'f-puder', 'f-puder-zart', 'f-blase']],
     ['f-akzent', ['f-grund', 'f-flaeche', 'f-puder-zart']],
     ['f-auf-akzent', ['f-akzent', 'f-akzent-tief']],
     ['f-schleier-wort', ['f-schleier-schwarz']],
@@ -169,6 +170,11 @@ test('Gegenprobe: der Pruefer faengt Fehler, die echte Palette besteht', () => {
   const ve = verstoesse(e, REGELN);
   nur(ve, 'f-auf-akzent');
   assert.ok(ve.some((t) => t.includes('f-auf-akzent auf f-akzent gerechnet')), ve.join('\n'));
+  // f) f-fehler dunkel auf den hellen Wert (E9c)
+  const f = { ...DUNKEL, 'f-fehler': HELL['f-fehler'] };
+  const vf = verstoesse(f, REGELN);
+  nur(vf, 'f-fehler');
+  assert.ok(vf.some((t) => t.startsWith('Text: f-fehler auf f-grund')), vf.join('\n'));
   // Die echten Objekte blieben unberuehrt.
   assert.equal(ROSE_FARBEN_HELL['f-text-leise'], '#74435a');
   assert.equal(ROSE_FARBEN_DUNKEL['f-fokus'], '#f3eef1');
@@ -268,13 +274,26 @@ test('Gegenprobe Bedienung: die Pruefung faengt zu kleine Ziele und einen falsch
   assert.deepEqual(bedienungVerstoesse(wirksameSaetze()), []);
 });
 
+/** Familien: Titel endet auf serif und nicht auf sans-serif, Text und Stimme enden auf sans-serif; liefert Verstoesse (leer = gut). */
+function familienVerstoesse(satz) {
+  const aus = [];
+  if (!satz['fam-titel'].endsWith(', serif') || satz['fam-titel'].endsWith('sans-serif')) aus.push(`fam-titel endet nicht auf serif: ${satz['fam-titel']}`);
+  for (const k of ['fam-text', 'fam-stimme']) if (!satz[k].endsWith(', sans-serif')) aus.push(`${k} endet nicht auf sans-serif: ${satz[k]}`);
+  return aus;
+}
+
 test('Schema und Familien', () => {
   assert.equal(ROSE_HELL.schema, 'light');
   assert.equal(ROSE_DUNKEL.schema, 'dark');
-  assert.ok(ROSE_HELL['fam-titel'].startsWith("'VEIL Serif'") && ROSE_HELL['fam-titel'].endsWith('serif'));
+  assert.ok(ROSE_HELL['fam-titel'].startsWith("'VEIL Serif'") && ROSE_HELL['fam-titel'].endsWith(', serif') && !ROSE_HELL['fam-titel'].endsWith('sans-serif'));
   for (const k of ['fam-text', 'fam-stimme']) {
-    assert.ok(ROSE_HELL[k].startsWith("'VEIL Sans'") && ROSE_HELL[k].endsWith('sans-serif'), k);
+    assert.ok(ROSE_HELL[k].startsWith("'VEIL Sans'") && ROSE_HELL[k].endsWith(', sans-serif'), k);
   }
+  assert.deepEqual(familienVerstoesse(ROSE_HELL), []);
+  // Gegenprobe: die Titelschrift mit sans-serif als Rueckfall faellt auf, auch die Textschriften mit serif
+  assert.ok(familienVerstoesse({ ...ROSE_HELL, 'fam-titel': "'VEIL Serif', sans-serif" }).length === 1);
+  assert.ok(familienVerstoesse({ ...ROSE_HELL, 'fam-text': "'VEIL Sans', serif" }).length === 1);
+  assert.ok(familienVerstoesse({ ...ROSE_HELL, 'fam-stimme': "'VEIL Sans', Georgia" }).length === 1);
   const rose = new Set(SCHRIFTEN_ROSE.map((s) => s.familie));
   for (const k of ['fam-titel', 'fam-text', 'fam-stimme']) {
     const erste = /^'([^']+)'/.exec(ROSE_HELL[k])[1];
@@ -282,6 +301,94 @@ test('Schema und Familien', () => {
   }
   const alt = new Set(SCHRIFTEN.map((s) => s.familie));
   for (const f of rose) assert.ok(!alt.has(f), `${f} heisst wie eine alte Familie`);
+});
+
+// E9c: Einzelwerte der Bausteine. Die neuen Mass-Schluessel stehen nur in ROSE_HELL.
+const NEUE_MASSE = ['regler-spur', 'regler-griff', 'zeichen-mass', 'feld-zahl', 'feld-text', 'dialog-breite', 'prosa', 'ikon-strich', 'ikon-strich-stark'];
+
+/** Pruefung der Einzelwerte an einem Satz von Saetzen; liefert Verstoesse (leer = gut). */
+function einzelVerstoesse(hell, dicht, handy, dunkel) {
+  const aus = [];
+  const n = (w) => {
+    const m = /^(\d+(?:\.\d+)?)px$/.exec(String(w));
+    return m ? Number(m[1]) : NaN;
+  };
+  const gleich = (k, soll) => {
+    if (hell[k] !== soll) aus.push(`${k} ist ${hell[k]} statt ${soll}`);
+  };
+  gleich('strich', '1px');
+  gleich('strich-wahl', '2px');
+  gleich('regler-spur', '4px');
+  gleich('zeichen-mass', '28px');
+  gleich('ikon-mass', '20px');
+  gleich('ikon-mass-klein', '16px');
+  if (!(n(hell['schalter-knopf']) < n(hell['schalter-h']))) aus.push('schalter-knopf nicht kleiner als schalter-h');
+  if (!(n(hell['schalter-h']) < n(hell['schalter-b']))) aus.push('schalter-h nicht kleiner als schalter-b');
+  const weg = n(hell['schalter-b']) - n(hell['schalter-knopf']) - (n(hell['schalter-h']) - n(hell['schalter-knopf']));
+  if (n(hell['schalter-weg']) !== weg) aus.push(`schalter-weg ${hell['schalter-weg']} statt ${weg}px`);
+  if (!(n(hell['regler-griff']) >= 20)) aus.push(`regler-griff ${hell['regler-griff']} unter 20px`);
+  if (!(n(hell['regler-griff']) <= n(hell.ziel))) aus.push(`regler-griff ${hell['regler-griff']} ueber ziel`);
+  for (const k of ['ikon-strich', 'ikon-strich-stark']) {
+    const z = /^\d+(\.\d+)?$/.test(String(hell[k])) ? Number(hell[k]) : NaN;
+    if (!(z >= 1 && z <= 2.5)) aus.push(`${k} ${hell[k]} ist keine Zahl zwischen 1 und 2,5`);
+  }
+  for (const [name, satz] of Object.entries(wirksameSaetze(hell, dicht, handy, dunkel))) {
+    const min = n(satz.ziel) + 16;
+    if (!(n(satz['kopf-hoehe']) >= min)) aus.push(`${name}: kopf-hoehe ${satz['kopf-hoehe']} unter ziel plus 16 (${min}px)`);
+  }
+  for (const [name, satz] of Object.entries({ ROSE_DICHT: dicht, ROSE_HANDY: handy, ROSE_DUNKEL: dunkel })) {
+    for (const k of NEUE_MASSE) if (k in satz) aus.push(`${name} enthaelt ${k}`);
+  }
+  return aus;
+}
+
+test('Einzelwerte: Striche, Schalter, Regler, Zeichen, Kopfhoehe, neue Masse nur im Grundsatz', () => {
+  assert.deepEqual(einzelVerstoesse(ROSE_HELL, ROSE_DICHT, ROSE_HANDY, ROSE_DUNKEL), []);
+  for (const k of NEUE_MASSE) assert.ok(k in ROSE_HELL, `${k} fehlt in ROSE_HELL`);
+  assert.equal(ROSE_HELL.strich, '1px');
+  assert.equal(ROSE_HELL['strich-wahl'], '2px');
+  assert.equal(ROSE_HELL['regler-spur'], '4px');
+  assert.equal(ROSE_HELL['zeichen-mass'], '28px');
+  assert.equal(ROSE_HELL['ikon-mass'], '20px');
+  assert.equal(ROSE_HELL['ikon-mass-klein'], '16px');
+  // Gegenproben auf Kopien: jede Abweichung wird gefangen und nennt den richtigen Wert
+  const faelle = [
+    ['strich 2px', { ...ROSE_HELL, strich: '2px' }, 'strich '],
+    ['strich-wahl 3px', { ...ROSE_HELL, 'strich-wahl': '3px' }, 'strich-wahl'],
+    ['schalter-knopf 24px', { ...ROSE_HELL, 'schalter-knopf': '24px' }, 'schalter-knopf'],
+    ['schalter-h 50px', { ...ROSE_HELL, 'schalter-h': '50px' }, 'schalter-h'],
+    ['schalter-weg 19px', { ...ROSE_HELL, 'schalter-weg': '19px' }, 'schalter-weg'],
+    ['regler-griff 18px', { ...ROSE_HELL, 'regler-griff': '18px' }, 'regler-griff'],
+    ['regler-griff 50px', { ...ROSE_HELL, 'regler-griff': '50px' }, 'regler-griff'],
+    ['regler-spur 6px', { ...ROSE_HELL, 'regler-spur': '6px' }, 'regler-spur'],
+    ['zeichen-mass 30px', { ...ROSE_HELL, 'zeichen-mass': '30px' }, 'zeichen-mass'],
+    ['ikon-mass 24px', { ...ROSE_HELL, 'ikon-mass': '24px' }, 'ikon-mass '],
+    ['ikon-mass-klein 14px', { ...ROSE_HELL, 'ikon-mass-klein': '14px' }, 'ikon-mass-klein'],
+    ['ikon-strich 3', { ...ROSE_HELL, 'ikon-strich': '3' }, 'ikon-strich '],
+    ['ikon-strich-stark 0.5', { ...ROSE_HELL, 'ikon-strich-stark': '0.5' }, 'ikon-strich-stark'],
+    ['ikon-strich als Laenge', { ...ROSE_HELL, 'ikon-strich': '2px' }, 'ikon-strich '],
+    ['kopf-hoehe 50px in hell', { ...ROSE_HELL, 'kopf-hoehe': '50px' }, 'kopf-hoehe'],
+  ];
+  for (const [name, hell, schluessel] of faelle) {
+    const v = einzelVerstoesse(hell, ROSE_DICHT, ROSE_HANDY, ROSE_DUNKEL);
+    assert.ok(v.some((t) => t.includes(schluessel)), `nicht gefangen: ${name} (${v.join(' | ')})`);
+  }
+  const vk = einzelVerstoesse(ROSE_HELL, ROSE_DICHT, { ...ROSE_HANDY, 'kopf-hoehe': '60px' }, ROSE_DUNKEL);
+  assert.ok(vk.some((t) => t.startsWith('handy: kopf-hoehe')), vk.join(' | '));
+  const vd = einzelVerstoesse(ROSE_HELL, { ...ROSE_DICHT, 'kopf-hoehe': '50px' }, ROSE_HANDY, ROSE_DUNKEL);
+  assert.ok(vd.some((t) => t.startsWith('dicht: kopf-hoehe')), vd.join(' | '));
+  for (const k of NEUE_MASSE) {
+    for (const [satz, args] of [
+      ['ROSE_DICHT', [ROSE_HELL, { ...ROSE_DICHT, [k]: '1px' }, ROSE_HANDY, ROSE_DUNKEL]],
+      ['ROSE_HANDY', [ROSE_HELL, ROSE_DICHT, { ...ROSE_HANDY, [k]: '1px' }, ROSE_DUNKEL]],
+      ['ROSE_DUNKEL', [ROSE_HELL, ROSE_DICHT, ROSE_HANDY, { ...ROSE_DUNKEL, [k]: '1px' }]],
+    ]) {
+      const v = einzelVerstoesse(...args);
+      assert.ok(v.some((t) => t === `${satz} enthaelt ${k}`), `${satz} mit ${k} nicht gefangen`);
+    }
+  }
+  // Die echten Objekte blieben unberuehrt.
+  for (const k of NEUE_MASSE) assert.ok(!(k in ROSE_DICHT) && !(k in ROSE_HANDY) && !(k in ROSE_DUNKEL), k);
 });
 
 /** Erlaubte Schluessel je Satz; liefert Verstoesse (leer = gut). */

@@ -40,6 +40,14 @@ export async function starteBausteineServer() {
       output: { dir: ordner, format: 'esm', entryFileNames: 'buendel.js' },
       logLevel: 'silent',
     });
+    // Musterseite der Gestalt Rose (E9c): zweites Buendel, die Wege des ersten bleiben unberuehrt.
+    await build({
+      input: path.join(hier, 'fixtures/bausteine-rose-seite.ts'),
+      cwd: wurzel,
+      platform: 'browser',
+      output: { dir: ordner, format: 'esm', entryFileNames: 'buendel-rose.js' },
+      logLevel: 'silent',
+    });
   } catch (fehler) {
     await rm(ordner, { recursive: true, force: true }); // auch nach einem gescheiterten Bau bleibt nichts liegen
     throw fehler;
@@ -50,6 +58,9 @@ export async function starteBausteineServer() {
     '/buendel.js': [path.join(ordner, 'buendel.js'), 'text/javascript; charset=utf-8'],
     '/bausteine.css': [path.join(wurzel, 'src/oberflaeche/bausteine/bausteine.css'), 'text/css; charset=utf-8'],
     '/tokens.css': [path.join(wurzel, 'src/oberflaeche/design/tokens.css'), 'text/css; charset=utf-8'],
+    '/rose.html': [path.join(hier, 'fixtures/bausteine-rose.html'), 'text/html; charset=utf-8'],
+    '/buendel-rose.js': [path.join(ordner, 'buendel-rose.js'), 'text/javascript; charset=utf-8'],
+    '/rose.css': [path.join(wurzel, 'src/oberflaeche/bausteine/rose.css'), 'text/css; charset=utf-8'],
   };
   const server = createServer(async (req, res) => {
     try {
