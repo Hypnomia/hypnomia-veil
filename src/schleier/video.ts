@@ -77,6 +77,8 @@ export interface VideoHaken {
   haelt?(el: HTMLVideoElement, z: Zustand): boolean;
   // Optional (Testhaken): der Zaehler sauberer Pruefungen des Videos hat sich geaendert (null = der Lauf ist zu Ende).
   beiSauber?(el: HTMLVideoElement, sauber: number | null): void;
+  // Optional (Testhaken): eine Freigabe im Takt ist angewendet; `vor` ist der Stempel der Blitz-Sperre, `nach` die Zeit direkt nach der Rueckkehr von wende.
+  beiFreigabe?(el: HTMLVideoElement, vor: number, nach: number): void;
   // Optional (Pause nach Regel S2, E3c): hat das Video eine Zonen-Leinwand? Fehlt der Haken, gilt "ja" (keine Pause-Pruefung).
   hatLeinwand?(el: HTMLVideoElement): boolean;
   // Optional (E3c): Daumen des gerade gezeigten Bilds (im selben Augenblick wie das Lesen der Pixel). null = nicht lesbar.
@@ -851,6 +853,7 @@ export class VideoTakt {
       lauf.stand.letzterWechsel = jetzt;
       if (lauf.soll === 'frei') this.letzteFreigabe = jetzt;
       this.haken.wende(lauf.el, lauf.z, lauf.soll);
+      if (lauf.soll === 'frei') this.haken.beiFreigabe?.(lauf.el, jetzt, performance.now()); // Testhaken: Stempel und Rueckkehr von wende
       this.beiWechsel?.(lauf.el, lauf.z);
       if (lauf.soll === 'frei' && lauf.armiert) this.starteWaechter(lauf); // frei geworden: ab jetzt Schnitterkennung (V2)
       return;

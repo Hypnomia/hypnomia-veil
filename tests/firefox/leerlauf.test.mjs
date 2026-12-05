@@ -9,6 +9,7 @@
 // Der Zustand der Ereignisseite liegt im Browser, nicht in der Seite: geckodriver braucht dafuer --allow-system-access (Chrome-Kontext).
 import { Builder } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -134,7 +135,7 @@ try {
   driver = await new Builder()
     .forBrowser('firefox')
     .setFirefoxOptions(optionen)
-    .setFirefoxService(new firefox.ServiceBuilder().addArguments('--allow-system-access'))
+    .setFirefoxService(treiberDienst('--allow-system-access'))
     .build();
   await driver.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });
   console.log(`firefox: Version ${(await driver.getCapabilities()).get('browserVersion')}`);

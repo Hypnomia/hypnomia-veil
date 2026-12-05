@@ -20,6 +20,8 @@ export interface StatusAnzeige extends Zaehlung {
   // Beginn der letzten 64 Video-Pruefungen (performance.now() des Content-Scripts, vom Content-Script selbst gestempelt) mit der Art:
   // erst = erste Pruefung eines Videos, takt = Nachpruefung.
   videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }>;
+  // Testhaken: die letzten 256 Freigaben von Videos im Takt (Kennung, Stempel der Blitz-Sperre `vor`, Zeit nach der Rueckkehr von wende `nach`, performance.now()).
+  videoFreigaben: Array<{ id: string; vor: number; nach: number }>;
   // Zonen-Leinwand (Bauplan Video-Zonen): gemalte Bilder, davon ganz gedeckte (Mosaik ueber das ganze Bild), Pruefungen im Zonen-Modus,
   // Rundlaeufe der letzten 64 Pruefungen in ms (Aufnahme des Bildes bis Antwort) und die Zeit fuer Malen plus Verfolgung (Summe und Anzahl der Bilder).
   videoZonenBilder: number;
@@ -106,6 +108,7 @@ export class Status {
   videoFristen = 0;
   readonly zonen: VideoZonenZaehler = { bilder: 0, ganz: 0, pruefungen: 0, rtt: [], ms: 0, msBilder: 0, msGrau: 0, msVerfolgung: 0, msMalen: 0, rueckfall: [] };
   private videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }> = [];
+  private videoFreigaben: Array<{ id: string; vor: number; nach: number }> = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly zaehle: () => Zaehlung) {}
@@ -118,6 +121,14 @@ export class Status {
       this.videoZeiten.push({ t: zeit, art });
       if (this.videoZeiten.length > 64) this.videoZeiten.shift();
     }
+    this.plane();
+  }
+
+  // Testhaken: eine Freigabe im Takt wurde angewendet (hoechstens 256 Eintraege, die aeltesten fallen weg).
+  merkeVideoFreigabe(id: string, vor: number, nach: number): void {
+    if (!this.aktiv) return;
+    this.videoFreigaben.push({ id, vor, nach });
+    if (this.videoFreigaben.length > 256) this.videoFreigaben.shift();
     this.plane();
   }
 
@@ -149,6 +160,7 @@ export class Status {
       videoWechsel: this.videoWechsel,
       videoFristen: this.videoFristen,
       videoZeiten: this.videoZeiten,
+      videoFreigaben: this.videoFreigaben,
       videoZonenBilder: this.zonen.bilder,
       videoZonenGanz: this.zonen.ganz,
       videoZonenPruefungen: this.zonen.pruefungen,

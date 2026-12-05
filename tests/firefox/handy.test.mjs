@@ -4,6 +4,7 @@
 // Die Tab-Folge (H-f) laeuft mit echten Tasten nur im Zustand "mit Pack" (die Obermenge der Bedienelemente), die Messung der Flaechen in beiden Staenden.
 import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -219,7 +220,7 @@ let code = 0;
 try {
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').setPreference('general.smoothScroll', false).addArguments('-headless').setBinary(firefoxBin);
   optionen.setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: uuid }));
-  const dienst = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+  const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
   await driver.manage().setTimeouts({ pageLoad: 30_000, script: 60_000 });
   await installiere(driver, paket);

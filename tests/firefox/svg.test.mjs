@@ -2,6 +2,7 @@
 // eigenen Server eines fremden Ursprungs (Typ image/svg+xml, ohne CORS). Ein SVG mit eingebettetem Rasterbild wird geprueft, nie blind frei.
 import { Builder } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { createServer } from 'node:http';
 import { existsSync, readFileSync } from 'node:fs';
@@ -83,7 +84,7 @@ try {
   await new Promise((ok) => svgServer.listen(svgPort, '127.0.0.1', ok));
   server.push(svgServer);
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
-  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).build();
+  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(treiberDienst()).build();
   await driver.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });
   console.log(`firefox svg: Version ${(await driver.getCapabilities()).get('browserVersion')}`);
   await driver.execute(new Command('install addon').setParameter('path', paket).setParameter('temporary', true));

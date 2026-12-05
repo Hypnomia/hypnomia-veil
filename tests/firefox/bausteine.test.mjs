@@ -3,6 +3,7 @@
 // vortaeuschen), Tastatur je Baustein, aria folgt, Zwischenwert ohne markierte Stufe. Stumm (media.volume_scale 0.0).
 import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { starteBausteineServer } from '../bausteine-server.mjs';
 
 setTimeout(() => {
@@ -28,7 +29,7 @@ const js = (s, ...a) => driver.executeScript(s, ...a);
 try {
   server = await starteBausteineServer();
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
-  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).build();
+  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(treiberDienst()).build();
   console.log(`firefox: Version ${(await driver.getCapabilities()).get('browserVersion')}`);
 
   async function lade(breite) {

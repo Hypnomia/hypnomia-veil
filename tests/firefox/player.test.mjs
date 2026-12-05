@@ -4,6 +4,7 @@
 // Pack mit synthetischer Quiz-Bank (nur Auswahlfragen), ueber die Einstellungsseite importiert.
 import { Builder, By } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -214,7 +215,7 @@ try {
   optionen.setPreference('network.dns.localDomains', 'pornhub.veil-erwachsen.test');
   optionen.setPreference('media.autoplay.default', 0);
   optionen.setPreference('media.autoplay.blocking_policy', 0);
-  const dienst = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+  const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
   mitReitern(driver);
   await driver.manage().setTimeouts({ pageLoad: 30_000, script: 60_000 });

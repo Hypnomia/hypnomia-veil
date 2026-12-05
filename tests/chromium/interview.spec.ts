@@ -631,8 +631,11 @@ test('L2: Interview Mood: zwei Tasten und sofort Tab (Speichern verzoegert): die
       const sl = (globalThis as any).chrome.storage.local;
       sl.set = (o: Record<string, unknown>) => ('einstellungen' in o ? new Promise((r) => setTimeout(r, 700)).then(() => sl.__echtSet(o)) : sl.__echtSet(o));
       const r = document.querySelector('#iv-stimmung-wahl input[type=range]') as HTMLInputElement;
-      const g = ((globalThis as any).__gesehen = [r.value]);
-      (globalThis as any).__takt = setInterval(() => { if (g.at(-1) !== r.value) g.push(r.value); }, 5);
+      let n = 0;
+      const g = ((globalThis as any).__gesehen = [{ t: performance.now(), v: r.value, n: n++ }]);
+      (globalThis as any).__takt = setInterval(() => { if (g.at(-1)!.v !== r.value) g.push({ t: performance.now(), v: r.value, n: n++ }); }, 5);
+      const e = ((globalThis as any).__eingaben = [] as { t: number; v: string; n: number }[]);
+      window.addEventListener('input', (ev) => { if (ev.target === r) e.push({ t: performance.now(), v: r.value, n: n++ }); }, true);
     });
     await w.keyboard.press('ArrowRight');
     await w.keyboard.press('ArrowRight');
@@ -640,7 +643,15 @@ test('L2: Interview Mood: zwei Tasten und sofort Tab (Speichern verzoegert): die
     await expect.poll(async () => ((await lies(v, 'einstellungen')) ?? {}).schwelle, { timeout: 8000 }).toBeCloseTo(0.17, 9);
     await w.waitForTimeout(500);
     await expect(regler).toHaveValue('0.17');
-    expect(await w.evaluate(() => (globalThis as any).__gesehen), 'kein ueberholter Zwischenstand').toEqual(['0.15', '0.17']);
+    // Messung 332: der 5-ms-Takt trifft unter Last das 1 bis 6 ms kurze Fenster zwischen den zwei Eingaben; der Hinweg 0.16 ist kein ueberholter Stand.
+    // Die Reihenfolge laeuft ueber einen Zaehler der Seite, weil die Uhr dort nur 0,1 ms aufloest.
+    // Zusage: vor der zweiten Eingabe nur der Hinweg, ab der zweiten Eingabe nur noch 0.17.
+    const gesehen = await w.evaluate(() => (globalThis as any).__gesehen as { t: number; v: string; n: number }[]);
+    const eingaben = await w.evaluate(() => (globalThis as any).__eingaben as { t: number; v: string; n: number }[]);
+    expect(eingaben.map((x) => x.v), 'zwei Eingaben').toEqual(['0.16', '0.17']);
+    const n2 = eingaben[1]!.n;
+    expect(['0.15', '0.15,0.16'], 'vor der zweiten Eingabe nur der Hinweg').toContain(gesehen.filter((x) => x.n < n2).map((x) => x.v).join(','));
+    expect(gesehen.filter((x) => x.n > n2).map((x) => x.v), 'kein ueberholter Zwischenstand').toEqual(['0.17']);
     await w.close();
   } finally {
     await v.close();

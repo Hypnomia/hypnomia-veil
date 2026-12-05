@@ -5,6 +5,7 @@
 // requestAnimationFrame (die Leinwand benutzt dort den Rueckfall). Die Browser-Tests starten stumm (media.volume_scale 0).
 import { Builder, By } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -210,7 +211,7 @@ try {
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
   // Feste Adresse der Erweiterung (fuer die Optionsseite: Pack importieren) und Zugriff auf den Chrome-Kontext zum Oeffnen von Tabs
   optionen.setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: uuid }));
-  const dienst = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+  const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
   mitReitern(driver);
   await driver.manage().setTimeouts({ pageLoad: 20_000, script: 60_000 });

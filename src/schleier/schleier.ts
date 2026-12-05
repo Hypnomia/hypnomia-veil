@@ -297,6 +297,8 @@ export function starteSchleier(ctx: KontextLeicht): void {
             },
           }
         : {}),
+      // Testhaken: Stempel und Rueckkehr jeder Freigabe im Takt (Messung der Blitz-Sperre im Dokument).
+      ...(TESTHAKEN && testhakenAktiv() ? { beiFreigabe: (el: HTMLVideoElement, vor: number, nach: number) => status.merkeVideoFreigabe(el.id, vor, nach) } : {}),
     },
     {
       taktMs: VIDEO_TAKT_MS,

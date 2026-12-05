@@ -2,6 +2,7 @@
 // data-veil-freilegen, den Riegel im Abbild data-veil-riegel (beide Shadow Roots bleiben geschlossen). Erweiterungsseiten erreicht der Test wie tests/firefox/pack.test.mjs (feste interne UUID, Tab ueber den Chrome-Kontext).
 import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -226,7 +227,7 @@ try {
   server = await starteFixtureServer(port);
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
   optionen.setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: uuid }));
-  const dienst = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+  const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
   mitReitern(driver);
   await driver.manage().setTimeouts({ pageLoad: 30_000, script: 60_000 });

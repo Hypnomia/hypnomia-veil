@@ -4,6 +4,7 @@
 // Einstellungen setzt die Seite ueber das CustomEvent `veil-test` (nur auf 127.0.0.1).
 import { Builder } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -125,7 +126,7 @@ try {
   }
 
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
-  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).build();
+  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(treiberDienst()).build();
   await driver.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });
   const version = (await driver.getCapabilities()).get('browserVersion');
   console.log(`firefox: Version ${version}`);

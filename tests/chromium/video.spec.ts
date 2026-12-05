@@ -393,11 +393,34 @@ test('j) schnelle Quellenwechsel: nie zwei Freigaben desselben Videos unter 1000
   freigaben.sort((a, b) => a - b);
   let kleinsterImDokument = Number.POSITIVE_INFINITY;
   for (let i = 1; i < freigaben.length; i++) kleinsterImDokument = Math.min(kleinsterImDokument, freigaben[i]! - freigaben[i - 1]!);
-  console.log(`chromium: ${freigaben.length} Freigaben bei schnellen Quellenwechseln, kleinster Abstand je Video ${kleinsterJeVideo.toFixed(0)} ms, im Dokument ${kleinsterImDokument.toFixed(0)} ms`);
+  // Stempel der Sperre aus dem Produkt (Testhaken videoFreigaben): erst warten, bis jede Freigabe ihren Stempel hat.
+  const stempel = async () => (((await status(seite)) as any)?.videoFreigaben ?? []) as Array<{ id: string; vor: number; nach: number }>;
+  await expect
+    .poll(
+      async () => {
+        const st = await stempel();
+        for (const id of ids) if (st.filter((x) => x.id === id).length !== (await wechsel(seite, id)).filter((w) => w.v === 'frei').length) return false;
+        return true;
+      },
+      { message: 'jede Freigabe traegt einen Stempel der Sperre', timeout: 5000 },
+    )
+    .toBe(true);
+  const stempelListe = await stempel();
+  const vorListe = stempelListe.map((x) => x.vor).sort((x, y) => x - y);
+  let kleinsterStempel = Number.POSITIVE_INFINITY;
+  for (let i = 1; i < vorListe.length; i++) kleinsterStempel = Math.min(kleinsterStempel, vorListe[i]! - vorListe[i - 1]!);
+  let groessterOVor = Number.NEGATIVE_INFINITY;
+  for (const id of ids) {
+    const frei = (await wechsel(seite, id)).filter((w) => w.v === 'frei').map((w) => w.t);
+    stempelListe.filter((x) => x.id === id).forEach((x, i) => (groessterOVor = Math.max(groessterOVor, frei[i]! - x.vor)));
+  }
+  console.log(`chromium: ${freigaben.length} Freigaben bei schnellen Quellenwechseln, kleinster Abstand je Video ${kleinsterJeVideo.toFixed(0)} ms, im Dokument ${kleinsterImDokument.toFixed(0)} ms, kleinster Stempelabstand ${kleinsterStempel.toFixed(1)} ms, groesster Verzug des Rueckrufs ${groessterOVor.toFixed(1)} ms`);
   expect(freigaben.length).toBeGreaterThanOrEqual(6);
   // 1 ms Spielraum fuer Zeitstempel der Seite; die Sperren im Code bleiben 1000 und 334 ms (hoechstens 3 Wechsel je Sekunde = 333,3 ms).
   expect(kleinsterJeVideo).toBeGreaterThanOrEqual(999);
   expect(kleinsterImDokument).toBeGreaterThanOrEqual(333);
+  // Der Stempel der Sperre selbst (1e-6 nur fuer die Rundung der Gleitkommarechnung). Faengt eine zu kurze Sperre ab etwa 333 ms, weil die Freigabe meist ueber den Zeitgeber mit 1 ms Zugabe kommt (Pruefung 332); die Zeile darueber misst den Rueckruf des Beobachters mit 1 ms Spielraum.
+  expect(kleinsterStempel, 'Abstand der Stempel der Sperre im Dokument').toBeGreaterThanOrEqual(334 - 1e-6);
   await waechterOk(seite);
   await seite.close();
 });

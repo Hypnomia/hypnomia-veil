@@ -4,6 +4,7 @@
 // SVG-Dokument. Einstellungen ueber das Ereignis veil-test (nur auf 127.0.0.1). Stumm gestartet (media.volume_scale 0.0) wie alle Firefox-Tests.
 import { Builder } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -136,7 +137,7 @@ try {
   server.push(await starteFixtureServer(port));
   server.push(await starteFixtureServer(portFremd));
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
-  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).build();
+  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(treiberDienst()).build();
   await driver.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });
   console.log(`firefox svg-inline: Version ${(await driver.getCapabilities()).get('browserVersion')}`);
   await driver.execute(new Command('install addon').setParameter('path', paket).setParameter('temporary', true));

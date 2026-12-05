@@ -4,6 +4,7 @@
 // Erweiterung. Einstellungen ueber das Ereignis veil-test (nur auf 127.0.0.1). Stumm gestartet (media.volume_scale 0.0) wie alle Firefox-Tests.
 import { Builder, By } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -132,7 +133,7 @@ const firefoxOptionen = () => new firefox.Options().setPreference('media.volume_
 
 // Referenz: dieselbe Seite in einem zweiten Firefox ohne Erweiterung (dort zeigen alle Filter ihr Original).
 async function referenz() {
-  const d = await new Builder().forBrowser('firefox').setFirefoxOptions(firefoxOptionen()).build();
+  const d = await new Builder().forBrowser('firefox').setFirefoxOptions(firefoxOptionen()).setFirefoxService(treiberDienst()).build();
   try {
     await d.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });
     await oeffne(d);
@@ -151,7 +152,7 @@ async function referenz() {
 try {
   server.push(await starteFixtureServer(port));
   server.push(await starteFixtureServer(portFremd));
-  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(firefoxOptionen()).build();
+  driver = await new Builder().forBrowser('firefox').setFirefoxOptions(firefoxOptionen()).setFirefoxService(treiberDienst()).build();
   await driver.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });
   console.log(`firefox svg-feimage: Version ${(await driver.getCapabilities()).get('browserVersion')}`);
   await driver.execute(new Command('install addon').setParameter('path', paket).setParameter('temporary', true));
@@ -295,7 +296,7 @@ try {
     const SMIL = ['fe-smil', 'fe-smil-fern'];
     const foto = async (d, id) => sharp(Buffer.from(await (await d.findElement(By.css(`#s-${id}`))).takeScreenshot(), 'base64')).removeAlpha().resize(32, 32, { fit: 'fill' }).raw().toBuffer();
     // Referenz: Firefox ohne Erweiterung
-    const rd = await new Builder().forBrowser('firefox').setFirefoxOptions(firefoxOptionen()).build();
+    const rd = await new Builder().forBrowser('firefox').setFirefoxOptions(firefoxOptionen()).setFirefoxService(treiberDienst()).build();
     const ref = new Map();
     try {
       await rd.manage().setTimeouts({ pageLoad: 20_000, script: 20_000 });

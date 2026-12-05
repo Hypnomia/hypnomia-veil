@@ -41,6 +41,20 @@ test.beforeAll(async () => {
     args: [`--disable-extensions-except=${erweiterung}`, `--load-extension=${erweiterung}`],
   });
   worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker', { timeout: 15_000 }));
+  // Das Offscreen-Dokument legt der Hintergrund bei onInstalled an; es hoert erst nach dem Laden zu: wecken mit Wiederholung (wie erkenner.spec.ts).
+  await expect
+    .poll(
+      async () => {
+        try {
+          const a = await worker.evaluate(() => (globalThis as any).chrome.runtime.sendMessage({ ziel: 'erkenner', typ: 'wecke' }));
+          return a?.ok === true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 20_000, intervals: [100] },
+    )
+    .toBe(true);
 });
 
 test.afterAll(async () => {

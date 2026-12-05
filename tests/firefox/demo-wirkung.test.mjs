@@ -8,6 +8,7 @@
 // Testbilder aus ../05 Testbilder (nie im Repo): fehlen sie, ist der Test ROT, nur mit VEIL_OHNE_TESTBILDER=1 wird er laut uebersprungen. Firefox stumm.
 import { Builder, By } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
@@ -384,7 +385,7 @@ try {
   server = await starteFixtureServer(port);
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
   optionen.setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: uuid }));
-  const dienst = new firefox.ServiceBuilder().addArguments('--allow-system-access');
+  const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
   mitReitern(driver);
   await driver.manage().setTimeouts({ pageLoad: 30_000, script: 120_000 });
@@ -521,6 +522,21 @@ try {
     const cOhne = await videoMessung(einstCustom, null, optCustom);
     const cMit = await videoMessung(einstCustom, PACK_NUR_DA, optCustom);
     pruefe(arten(cOhne).includes('schwarz-wort') && gleich(arten(cOhne), arten(cMit)), `F1: Custom ohne Pack malt dieselben Zeichenarten wie mit Pack (${arten(cOhne)} / ${arten(cMit)})`);
+    // Protokoll (ohne Einfluss auf die Pruefung, wird immer geschrieben): beide Aufnahmen mit Medienzeit, Flaechen gerundet, je Flaeche der kleineren Aufnahme der beste Schnittwert (iou, wie in `gleichFlaechen`), Schwelle und der Grund eines Scheiterns
+    {
+      const [klein, gross] = cOhne.flaechen.length <= cMit.flaechen.length ? [cOhne, cMit] : [cMit, cOhne];
+      const rund = (fl) => JSON.stringify(fl.map((r) => r.map((x) => Math.round(x))));
+      const paare = klein.flaechen.map((f) => Math.max(0, ...gross.flaechen.map((g) => iou(f, g))));
+      const SCHWELLE = 0.6;
+      const gruende = [];
+      if (gross.flaechen.length - klein.flaechen.length > 1) gruende.push(`Zahl ungleich (${cOhne.flaechen.length} gegen ${cMit.flaechen.length})`);
+      paare.forEach((p, i) => {
+        if (!(p >= SCHWELLE)) gruende.push(`Schnittwert ${p.toFixed(3)} der Flaeche ${i} zu klein`);
+      });
+      console.log(
+        `firefox: F1 Custom Flaechen ohne [${rund(cOhne.flaechen)}] mt ${cOhne.mt} arten ${JSON.stringify(cOhne.arten)}; mit [${rund(cMit.flaechen)}] mt ${cMit.mt} arten ${JSON.stringify(cMit.arten)}; Schnittwerte ${JSON.stringify(paare.map((p) => Number(p.toFixed(3))))} Schwelle ${SCHWELLE}; ${gruende.length ? 'scheitert: ' + gruende.join(', ') : 'gleich'}; Uhr ${new Date().toISOString()}`,
+      );
+    }
     pruefe(gleichFlaechen(cOhne, cMit), 'F1: Custom ohne Pack malt dieselben Flaechen wie mit Pack');
     const mia = await videoMessung({ version: 1, preset: 'mia-wort', woerterThemen: null }, null);
     const mosaik = await videoMessung({ version: 1, preset: 'mosaik' }, null);

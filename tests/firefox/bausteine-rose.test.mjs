@@ -4,6 +4,7 @@
 // Stumm (media.volume_scale 0.0).
 import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
+import { treiberDienst } from './treiber-protokoll.mjs';
 import { starteBausteineServer } from '../bausteine-server.mjs';
 
 setTimeout(() => {
@@ -29,7 +30,7 @@ async function starte(dunkel) {
   const o = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
   if (dunkel) o.setPreference('layout.css.prefers-color-scheme.content-override', 0);
   else o.setPreference('layout.css.prefers-color-scheme.content-override', 1);
-  return new Builder().forBrowser('firefox').setFirefoxOptions(o).build();
+  return new Builder().forBrowser('firefox').setFirefoxOptions(o).setFirefoxService(treiberDienst()).build();
 }
 
 async function lade(breite, adresse = '') {
