@@ -1,0 +1,624 @@
+/* Popup in der Gestalt Rose (Etappe 9, E9d). Werte aus tokens-rose.css, Bedienbares sind Bausteine aus rose.css; hier stehen nur Aufbau und Abstaende.
+   Breite 320 bis 360 am Rechner, volle Breite bei Fingerbedienung (data-handy) und unter 320. Der Pausenzustand zeigt sich ueber Farbe und Text, nie ueber Durchsichtigkeit. */
+:root {
+  --popup-min: calc(var(--v-ab-64) * 5);
+  --popup-max: calc(var(--v-ab-64) * 5.625);
+  --mia-breite: calc(var(--v-ab-48) * 2);
+  --marken-breite: calc(var(--v-ab-8) * 3);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  width: 100%;
+  min-width: min(100%, var(--popup-min));
+  max-width: var(--popup-max);
+}
+
+:root[data-handy='1'] body {
+  max-width: none;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.leise {
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+.hinweis {
+  max-width: var(--v-prosa);
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+/* Kopf */
+.kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 var(--v-ab-4);
+  min-height: var(--v-ziel);
+  padding: 0 var(--v-ab-4) 0 var(--v-ab-8);
+  border-bottom: var(--v-strich) solid var(--v-f-linie);
+}
+
+.marke {
+  display: flex;
+  align-items: center;
+  gap: var(--v-ab-4);
+  min-width: 0;
+}
+
+.marke img {
+  flex: none;
+  width: var(--marken-breite);
+  height: var(--marken-breite);
+  border-radius: var(--v-ecke-steuer);
+}
+
+.marke h1 {
+  min-width: 0;
+  font-family: var(--v-fam-titel);
+  font-size: var(--v-g-16);
+  line-height: var(--v-z-16);
+  font-weight: var(--v-gw-text);
+  letter-spacing: var(--v-titel-laufweite);
+  white-space: nowrap;
+}
+
+#version {
+  min-width: var(--v-ziel);
+  padding: 0 var(--v-ab-4);
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-12);
+  line-height: var(--v-z-12);
+  font-weight: var(--v-gw-mittel);
+}
+
+.kopf-knoepfe {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.kopf-knoepfe .v-knopf {
+  padding: 0 var(--v-ab-4);
+}
+
+#hilfe {
+  padding: 0;
+}
+
+/* Fehlersatz: klebt oben, bleibt im Bild */
+.fehler-meldung {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: var(--v-luft-8) var(--v-ab-16) 0;
+  padding: var(--v-luft-8) var(--v-ab-12);
+  border: var(--v-strich) solid var(--v-f-fehler);
+  border-radius: var(--v-ecke-steuer);
+  background: var(--v-f-grund);
+  color: var(--v-f-fehler);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+#einstieg-hinweis,
+#version-hinweis {
+  padding: var(--v-luft-8) var(--v-ab-16) 0;
+}
+
+.version-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-ab-8);
+}
+
+.version-knoepfe[hidden] {
+  display: none;
+}
+
+/* Mia: Figur, Zustand und Blase */
+.mia {
+  display: grid;
+  grid-template-columns: var(--mia-breite) minmax(0, 1fr);
+  gap: var(--v-luft-4) var(--v-ab-12);
+  align-items: end;
+  padding: 0 var(--v-ab-16) 0;
+}
+
+.mia:has(> img[hidden]) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mia > img {
+  width: var(--mia-breite);
+  height: auto;
+  object-fit: contain;
+  filter: var(--v-schatten-figur);
+}
+
+.mia-rechts {
+  display: grid;
+  gap: var(--v-luft-4);
+  min-width: 0;
+}
+
+.blase {
+  padding: var(--v-luft-4) var(--v-ab-12);
+  border: var(--v-strich) solid var(--v-f-blase-rand);
+  border-radius: var(--v-ecke-flaeche);
+  background: var(--v-f-blase);
+  color: var(--v-f-text);
+}
+
+.stimme {
+  font-family: var(--v-fam-stimme);
+  font-style: italic;
+  font-size: var(--v-g-16);
+  line-height: var(--v-z-16);
+  font-weight: var(--v-gw-mittel);
+}
+
+/* Pause und Seite */
+.haupt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-luft-4);
+  padding: var(--v-luft-4) var(--v-ab-16) 0;
+}
+
+/* "This site": Titel, Name und Knopf in einer Zeile; der Satz darunter, ohne Name (kein Zugriff) neben dem Titel. */
+#diese-seite {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--v-luft-4) var(--v-ab-8);
+  padding-top: 0;
+}
+
+/* Ohne Name (kein Zugriff) ist die Zeile nur ein Satz und braucht Luft unter dem Pause-Knopf; mit Name gibt die Luft des Knopfs sie. */
+#diese-seite:has(#diese-seite-name[hidden]) {
+  padding-top: var(--v-luft-4);
+}
+
+/* Im Pausenzustand steht der Pausensatz schon als Abstand darueber. */
+main[data-pause='true'] #diese-seite:has(#diese-seite-name[hidden]) {
+  padding-top: 0;
+}
+
+#diese-seite .seite,
+#diese-seite .seite-name {
+  display: contents;
+}
+
+#diese-seite #ausnahme-hinweis {
+  flex: 1 1 100%;
+}
+
+#diese-seite #ausnahme-hinweis:empty {
+  display: none;
+}
+
+#diese-seite:has(#diese-seite-name[hidden]) #ausnahme-hinweis {
+  flex: 1 1 0;
+}
+
+/* Der Knopf (44) belegt in der Reihe nur 32 und ragt unten in den Kasten des Satzes darunter (der Satz ist kein Ziel); oben beruehrt er kein Ziel. Titel und Name stehen unten in der Reihe, ihre Mitte liegt auf der Mitte des Knopfs. */
+#diese-seite #ausnahme {
+  margin-left: auto;
+  margin-bottom: calc(var(--v-ab-12) * -1);
+}
+
+/* Mit grobem Zeiger ragt nichts: die wirksame Trefferflaeche des Knopfs bleibt voll. */
+:root[data-handy='1'] #diese-seite {
+  align-items: center;
+}
+
+:root[data-handy='1'] #diese-seite #ausnahme {
+  margin-bottom: 0;
+}
+
+.pause-reihe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-luft-4) var(--v-ab-8);
+}
+
+/* Der Knopf fuellt die Zeile; reicht der Platz fuer Knopf und Kuerzel nicht (320 breit, langes Kuerzel), rutscht das Kuerzel in eine eigene Zeile darunter. */
+#pause {
+  flex: 1 1 auto;
+}
+
+/* Tastenkuerzel als kleine Marke rechts neben dem Pause-Knopf, in derselben Zeile (Geschwister, nicht Kind des Knopfs) */
+#pause-kuerzel {
+  white-space: nowrap;
+  font-family: var(--v-fam-text);
+  font-size: var(--v-g-12);
+  line-height: var(--v-z-12);
+  font-weight: var(--v-gw-mittel);
+  color: var(--v-f-text-leise);
+}
+
+.seite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--v-ab-8);
+}
+
+.seite-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--v-ab-8);
+}
+
+.seite-name h2 {
+  font-weight: var(--v-gw-text);
+}
+
+#diese-seite-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-stark);
+}
+
+/* Mit grobem Zeiger darf die Reihe umbrechen: der Name behaelt seine Breite, der Knopf rutscht bei Bedarf in die zweite Zeile (ein sehr langer Name wird weiter gekuerzt). */
+:root[data-handy='1'] #diese-seite-name {
+  flex: 1 1 auto;
+}
+
+/* Bloecke */
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-luft-4);
+  padding: calc(var(--v-luft-4) * 0.5) var(--v-ab-16);
+  border-top: var(--v-strich) solid var(--v-f-linie);
+}
+
+.block[hidden] {
+  display: none;
+}
+
+.etikett {
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-12);
+  line-height: var(--v-z-12);
+  font-weight: var(--v-gw-mittel);
+}
+
+.frage-titel {
+  font-size: var(--v-g-16);
+  line-height: var(--v-z-16);
+  font-weight: var(--v-gw-stark);
+}
+
+.frage-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--v-ab-8);
+}
+
+.fehler-klein {
+  color: var(--v-f-fehler);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+.stil {
+  display: grid;
+  grid-template-columns: var(--v-ab-32) minmax(0, 1fr) auto;
+  gap: var(--v-ab-12);
+  align-items: center;
+}
+
+#preset-bild svg {
+  display: block;
+  width: var(--v-ab-32);
+  height: auto;
+}
+
+.stil-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#preset-name {
+  overflow-wrap: anywhere;
+  font-size: var(--v-g-16);
+  line-height: var(--v-z-16);
+  font-weight: var(--v-gw-stark);
+}
+
+/* "Change" bleibt ein Ziel in voller Hoehe, die Zeile selbst ist niedriger (Rand oben und unten ueberlappt die leere Luft). */
+#aendern {
+  margin-block: calc(var(--v-ab-8) * -1);
+}
+
+.abdeckung-zeile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--v-ab-8);
+  align-items: center;
+}
+
+/* Hinter "Change": Auswahl, Regler, Zonen, Schalter */
+.teil {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-luft-8);
+}
+
+.teil-titel {
+  font-size: var(--v-g-16);
+  line-height: var(--v-z-16);
+  font-weight: var(--v-gw-stark);
+}
+
+.kopf-zeile {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--v-ab-12);
+}
+
+#stimmung-wert {
+  min-width: 0;
+  color: var(--v-f-text);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-mittel);
+}
+
+.enden {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--v-ab-8);
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+.zonen {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.zonen li {
+  border-top: var(--v-strich) solid var(--v-f-linie);
+}
+
+.zonen li:first-child {
+  border-top: none;
+}
+
+.zonen .auch {
+  padding-left: var(--v-ab-24);
+}
+
+/* Erwachsenenseiten */
+.erw-kopf {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--v-ab-8);
+}
+
+.erw-titel {
+  min-width: 0;
+}
+
+#erwachsen-titel {
+  font-size: var(--v-g-16);
+  line-height: var(--v-z-16);
+  font-weight: var(--v-gw-stark);
+}
+
+#erwachsen-schalter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--v-luft-4);
+}
+
+/* Griff */
+.griff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--v-luft-4) var(--v-ab-12);
+}
+
+.griff[hidden] {
+  display: none;
+}
+
+.griff-kopf {
+  display: contents;
+}
+
+#grip-titel {
+  order: 0;
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-stark);
+}
+
+/* Stand und Marken bilden eine Einheit: bricht die Kopfzeile (320 breit), bricht sie als Ganzes. */
+.griff-stand {
+  order: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--v-ab-12);
+}
+
+.stufe {
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-mittel);
+}
+
+.griff-stufen {
+  display: flex;
+  gap: var(--v-ab-4);
+}
+
+.griff-stufen > span {
+  width: var(--v-ab-16);
+  height: var(--v-ab-8);
+  border: var(--v-strich) solid var(--v-f-linie-steuer);
+  border-radius: var(--v-ecke-pille);
+}
+
+.griff-stufen > span[data-an='true'] {
+  border-color: var(--v-f-akzent);
+  background: var(--v-f-akzent);
+}
+
+/* Pausenzustand: Titel und Werte der Bloecke leiser, Farbe statt Durchsichtigkeit */
+main[data-pause='true'] #preset-name,
+main[data-pause='true'] #erwachsen-titel,
+main[data-pause='true'] #grip-titel,
+main[data-pause='true'] #stufe-zeile,
+main[data-pause='true'] #diese-seite-name,
+main[data-pause='true'] #stimmung-wert,
+main[data-pause='true'] .teil-titel {
+  color: var(--v-f-text-leise);
+}
+
+/* Gesperrter Schalter (Unter der Kleidung bei ausgeschalteter Zone): leiserer Titel, nie Durchsichtigkeit */
+.v-baustein:has([aria-disabled='true']) .v-titeltext {
+  color: var(--v-f-text-leise);
+}
+
+/* Fuss: hoechstens zwei kleine Zeilen. Erste Zeile Ledger-Satz und (mit Pack) "Mia Pack settings", zweite Zeile der Satz zu Pause und Deinstallation. */
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0 var(--v-ab-12);
+  padding: 0 var(--v-ab-16);
+  border-top: var(--v-strich) solid var(--v-f-linie);
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+#fuss-satz {
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: var(--v-ab-4);
+}
+
+#fuss-satz a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--v-ab-24);
+  margin-block: calc(var(--v-ab-4) * -0.5);
+  color: var(--v-f-text);
+}
+
+/* Steht "Mia Pack settings" davor, ragt der Link nicht in dessen Ziel hinein. */
+#pack-link:not([hidden]) ~ #fuss-satz a {
+  margin-block: 0 calc(var(--v-ab-4) * -0.5);
+}
+
+:root[data-handy='1'] #fuss-satz a {
+  min-height: var(--v-ziel);
+  margin-block: 0;
+}
+
+.erw-stand {
+  color: var(--v-f-text-leise);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-mittel);
+}
+
+/* Reihenfolge im Griff: Kopfzeile, der eine Satz, Mias Satz zur Stufe, zuletzt die Uhr. Sind sie leer, haben sie keine Hoehe. */
+#stufe-text {
+  order: 5;
+  flex: 1 1 100%;
+}
+
+#stufe-zeit {
+  order: 6;
+  flex: 1 1 100%;
+}
+
+#stufe-zeit:empty,
+#stufe-text:empty {
+  display: none;
+}
+
+/* Griff: eine Titelzeile mit Stufe, vier Marken und dem Fragezeichen, darunter der Satz */
+#grip-hilfe {
+  order: 3;
+  margin-left: auto;
+  padding: 0;
+}
+
+#grip-satz,
+#grip-voll {
+  order: 4;
+  flex: 1 1 100%;
+}
+
+/* "How hot I get": niedrige Dreier-Wahl in einer Reihe */
+#heiss .v-wahl {
+  --v-spalten: 3;
+  --v-spalten-schmal: 3;
+  gap: var(--v-ab-8);
+}
+
+/* niedrig nur am Rechner; mit grobem Zeiger behalten die Karten die Hoehe des Bausteins (mindestens 64) */
+:root:not([data-handy='1']) #heiss .v-wahl-karte {
+  min-height: var(--v-ziel);
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--v-ab-4);
+}
+
+#heiss .v-haken {
+  display: none;
+}

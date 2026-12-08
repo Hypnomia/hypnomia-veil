@@ -222,8 +222,10 @@ test('Einstellungsseite: ohne Pack leerer Stand, die Presets mit meinem Gesicht 
       await (globalThis as any).chrome.storage.local.set({ einstellungen: { version: 1, preset: 'mia-wort' } });
     });
     await expect(seite.locator('#pack-hinweis')).toContainText('Mia Pack');
-    await reiterFuer(seite, '#pack-link');
-    await expect(seite.locator('#pack-link')).toBeVisible();
+    // E9d (Festlegung B5 von Strom B): ohne Pack ist der eine Weg zum Pack im Popup die Pack-Zeile, der alte Knopf im Fuss ist dann verborgen
+    await expect(seite.locator('#pack-zeile-knopf')).toBeVisible();
+    await expect(seite.locator('#pack-zeile-knopf')).toHaveText('Get the Mia Pack');
+    await expect(seite.locator('#pack-link')).toBeHidden();
     await expect(seite.locator('#preset-name')).toHaveText('Mosaic');
     await seite.evaluate(async () => {
       await (globalThis as any).chrome.storage.local.set({ einstellungen: { version: 1, preset: 'mosaik' } });

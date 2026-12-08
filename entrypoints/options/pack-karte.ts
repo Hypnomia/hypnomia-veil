@@ -57,7 +57,14 @@ function baueKarte(stand: HTMLElement): void {
   stand.classList.add('pack-karte');
   stand.setAttribute('aria-labelledby', 'stand-titel');
 
-  const titel = e('h2', { id: 'stand-titel', text: TEXT_KARTE_TITEL, attr: { tabindex: '-1' } });
+  // E9d: der Titel der Karte ist der Titel des Bereichs Mia Pack: das h1.titel im Kopf des Panels (`div.tafel-kopf`, Geruest der Seite) traegt hier die Kennung
+  // `stand-titel`, auf die Tests, aria-labelledby und der Fokus nach dem Import zeigen. Ohne Kopf im Panel steht ein eigenes h1 als erstes Kind der Karte.
+  const kopf = document.querySelector<HTMLElement>('#panel-pack .tafel-kopf');
+  const titel = document.getElementById('stand-titel') ?? kopf?.querySelector<HTMLElement>('h1.titel') ?? e('h1', { klasse: 'titel' });
+  titel.id = 'stand-titel';
+  titel.textContent = TEXT_KARTE_TITEL;
+  titel.tabIndex = -1;
+  if (!titel.parentElement && kopf) kopf.prepend(titel);
   const status = e('p', { id: 'pack-status', attr: { role: 'status', 'aria-live': 'polite' } });
   // Erfolgs- und Fehlersaetze stehen oben in der Karte (Fund 5), der Fokus geht nach dem Import hierher oder zur Frage darunter.
   const meldung = e('p', { id: 'meldung', attr: { role: 'status', 'aria-live': 'polite' } });
@@ -76,7 +83,7 @@ function baueKarte(stand: HTMLElement): void {
     kaufLink('kauf-patreon', links.patreon, 'patreon', TEXT_KAUF_PATREON),
     kaufLink('kauf-subscribestar', links.subscribestar, 'subscribestar', TEXT_KAUF_SUBSCRIBESTAR),
   );
-  kauf.append(e('h3', { id: 'neu-titel', text: TEXT_KAUF_TITEL }), e('p', { id: 'kauf-preis', text: TEXT_KAUF_PREIS }), knoepfe);
+  kauf.append(e('h2', { id: 'neu-titel', klasse: 'abschnitt-titel', text: TEXT_KAUF_TITEL }), e('p', { id: 'kauf-preis', text: TEXT_KAUF_PREIS }), knoepfe);
   ohne.append(
     e('p', { id: 'neu-einleitung', text: TEXT_NEU_EINLEITUNG }),
     kern,
@@ -133,7 +140,7 @@ function baueKarte(stand: HTMLElement): void {
     e('button', { id: 'abbrechen', klasse: 'klein ruhig', text: 'Not yet', attr: { type: 'button' } }),
   );
   lizenzBlock.append(
-    e('h3', { text: 'Before it goes in' }),
+    e('h2', { klasse: 'abschnitt-titel', text: 'Before it goes in' }),
     e('p', { id: 'lizenz-kopf', klasse: 'hinweis' }),
     e('p', { id: 'ersetzen-hinweis', klasse: 'warnblock', hidden: true }),
     e('pre', { id: 'lizenz-text', attr: { tabindex: '0', 'aria-label': 'License text of the pack' } }),
@@ -153,7 +160,7 @@ function baueKarte(stand: HTMLElement): void {
   entfernenFrage.append(
     e('p', {
       id: 'entfernen-text',
-      text: 'Remove the Mia Pack? My pictures, sounds and words go with it, and if a style with my face is your cover style, it goes back to Mosaic. Your settings stay. You can add it again whenever you like, as long as you keep the pack file.',
+      text: 'Remove the Mia Pack? My pictures, sounds and words go with it, and if a style with my face is your style, it goes back to Mosaic. Your settings stay. You can add it again whenever you like, as long as you keep the pack file.',
     }),
     entfernenKnoepfe,
   );
@@ -161,7 +168,7 @@ function baueKarte(stand: HTMLElement): void {
   const hilfe = e('p', { klasse: 'hinweis pack-hilfe' }, e('a', { id: 'pack-hilfe', text: TEXT_KARTE_HILFE, attr: { href: hilfeAdresse('pack'), target: '_blank', rel: 'noopener' } }));
 
   stand.append(
-    titel,
+    ...(titel.parentElement ? [] : [titel]),
     status,
     meldung,
     begruessung,

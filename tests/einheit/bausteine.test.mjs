@@ -391,6 +391,7 @@ test('Importverbot: die Importwanderung findet einen Treffer, wenn man ihr einen
   assert.ok(gesehen.has(path.join(wurzel, 'src/einstieg/zonen.ts')));
 });
 
+const ZEICHEN_DATEI = path.join(wurzel, 'src/oberflaeche/design/zeichen.ts');
 test('Bausteine: kein Zugriff auf Erweiterungs-APIs, kein innerHTML, keine Saetze der Oberflaeche, Importe nur von Einstellungen und Zonenlogik', () => {
   const dateien = alleDateien(BAUSTEINE);
   assert.ok(dateien.length >= 5);
@@ -401,7 +402,16 @@ test('Bausteine: kein Zugriff auf Erweiterungs-APIs, kein innerHTML, keine Saetz
     for (const s of importe(d)) {
       if (!s.startsWith('.')) assert.fail(`${d}: fremder Import ${s}`);
       const z = aufloesen(d, s);
-      assert.ok(z.startsWith(BAUSTEINE) || z.endsWith('src/einstellungen.ts') || z.endsWith('src/einstieg/zonen.ts'), `${d}: Import ${s} ausserhalb der erlaubten Module`);
+      // Nacht 7.12. (E9d): der Symbolsatz liegt in src/oberflaeche/design/zeichen.ts, damit auch die Seitenschichten ihn laden duerfen (die laden keine Bausteine).
+      // Erlaubt ist genau diese eine Datei, und nur solange sie selbst nichts laedt und keine Erweiterungs-API anfasst (unten geprueft).
+      assert.ok(
+        z.startsWith(BAUSTEINE) || z.endsWith('src/einstellungen.ts') || z.endsWith('src/einstieg/zonen.ts') || z === ZEICHEN_DATEI,
+        `${d}: Import ${s} ausserhalb der erlaubten Module`,
+      );
     }
   }
+  const zq = readFileSync(ZEICHEN_DATEI, 'utf8').replace(/\/\/.*$/gm, '');
+  assert.deepEqual(importe(ZEICHEN_DATEI), [], 'design/zeichen.ts laedt nichts');
+  assert.doesNotMatch(zq, /\b(browser|chrome)\.(storage|runtime|tabs)/, 'design/zeichen.ts ohne Erweiterungs-API');
+  assert.doesNotMatch(zq, /innerHTML|insertAdjacentHTML|outerHTML/, 'design/zeichen.ts ohne innerHTML');
 });

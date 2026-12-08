@@ -18,10 +18,10 @@ import type { KontextLeicht } from '../schleier/schleier';
 import { testhakenAktiv } from '../schleier/status';
 import { BESUCH_PLAN_SCHLUESSEL, BESUCH_PRUEF_TAKT_MS, neuerBesuchPlan, pruefeBesuchPlan } from './plan';
 import { melde } from '../ereignisse';
-import { SEITEN_TOKENS } from '../oberflaeche/design/tokens';
 import { HOST_ZUFALL } from '../oberflaeche/design/familie';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
-import { spiralAuge } from '../oberflaeche/design/motive';
+import { ROSE_WURZEL, roseFest } from '../schleier/rose-wurzel';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
+import { baueMarke } from '../schleier/rose-marke';
 import { eigeneWurzel } from '../schleier/eigene';
 
 export const NICHT_JETZT = 'Not now';
@@ -33,26 +33,25 @@ const ATTR_ABBILD: string = TESTHAKEN ? 'data-veil-besuch' : '';
 const ZEIGER = ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu', 'dragstart'] as const;
 const TASTEN = ['keydown', 'keyup', 'keypress', 'beforeinput', 'input', 'compositionstart'] as const;
 
-const STIL = `
+const STIL = roseFest(`
 :host { all: initial; }
-${SEITEN_TOKENS}
+${ROSE_WURZEL}
 * { box-sizing: border-box; }
-/* Phase 8b ("Sakura Glas"): Glas-Karte mit Spiral-Auge, Knopf als Pille mit 44 px (vorher 37 px, UEBERGABE-14 Punkt 5). */
-.karte { display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 14px; background: rgba(255, 255, 255, 0.94);
-  color: var(--v-text); border: 1px solid var(--v-glas-kante); border-radius: var(--v-r-l); box-shadow: 0 0 0 1px rgba(255, 179, 211, 0.35), var(--v-schatten);
-  font: 700 15px/1.4 var(--v-schrift-text); }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .karte { background: rgba(255, 255, 255, 0.92); -webkit-backdrop-filter: var(--v-glas-unschaerfe); backdrop-filter: var(--v-glas-unschaerfe); }
-}
-.v-auge { flex: none; }
-.text { margin: 0; color: var(--v-rosa-800); }
-button { font: 800 14px/1 var(--v-schrift-text); color: var(--v-weiss); background: var(--v-verlauf-akzent); border: 0; border-radius: var(--v-r-voll);
-  padding: 0 18px; min-height: 44px; cursor: pointer; white-space: nowrap; box-shadow: var(--v-schatten-knopf); }
+/* Gestalt "Rose" (E9e): schwebende Karte mit Marke, Hauptknopf und ruhigem zweiten Knopf (mindestens 44 px hoch). */
+.karte { display: flex; align-items: center; gap: var(--v-ab-12); padding: var(--v-ab-8) var(--v-ab-8) var(--v-ab-8) var(--v-ab-12); background: var(--v-f-flaeche);
+  color: var(--v-f-text); border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-flaeche); box-shadow: var(--v-schatten-vorschau);
+  font: var(--v-gw-text) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); }
+.text { margin: 0; color: var(--v-f-text); font-style: italic; font-weight: var(--v-gw-mittel); }
+button { font: var(--v-gw-stark) var(--v-g-14)/1 var(--v-fam-text); color: var(--v-f-auf-akzent); background: var(--v-f-akzent); border: 0; border-radius: var(--v-ecke-steuer);
+  padding: 0 var(--v-ab-16); min-height: var(--v-ziel); cursor: pointer; white-space: nowrap; transition: background var(--v-dauer) var(--v-kurve); }
+button:hover { background: var(--v-f-akzent-tief); }
+button:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
 /* Session 16 (UX 8b Nr. 21): "Pause Mia" als ruhiger zweiter Knopf, genau in dem Moment, in dem Mia gleich einen Tab oeffnet. */
-.knoepfe { display: flex; gap: 8px; flex: none; }
-button.pause { color: var(--v-rosa-800); background: var(--v-weiss); border: 1px solid var(--v-rand); box-shadow: none; padding: 0 14px; }
+.knoepfe { display: flex; gap: var(--v-ab-8); flex: none; }
+button.pause { color: var(--v-f-text); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-linie-steuer); padding: 0 var(--v-ab-12); }
+button.pause:hover { background: var(--v-f-puder-zart); }
 @media (max-width: 420px) { .karte { flex-wrap: wrap; } .knoepfe { width: 100%; justify-content: flex-end; } }
-`;
+`);
 
 const HOST_STIL: ReadonlyArray<[string, string]> = [
   ['all', 'initial'],
@@ -208,9 +207,9 @@ export function starteBesuche(ctx: KontextLeicht): void {
     const knoepfe = document.createElement('div');
     knoepfe.className = 'knoepfe';
     knoepfe.append(pauseKnopf, knopf);
-    karte.append(spiralAuge(32), text, knoepfe);
+    karte.append(baueMarke(), text, knoepfe);
     wurzel.append(stil, karte);
-    void ladeSeitenSchriften();
+    void ladeSchichtSchriften();
     (document.documentElement ?? document).appendChild(host);
     try {
       if (typeof host.showPopover === 'function') host.showPopover();

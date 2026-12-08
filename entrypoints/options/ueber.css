@@ -1,96 +1,22 @@
-/* Abschnitt "About" der Einstellungsseite (Auftrag V). Farben aus style.css. */
-#ueber .ue-stand {
-  font-weight: 600;
-}
-#ueber .ue-stand.fehler {
-  color: var(--fehler);
-}
-#ueber .ue-anleitung {
-  margin: 8px 0 12px;
-  padding: 10px 12px 10px 32px;
-  background: var(--pastell);
-  border-radius: 10px;
-  font-size: 14px;
-}
-#ueber .ue-anleitung li {
-  margin: 0 0 6px;
-}
-#ueber .ue-anleitung li:last-child {
-  margin-bottom: 0;
-}
-#ueber .ue-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 4px 0 8px;
-  padding: 0;
-  list-style: none;
-}
-#ueber a {
-  color: var(--akzent);
-}
-#ueber a:focus-visible {
-  outline: 3px solid var(--fokus);
-  outline-offset: 2px;
-}
-#ueber .ue-zeile {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-}
-#ueber h3 {
-  margin-top: 16px;
-}
-/* Phase 9 (Fund 22): das Interview steht ganz unten, abgesetzt, weil man es selten braucht. */
-#ueber .ue-interview {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--linie);
-}
-/* Nacht N2 (Messziel Fund 4): Version und "Check now" in einer Zeile, leerer Stand ohne Platz, Rest zugeklappt unter "More". */
-#ueber #ue-version-zeile {
-  margin: 0;
-}
-/* Leerer Stand ohne Abstand, bleibt aber gerendert (Live-Bereich). */
-#ueber .ue-stand:empty {
-  margin: 0;
-}
-#ueber .ue-zeile {
-  margin-bottom: 8px;
-}
-#ueber .ue-mehr > summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 4px;
-  color: var(--v-rosa-800);
-  font-weight: 800;
-  cursor: pointer;
-}
-#ueber .ue-mehr > summary:focus-visible {
-  outline: 3px solid var(--fokus);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-#ueber .ue-mehr[open] > summary {
-  margin-bottom: 4px;
-}
-/* Das Interview: Satz und Knopf in einer Zeile, solange Platz ist. */
-#ueber .ue-interview:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-#ueber .ue-interview p {
-  flex: 1 1 16em;
-  margin: 0;
-}
-#ueber .ue-mehr > summary::after {
-  content: '▸' / '';
-  margin-left: 8px;
-}
-#ueber .ue-mehr[open] > summary::after {
-  content: '▾' / '';
-}
+/* Einstellungsseite in der Gestalt "Rose": About and help (Version, Links, Anleitung, Interview). Links in Textfarbe mit Linie, nie Akzent auf Puder. */
+#ueber .ue-stand { font-weight: var(--v-gw-stark); }
+#ueber .ue-stand.fehler { color: var(--v-f-fehler); }
+#ueber .ue-stand:empty { margin: 0; }
+#ueber .ue-anleitung { margin: var(--v-luft-12) 0; padding: var(--v-luft-12) var(--v-ab-16) var(--v-luft-12) var(--v-ab-32); border-radius: var(--v-ecke-steuer); background: var(--v-f-puder-zart); color: var(--v-f-text); font-size: var(--v-g-14); line-height: var(--v-z-14); list-style: decimal; }
+#ueber .ue-anleitung li { margin: 0 0 var(--v-luft-8); }
+#ueber .ue-anleitung li:last-child { margin-bottom: 0; }
+#ueber .ue-links { display: flex; flex-wrap: wrap; gap: var(--v-ab-4) var(--v-ab-16); margin: var(--v-luft-8) 0; padding: 0; }
+#ueber .ue-links a { display: inline-flex; align-items: center; min-height: var(--v-ziel); }
+#ueber a { color: var(--v-f-text); }
+#ueber a:hover { color: var(--v-f-akzent-tief); }
+#ueber .ue-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-8) var(--v-ab-12); margin-bottom: var(--v-luft-8); }
+#ueber h3 { margin-top: var(--v-luft-24); }
+#ueber #ue-version-zeile { margin: 0; }
+#ueber .ue-interview { margin-top: var(--v-luft-16); padding-top: var(--v-luft-16); border-top: var(--v-strich) solid var(--v-f-linie); }
+#ueber .ue-interview:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-8) var(--v-ab-16); }
+#ueber .ue-interview p { flex: 1 1 var(--v-feld-text); margin: 0; }
+#ueber .ue-mehr > summary { display: inline-flex; align-items: center; gap: var(--v-ab-8); min-height: var(--v-ziel); padding: 0 var(--v-ab-4); font-weight: var(--v-gw-stark); cursor: pointer; }
+#ueber .ue-mehr > summary:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); border-radius: var(--v-ecke-steuer); }
+#ueber .ue-mehr[open] > summary { margin-bottom: var(--v-ab-4); }
+#ueber .ue-mehr > summary::after { content: ''; box-sizing: border-box; width: calc(var(--v-ikon-mass-klein) / 2); height: calc(var(--v-ikon-mass-klein) / 2); border: solid currentColor; border-width: 0 var(--v-strich-wahl) var(--v-strich-wahl) 0; transform: rotate(45deg); }
+#ueber .ue-mehr[open] > summary::after { transform: rotate(225deg); }

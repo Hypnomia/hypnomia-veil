@@ -1397,7 +1397,7 @@ async function entfernePack(): Promise<void> {
     await o.goto(`chrome-extension://${erweiterungsId}/options.html`);
     // ohne Pack gibt es nichts zu entfernen (erst abwarten, bis die Seite den Stand zeigt)
     await expect(o.locator('#pack-status')).toContainText(/Pack in place|No pack yet/);
-    await reiter(o, 'Pack and sound');
+    await reiter(o, 'Mia Pack');
     if (await o.locator('#entfernen').isVisible()) {
       await o.locator('#entfernen').click();
       await o.locator('#entfernen-ja').click();
@@ -1711,7 +1711,13 @@ test('P4 schwarz-wort im Video (mia-wort, Face aus): Koerper schwarz mit Wort au
   let paarVersuche = 0;
   for (; (paarVersuche < 5 || Date.now() < fristPaar) && !vergleich && paarVersuche < 40; paarVersuche++) {
     const neu = await augenblick(m.s, (a) => a.includes('schwarz-wort'));
-    const gemeinsam = neu.v.ids.findIndex((id, i) => neu.v.arten[i] === 'schwarz-wort' && id >= 0 && alt.v.ids.some((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort') && wortBereichFrei(neu.v, neu.v.flaechen[i]!) && wortBereichFrei(alt.v, alt.v.flaechen[alt.v.ids.findIndex((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort')]!));
+    // Dieselbe Kennung allein heisst nicht dieselbe Flaeche: schneiden sich zwei Spuren, malt die Leinwand EINE Huelle ueber beide (E3b, src/schleier/video-huellen.ts) mit der
+    // Kennung der aelteren Spur und einem Wort, das zur Huelle passt. Sonde vom 8.12.2026 (roter Hook der Nacht 7.12., Deckung 0,68): Flaeche [76,73,155,208] statt [144,73,86,119],
+    // Wort 51 statt 29 Bildpunkte breit, 1868 statt 622 Wortpixel, dieselbe Kennung. Das Paar zaehlt darum nur, wenn beide Aufnahmen von derselben Leinwand stammen (`inst`) und
+    // dieselben Kennungen mit schwarz-wort zeigen (dazwischen hat sich keine Huelle gebildet oder geloest). Die Forderungen an das Paar bleiben.
+    const wortIds = (v: VideoBoxen): string => JSON.stringify(v.ids.filter((_, i) => v.arten[i] === 'schwarz-wort').sort((x, y) => x - y));
+    const gleicheSpuren = neu.v.inst === alt.v.inst && wortIds(neu.v) === wortIds(alt.v);
+    const gemeinsam = !gleicheSpuren ? -1 : neu.v.ids.findIndex((id, i) => neu.v.arten[i] === 'schwarz-wort' && id >= 0 && alt.v.ids.some((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort') && wortBereichFrei(neu.v, neu.v.flaechen[i]!) && wortBereichFrei(alt.v, alt.v.flaechen[alt.v.ids.findIndex((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort')]!));
     if (gemeinsam >= 0) {
       const id = neu.v.ids[gemeinsam]!;
       const fa = alt.v.flaechen[alt.v.ids.findIndex((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort')]!;

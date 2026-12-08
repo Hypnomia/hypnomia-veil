@@ -281,6 +281,33 @@ try {
     await schliesse();
   });
 
+  await fall('Huelle verdeckt die Seite: Deckkraft mindestens 0,9, Unschaerfe, ganzes Fenster, Host in Mitte und Ecken oben', async () => {
+    await frischeSeite();
+    await oeffneRiegel({ frage: 'test-w1' });
+    const a = await abbildBis('Riegel offen', (x) => x.offen && x.zustand === 'frage' && !!x.huelle);
+    const alphaVon = (farbe) => {
+      const m = /\/\s*([\d.]+%?)\s*\)/.exec(farbe);
+      if (m) return m[1].endsWith('%') ? parseFloat(m[1]) / 100 : parseFloat(m[1]);
+      const k = /^rgba\(([^)]*)\)$/.exec(farbe);
+      if (k) return parseFloat(k[1].split(',')[3] ?? '1');
+      return /^rgb\(/.test(farbe) ? 1 : 0;
+    };
+    pruefe(alphaVon(a.huelleFarbe) >= 0.9, `Huellenfarbe ${a.huelleFarbe}`);
+    const blur = /blur\(\s*([\d.]+)px\s*\)/.exec(a.huelleUnschaerfe);
+    pruefe(blur !== null && parseFloat(blur[1]) > 0, `Unschaerfe ${a.huelleUnschaerfe}`);
+    pruefe(a.huelle.x <= 0 && a.huelle.y <= 0 && a.huelle.x + a.huelle.w >= a.fenster.w && a.huelle.y + a.huelle.h >= a.fenster.h, `Huelle deckt das Fenster ${JSON.stringify([a.huelle, a.fenster])}`);
+    const oben = await driver.executeScript(
+      "const host = document.querySelector('[data-veil-riegel-host]'); const w = window.innerWidth, h = window.innerHeight; return [[w / 2, h / 2], [2, 2], [w - 2, 2], [2, h - 2], [w - 2, h - 2]].map((p) => !!host && document.elementFromPoint(p[0], p[1]) === host);",
+    );
+    pruefe(JSON.stringify(oben) === JSON.stringify([true, true, true, true, true]), `elementFromPoint liefert den Host ${JSON.stringify(oben)}`);
+    // Die Probe am Dokument belegt nur den Host. Gemessen am wirklichen Element: Sichtbarkeit der Huelle und ihrer Vorfahren und Treffer IN der Wurzel.
+    pruefe(a.huelleDeckkraft === 1, `Deckkraft ${a.huelleDeckkraft} ${JSON.stringify(a.huelleKette)}`);
+    pruefe(a.huelleKette.every((k) => k.visibility === 'visible' && k.display !== 'none'), `Sichtbarkeit ${JSON.stringify(a.huelleKette)}`);
+    const t = a.huelleTreffer;
+    pruefe([t.obenLinks, t.obenRechts, t.untenLinks, t.untenRechts].every((v) => v === 'huelle'), `Ecken in der Wurzel ${JSON.stringify(t)}`);
+    pruefe(['huelle', 'karte', 'karte-nachfahre'].includes(t.mitte), `Mitte in der Wurzel ${JSON.stringify(t)}`);
+  });
+
   await fall('Riegel oeffnet: geschlossene Shadow Root, Popover, Pause sichtbar, Fokus im Riegel', async () => {
     await frischeSeite();
     await oeffneRiegel({ frage: 'test-w1' });
@@ -290,7 +317,7 @@ try {
     pruefe(JSON.stringify(a.antworten.map((b) => b.text).sort()) === JSON.stringify(['alpha', 'beta', 'gamma']), 'Antworten');
     pruefe(a.chibiPose === 'sprechblase', 'Chibi-Pose sprechblase');
     pruefe(a.fokusImRiegel === true, 'Fokus im Riegel');
-    pruefe(String(a.kartenFarbe).includes('gradient'), 'Stil angewendet');
+    pruefe(a.kartenFarbe === 'rgb(255, 255, 255)', 'Stil angewendet');
     const info = await driver.executeScript(
       "const h = document.querySelector('[data-veil-riegel-host]'); return { schatten: h.shadowRoot === null, popover: h.matches(':popover-open') };",
     );
@@ -304,13 +331,13 @@ try {
     const a = await abbildBis('Riegel offen', (x) => x.offen && x.zustand === 'frage');
     // Lesung S1 Nr. 1: document.fonts.check() ist auch ohne passende Schrift wahr; geprueft wird die geladene Familie im Schriften-Satz.
     const geladen = (n) => driver.executeScript("const n = arguments[0]; return [...document.fonts].some((f) => f.family.replace(/[\"']/g, '').startsWith(n + ' ') && f.status === 'loaded');", n);
-    await bis('VEIL Text geladen', async () => geladen('VEIL Text'));
-    await bis('VEIL Rounded geladen', async () => geladen('VEIL Rounded'));
+    await bis('VEIL Sans geladen', async () => geladen('VEIL Sans'));
+    await bis('VEIL Serif geladen', async () => geladen('VEIL Serif'));
     pruefe(a.marke === 'Mia’s quiz', `Marke ${a.marke}`);
     pruefe(/^Question \d+$/.test(a.fussNummer), `Fuss ${a.fussNummer}`);
     pruefe(a.antworten.every((b) => b.h >= 44), `Antworten mindestens 44 px hoch ${JSON.stringify(a.antworten.map((b) => b.h))}`);
     pruefe(a.pause.h >= 40, 'Pause-Knopf mindestens 40 px');
-    console.log('firefox quiz: VEIL Text und VEIL Rounded geladen im Schriften-Satz der Seite');
+    console.log('firefox quiz: VEIL Sans und VEIL Serif geladen im Schriften-Satz der Seite');
   });
 
   await fall('richtige Antwort loest (Satz, Pose jubeln)', async () => {
@@ -518,6 +545,7 @@ try {
     await oeffneRiegel({ frage: 'test-h2', verweigern: 0, richtigMs: 100 });
     const w = await abbildBis('Warnung', (x) => x.zustand === 'warnung');
     pruefe(w.knoepfe.some((k) => k.text === 'Got it, go on') && w.augenDrehen === false, 'Warnung zeigt Knopf, Augen stehen');
+    pruefe(w.dauerAnimationen === 0, `Warnung ohne Dauer-Animation ${JSON.stringify(w.laufendeAnimationen)}`);
     await klickeAuf(w.knoepfe.find((k) => k.text === 'Got it, go on'));
     const a = await abbildBis('Frage', (x) => x.zustand === 'frage' && !!x.spirale);
     pruefe(a.augenDrehen === true, 'Spirale dreht nach der Warnung');
@@ -529,17 +557,19 @@ try {
   });
 
   await fall('Ruhig-Modus: Spirale mehr als dreimal so langsam, nie ueber 2,5 Hz', async () => {
+    await ausErweiterung(`await api.storage.local.set({ quizWarnungGesehen: true }); return true;`);
     await frischeSeite();
-    await oeffneRiegel({ frage: 'test-w1' });
-    const n = await abbildBis('normal', (x) => x.zustand === 'frage');
+    await oeffneRiegel({ frage: 'test-h2' });
+    const n = await abbildBis('normal', (x) => x.zustand === 'frage' && !!x.spirale);
     const pn = parseFloat(n.augenPeriodeS);
     pruefe(2 / pn <= 2.5 && n.augenDrehen === true, `normal ${pn} s`);
+    pruefe(n.dauerAnimationen >= 1, `drehende Spirale als Dauer-Animation gezaehlt (${n.dauerAnimationen})`);
     await testBefehl({ einstellungen: { ruhig: true } });
     await bis('ruhig gespeichert', async () => (await speicherLesen('einstellungen'))?.ruhig === true, 5000);
     pruefe((await speicherLesen('einstellungen'))?.ruhig === true, 'ruhig steht in storage');
     await frischeSeite();
-    await oeffneRiegel({ frage: 'test-w1' });
-    const r = await abbildBis('ruhig', (x) => x.zustand === 'frage');
+    await oeffneRiegel({ frage: 'test-h2' });
+    const r = await abbildBis('ruhig', (x) => x.zustand === 'frage' && !!x.spirale);
     const pr = parseFloat(r.augenPeriodeS);
     pruefe(pr / pn > 3, `ruhig ${pr} s gegen ${pn} s`);
     console.log(`firefox quiz: Periode normal ${pn} s (${(2 / pn).toFixed(3)} Hz), Ruhig ${pr} s (${(2 / pr).toFixed(3)} Hz)`);
@@ -551,7 +581,7 @@ try {
     await frischeSeite(`${basis}/schleier-csp.html?satz=sfw`);
     await oeffneRiegel({ frage: 'test-w1', verweigern: 0, richtigMs: 100 });
     const a = await abbildBis('Frage', (x) => x.zustand === 'frage');
-    pruefe(String(a.kartenFarbe).includes('gradient') && a.pause.h >= 40, 'Stil trotz CSP');
+    pruefe(a.kartenFarbe === 'rgb(255, 255, 255)' && a.pause.h >= 40, 'Stil trotz CSP');
     await klickeAuf(a.antworten.find((b) => b.text === 'alpha'));
     await ergebnisBis('geloest');
   });

@@ -254,14 +254,14 @@ test('F3: ein gespeicherter Zwischenwert zeigt keine Stufe, "Exact value" ist of
     await expect(seite.locator('#stimmung-wert')).toHaveText(stimmungsWort(0.1049));
     for (const s of STUFEN) {
       expect(await markiert(seite, s.wahl), `${s.wahl}: keine Stufe markiert`).toBeNull();
-      await expect(seite.locator(`#${s.wahl} .v-aufklapper .v-auf-kopf`), `${s.wahl}: Exact value offen`).toHaveAttribute('aria-expanded', 'true');
+      await expect(seite.locator(`#${s.wahl} .v-aufklapper .v-auf-kopf`), `${s.wahl}: Fine-tune offen`).toHaveAttribute('aria-expanded', 'true');
       await expect(seite.locator(`#${s.wahl} .v-wert`), `${s.wahl}: Zahl genau`).toHaveText(s.zahl);
     }
     await seite.waitForTimeout(500);
     expect(await aufrufe(seite), 'Anzeigen schreibt nichts').toBe('');
     const e0 = await einst(seite);
     for (const s of STUFEN) expect(s.pfad(e0), s.wahl).toBeCloseTo(s.zwischen, 9);
-    // Eine Stufe waehlen schreibt genau ihren Wert und schliesst "Exact value"
+    // Eine Stufe waehlen schreibt genau ihren Wert und schliesst "Fine-tune"
     for (const s of STUFEN) {
       const [name, wert] = s.stufen[2];
       await stufenKnopf(seite, s.wahl, name).click();
@@ -338,7 +338,7 @@ for (const [name, pack] of OHNE_FREISCHALTUNG) {
     const seite = await seiteMit({ einstellungen: EXPLICIT, ...(pack ? { pack } : {}) }, 1280, true);
     try {
       await oeffneZugeklapptes(seite); // ohne Pack steht Adult sites zugeklappt ("Set them now"), wie die Person aufklappen
-      await reiter(seite, 'Adult sites');
+      await reiter(seite, 'Where I watch');
       // Form ohne Freischaltung: fuenf Karten, gespeichertes an: true zeigt On markiert, KEINE Stufe markiert
       await expect(seite.locator('#erw-stufe-wahl [role=radio]')).toHaveCount(5);
       expect(await markiert(seite, 'erw-stufe-wahl')).toContain('On');
@@ -371,7 +371,7 @@ for (const [name, pack] of OHNE_FREISCHALTUNG) {
       await expect(seite.locator('#erw-ersatz')).toBeEnabled();
       // neu laden: On bleibt markiert, keine Stufe
       await neuLaden(seite, pack);
-      await reiter(seite, 'Adult sites');
+      await reiter(seite, 'Where I watch');
       expect(await markiert(seite, 'erw-stufe-wahl')).toContain('On');
     } finally {
       await seite.close();
@@ -382,7 +382,7 @@ for (const [name, pack] of OHNE_FREISCHALTUNG) {
 test('G1: kommt oder geht die Freischaltung bei offener Seite, wird nur neu gezeichnet, nie geschrieben (zwei Formen der Gruppe)', async () => {
   const seite = await seiteMit({ einstellungen: EXPLICIT }, 1280, true);
   try {
-    await reiter(seite, 'Adult sites');
+    await reiter(seite, 'Where I watch');
     expect(await markiert(seite, 'erw-stufe-wahl')).toContain('On');
     const gespeichert = JSON.stringify(await einst(seite));
     await mitPack(seite, PACK_VOLL); // Schreiben des Tests, nicht gezaehlt
@@ -509,7 +509,7 @@ test('NN1: der Tab-Halt einer Gruppe liegt nach dem Verlassen wieder auf der gew
   const seite = await seiteMit({ pack: PACK_VOLL });
   try {
     const halt = (wahl: string) => seite.evaluate((w) => [...document.querySelectorAll<HTMLElement>(`#${w} [role=radio]`)].map((k) => k.tabIndex), wahl);
-    await reiter(seite, 'Adult sites');
+    await reiter(seite, 'Where I watch');
     // gewaehlt: Hot (Index 2 von Off, Tease, Hot, Explicit)
     expect(await halt('erw-stufe-wahl')).toEqual([-1, -1, 0, -1]);
     await stufenKnopf(seite, 'erw-stufe-wahl', 'Hot').focus();
@@ -671,7 +671,7 @@ test('K1: Einstellungsseite, Regler "Exact value": je Tastendruck und je Ziehen 
     await expect(regler).toHaveValue('0.14');
     expect(await versuche(seite), 'gelungen: ein Schreibversuch').toBe(n1 + 1);
     // Ziehen: genau ein Schreibversuch je Ziehen
-    // Die Seite rutscht um die Hoehe der Karte, sobald der Fehlersatz weg ist (--karte-platz, einen Frame spaeter): die Lage des Reglers erst lesen, wenn der Satz weg ist
+    // Die Seite rutscht um die Hoehe der Karte, sobald der Fehlersatz weg ist (der klebende Kopf wird niedriger, --kopf-hoehe wird einen Frame spaeter nachgemessen): die Lage des Reglers erst lesen, wenn der Satz weg ist
     // und die Lage fuenf Frames in Folge gleich blieb, und vor jedem Ziehen frisch.
     const ruhigerKasten = async () => {
       await expect(seite.locator('#speicher-meldung')).toBeHidden();
@@ -708,7 +708,7 @@ test('K1: Einstellungsseite, Regler "Exact value": je Tastendruck und je Ziehen 
 test('K2: wechselt die Form der Erwachsenen-Gruppe zwischen Klick und Speichern, wird nichts geschrieben, der gespeicherte Stand steht da und ein Hinweis erscheint, der bei der naechsten Handlung verschwindet', async () => {
   const seite = await seiteMit({ pack: PACK_OHNE_FREISCHALTUNG }, 1280, true);
   try {
-    await reiter(seite, 'Adult sites');
+    await reiter(seite, 'Where I watch');
     await expect(seite.locator('#erw-verworfen')).toBeHidden();
     const alt = await seite.evaluateHandle(() => document.querySelector('#erw-stufe-wahl [data-id="on"]'));
     await mitPack(seite, PACK_VOLL); // die Form wechselt: Off, Tease, Hot, Explicit
@@ -903,7 +903,7 @@ test('X1: Cover style, Mia-Stil mit Face aus und Pack ohne Sticker: der Satz "Fa
   const seite = await seiteMit({ pack: packMit(['stil:mia-patch']) });
   try {
     await schreibe(seite, { einstellungen: { version: 1, preset: 'mia-wort', zonen: alleZonen(false, false) } });
-    await reiter(seite, 'Cover style');
+    await reiter(seite, 'Look');
     await expect(seite.locator('#preset-face-hinweis')).toHaveText(HINWEIS_FACE_AUS);
     await expect(seite.locator('#preset-pack-hinweis')).toHaveText(HINWEIS_PACK_OHNE_STICKER);
     await expect(seite.locator('#preset-face-hinweis')).toBeVisible();

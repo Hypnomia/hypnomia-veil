@@ -40,7 +40,7 @@ const speicherAlles = async (s: Page) => {
   return a;
 };
 
-// Frischer Stand: Einstieg fertig, Einstellungen nach Wunsch, ohne Pack; die Seite zeigt den Reiter "Cover style".
+// Frischer Stand: Einstieg fertig, Einstellungen nach Wunsch, ohne Pack; die Seite zeigt den Reiter "Look".
 async function oeffneSeite(e: Record<string, unknown> | null, breite = 1400): Promise<Page> {
   const v = await context.newPage();
   await v.goto(url('hilfe.html'));
@@ -51,7 +51,7 @@ async function oeffneSeite(e: Record<string, unknown> | null, breite = 1400): Pr
   const s = mitReitern(await context.newPage());
   await s.setViewportSize({ width: breite, height: 1500 });
   await s.goto(url('options.html'));
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   await expect(s.locator('#preset-karten input').first()).toBeAttached();
   await s.waitForTimeout(500); // die Seite hat gelesen und gezeichnet; danach darf nichts mehr geschrieben werden
   return s;
@@ -66,11 +66,11 @@ const schauAngefordert = (s: Page) =>
     return t ? (JSON.parse(t).schauAngefordert as boolean) : false;
   });
 
-// Das Pack ueber die Oberflaeche importieren (der Abgleich loescht eine blosse Kurzfassung): Seite mit Pack, Reiter "Cover style".
+// Das Pack ueber die Oberflaeche importieren (der Abgleich loescht eine blosse Kurzfassung): Seite mit Pack, Reiter "Look".
 async function mitPackSeite(bytes: Uint8Array, name: string, titel: string, e: Record<string, unknown> | null): Promise<Page> {
   const s = await oeffneSeite(e);
   await importiereDatei(s, ordner, bytes, name, titel);
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   return s;
 }
 test.setTimeout(300_000);
@@ -210,8 +210,8 @@ test('S4: gespeichertes Custom ohne Pack: kein Knopf des Baukastens und nicht de
   expect((await einst(s)).preset).toBe('custom');
   expect((await einst(s)).custom).toEqual({ gesicht: 'blur', flaeche: 'mosaik', woerter: true });
   // der Schalter Eye bar bleibt frei schreibbar
-  await reiter(s, 'Cover style');
-  await s.locator('#augenbalken-zeile').click();
+  await reiter(s, 'Look');
+  await s.locator('#augenbalken').click();
   await expect.poll(async () => (await einst(s)).augenbalken).toBe(true);
   await s.close();
 });
@@ -231,7 +231,10 @@ test('S4 und W5: gespeichertes Custom ohne Pack: bei Face aus sagt die Zeile Fac
   s = await oeffneSeite({ preset: 'custom', custom, zonen: ZONEN_FACE_AN, augenbalken: false });
   await expect(s.locator('#baukasten-face .v-hinweis')).toHaveText(HINWEIS_WAHL_BLEIBT);
   // Custom ohne Woerter: der Satz R6 steht unter der Wahl (kein W21)
-  await expect(s.locator('#preset-pack-hinweis')).toHaveText(HINWEIS_WAHL_BLEIBT);
+  // E9d (Demo C1, Bauplan 5.2): der Satz R6 steht genau einmal, unter der angehakten Karte (#preset-wahl-bleibt); der Satz unter der Wahl bleibt dann verborgen.
+  await expect(s.locator('#preset-wahl-bleibt')).toBeVisible();
+  await expect(s.locator('#preset-wahl-bleibt')).toHaveText(HINWEIS_WAHL_BLEIBT);
+  await expect(s.locator('#preset-pack-hinweis')).toBeHidden();
   await expect(s.locator('#wort-ohne-pack')).toBeHidden();
   await s.close();
 });
@@ -242,7 +245,10 @@ test('R6 und R7: gespeichertes person-blur ohne Pack: Karte angehakt und disable
   await expect(s.locator('#preset-person-blur')).toBeDisabled();
   await expect(karte(s, 'person-blur')).toHaveClass(/gesperrt/);
   await expect(schauKarte(s, 'person-blur')).toBeVisible();
-  await expect(s.locator('#preset-pack-hinweis')).toHaveText(HINWEIS_WAHL_BLEIBT);
+  // E9d (Demo C1, Bauplan 5.2): der Satz R6 steht genau einmal, unter der angehakten Karte (#preset-wahl-bleibt); der Satz unter der Wahl bleibt dann verborgen.
+  await expect(s.locator('#preset-wahl-bleibt')).toBeVisible();
+  await expect(s.locator('#preset-wahl-bleibt')).toHaveText(HINWEIS_WAHL_BLEIBT);
+  await expect(s.locator('#preset-pack-hinweis')).toBeHidden();
   await expect(s.locator('#preset-mosaik')).not.toBeChecked(); // nie die Karte von Mosaik: die gespeicherte Wahl wirkt selbst
   // ein Klick auf die gesperrte (angehakte) Karte aendert nichts
   const vor = await speicherAlles(s);
@@ -270,6 +276,7 @@ test('R6: gespeichertes mia-wort ohne Pack: wie bisher Mosaik angehakt, Satz der
   await expect(s.locator('#preset-mosaik')).toBeChecked();
   await expect(s.locator('#preset-mia-wort')).toBeDisabled();
   await expect(s.locator('#preset-pack-hinweis')).not.toHaveText(HINWEIS_WAHL_BLEIBT);
+  await expect(s.locator('#preset-wahl-bleibt')).toBeHidden();
   await s.close();
 });
 
@@ -286,6 +293,7 @@ test('S2: mit einem Pack ohne Freischaltung sind die vier Stile und Custom waehl
     await karte(s, 'person-blur').click();
     await expect.poll(async () => (await einst(s)).preset).toBe('person-blur');
     await expect(s.locator('#preset-pack-hinweis')).not.toHaveText(HINWEIS_WAHL_BLEIBT);
+    await expect(s.locator('#preset-wahl-bleibt')).toBeHidden();
     await karte(s, 'mosaik-wort').click();
     await expect.poll(async () => (await einst(s)).preset).toBe('mosaik-wort');
     await karte(s, 'custom').click();
@@ -307,12 +315,12 @@ test('S2: mit einem Pack ohne Freischaltung sind die vier Stile und Custom waehl
     await expect(s.locator('#preset-custom')).toBeDisabled();
     // Pack mit Patch, ohne Sticker
     await importiereDatei(s, ordner, await dummyPack({ ohneSticker: true }), 'dummy-ohne-sticker.miapack', DUMMY_TITEL);
-    await reiter(s, 'Cover style');
+    await reiter(s, 'Look');
     for (const k of ['mia-wort', 'mia-mosaik', 'mia-mosaik-wort', 'mia-blur', ...FREI_OHNE_PACK, ...VIER_STILE, 'custom']) await expect(s.locator(`#preset-${k}`), k).toBeEnabled();
     for (const k of ['mia-sticker', 'sticker']) await expect(s.locator(`#preset-${k}`), k).toBeDisabled();
     await entfernePack(s);
     await importiereDatei(s, ordner, await dummyPack(), 'dummy.miapack', DUMMY_TITEL);
-    await reiter(s, 'Cover style');
+    await reiter(s, 'Look');
     for (const k of [...PRESETS, 'custom']) await expect(s.locator(`#preset-${k}`), k).toBeEnabled();
   } finally {
     await s.close();

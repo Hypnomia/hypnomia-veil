@@ -1,6 +1,6 @@
 // Einstieg (Auftrag E): eingebaute Texte, Entwuerfe fuer den Texter. Amerikanisches Englisch in Mias Stimme, typografisches Apostroph,
 // keine Gedankenstriche. Sicherheitshinweise mit sachlichem Kern. Tests pruefen gegen diese Konstanten, nicht gegen den Wortlaut.
-import { NAME_ERWACHSEN, NAME_HITZE, NAME_KONTROLLE, NAME_KLEIDUNG, NAME_STIL, NAME_STIMMUNG, NAME_ZONEN, ZONEN_NAMEN } from '../oberflaeche/gemeinsam.ts';
+import { NAME_ERWACHSEN, NAME_HITZE, NAME_STRICT, NAME_KONTROLLE, NAME_KLEIDUNG, NAME_STIL, NAME_STIMMUNG, NAME_ZONEN, ZONEN_NAMEN } from '../oberflaeche/gemeinsam.ts';
 import { ERWACHSEN_TEXTE, ERWACHSEN_VERWORFEN, STIMMUNG_HINWEIS, KLEIDUNG_ANTWORT_GILT, KLEIDUNG_HEUTE, KLEIDUNG_HEUTE_NICHTS, KLEIDUNG_TEXTE, ZONEN_TEXTE, ZONEN_VERWORFEN } from '../oberflaeche/bedienung-texte.ts';
 import { STUFENLISTEN } from '../oberflaeche/bausteine/stufen-daten.ts';
 import type { StufenListe } from '../oberflaeche/bausteine/stufen.ts';
@@ -77,10 +77,10 @@ export const TEXT = {
   // 4 Mood
   i4Titel: 'How suspicious am I?',
   i4Text: STIMMUNG_HINWEIS,
-  strictTitel: 'Strict',
+  strictTitel: NAME_STRICT,
   strictText: 'hide each page until I’ve checked it (a little slower)',
   // 5 Adult sites (nur mit Pack beim Einstieg)
-  i5Titel: 'Adult sites',
+  i5Titel: NAME_ERWACHSEN,
   i5Text: 'On the adult sites I know, I swap the thumbnails for mine. My quiz, Full replacement and your own sites wait in the settings.',
   // Nur wenn Komplett-Ersatz gespeichert an ist: der Warnsatz bleibt sichtbar, auch wenn das Interview den Schalter nicht mehr fragt (Regel I8 (5)).
   ersatzAn: 'Full replacement is on: listed and your own sites show my gallery instead. Pause me, or put a site on my list of sites I leave alone, to see the real one.',

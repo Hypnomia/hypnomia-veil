@@ -54,7 +54,7 @@ async function miss(s: Page): Promise<{ sw: number; iw: number; grob: boolean; z
       return r.width > 0 && r.height > 0 && st.visibility !== 'hidden' && st.display !== 'none';
     };
     // Bedienelemente: Knoepfe, Links mit Knopf-Rolle oder in Leisten, Schalter- und Wahl-Zeilen, Auswahlfelder, Textfelder, Regler.
-    const ziele = [...document.querySelectorAll('button, a.knopf, #sprung [role=tab], label.schalter, .wahl span:not(.text), .wahl label, select, input[type=text], input[type=range], label.auch')]
+    const ziele = [...document.querySelectorAll('button, a.knopf, #sprung [role=tab], .v-schalter-zeile, .wahl span:not(.text), .wahl label, select, input[type=text], input[type=range], label.auch')]
       .filter(sichtbar)
       .filter((e) => !(e instanceof HTMLButtonElement && e.disabled));
     const zuKlein = ziele
@@ -66,7 +66,7 @@ async function miss(s: Page): Promise<{ sw: number; iw: number; grob: boolean; z
       iw: innerWidth,
       grob: matchMedia('(pointer: coarse)').matches,
       zuKlein,
-      schrift: familien.includes('VEIL Text') && familien.includes('VEIL Rounded'),
+      schrift: familien.includes('VEIL Serif') && familien.includes('VEIL Sans'),
       anzahl: ziele.length,
     };
   });
@@ -77,7 +77,7 @@ function pruefe(name: string, m: Awaited<ReturnType<typeof miss>>, ziele = true)
   if (m.zuKlein.length) console.log(`optik ${name}: zu klein: ${m.zuKlein.join(' | ')}`);
   expect(m.sw, `${name}: kein waagrechtes Scrollen`).toBeLessThanOrEqual(m.iw);
   if (ziele) expect(m.zuKlein, `${name}: Fingerziele mindestens 44 px`).toEqual([]);
-  expect(m.schrift, `${name}: VEIL Text und VEIL Rounded geladen`).toBe(true);
+  expect(m.schrift, `${name}: VEIL Serif und VEIL Sans geladen`).toBe(true);
 }
 
 test('Popup bei 360 px: kein waagrechtes Scrollen, Pause sichtbar, Schrift geladen', async () => {
@@ -124,13 +124,15 @@ test('Einstellungsseite bei 360 px: oben und ganz unten, Ziele 44 px', async () 
   pruefe('einstellungen oben', await miss(s));
   await s.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await s.waitForTimeout(300);
-  await expect(s.locator('#pause-leiste')).toBeVisible();
+  // E9d: der klebende Kopf mit dem einen #pause ersetzt die zweite Pause-Leiste; ganz unten gescrollt bleibt er sichtbar.
+  await expect(s.locator('#leiste #pause')).toBeVisible();
+  await expect(s.locator('#leiste #pause')).toBeInViewport();
   pruefe('einstellungen unten', await miss(s));
   // Phase 9 (Fund 4 und 14): auch alles aufgeklappt, mit den runden Hilfe-Knoepfen, haelt 44 px und kein waagrechtes Scrollen.
   await oeffneZugeklapptes(s);
   await s.evaluate(() => window.scrollTo(0, 0));
   await s.waitForTimeout(300);
-  // E4d1: sichtbar ist nur ein Reiter; jeder der sieben Reiter wird oben und unten gemessen (mit einem Klick auf den Reiter).
+  // E4d1: sichtbar ist nur ein Reiter; jeder der acht Bereiche wird oben und unten gemessen (mit einem Klick auf den Reiter).
   for (const name of REITER_NAMEN) {
     await reiter(s, name);
     await s.evaluate(() => window.scrollTo(0, 0));
@@ -151,18 +153,18 @@ test('Einstellungsseite ohne Pack bei 360 px: Hoehe in Bildschirmen', async () =
   await s.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
   await s.reload();
   await s.waitForFunction(() => document.body.getAttribute('data-veil-ordnung') === 'bereit');
-  await reiter(s, 'Pack and sound');
+  await reiter(s, 'Mia Pack');
   await expect(s.locator('#kern-streifen'), 'Kern-Bilder im Testbau noetig (../02 Assets Mia/kern)').toBeVisible({ timeout: 5000 });
   await s.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('#kern-bilder img')].every((i) => i.complete && i.naturalWidth > 0));
   // E4d1: sichtbar ist nur ein Reiter, die Seitenhoehe ist die des gewaehlten Reiters. Die Grenze bleibt unveraendert und gilt fuer jeden der
-  // sieben Reiter (der hoechste zaehlt), gemessen mit einem Klick auf jeden Reiter.
+  // acht Bereiche (der hoechste zaehlt), gemessen mit einem Klick auf jeden Reiter.
   const jeReiter: Record<string, number> = {};
   for (const name of REITER_NAMEN) {
     await reiter(s, name);
     jeReiter[name] = await s.evaluate(() => document.documentElement.scrollHeight);
   }
   const hoehe = Math.max(...Object.values(jeReiter));
-  await reiter(s, 'Pack and sound');
+  await reiter(s, 'Mia Pack');
   const stand = await s.evaluate(() => Math.ceil(document.getElementById('stand')!.getBoundingClientRect().height));
   console.log(`optik einstellungen 360: ohne Pack hoechster Reiter ${hoehe} px = ${(hoehe / 780).toFixed(2)} Bildschirme zu 780 px, davon Pack-Karte ${stand} px, je Reiter ${JSON.stringify(jeReiter)}`);
   expect(hoehe / 780, 'Einstellungsseite ohne Pack bei 360 px').toBeLessThanOrEqual(GRENZE_360);

@@ -4,10 +4,10 @@
 // Seiten-CSP sperrt nur style-Attribute und -Elemente). Anders als dort steht der Host am Ende von html, nicht neben dem Video: das DOM der Seite
 // (Kinder, Geschwister, :empty, :last-child) bleibt unberuehrt, wie bei Mias Meldungen und der Werbung. Die Lage folgt dem Video im Takt.
 
-import { SEITEN_TEXT } from '../oberflaeche/design/familie';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
-import { spiralAuge } from '../oberflaeche/design/motive';
-import { FARBEN, WERTE } from '../oberflaeche/design/werte';
+import { ROSE_HELL } from '../oberflaeche/design/werte';
+import { ladeSchichtSchriften } from './rose-schrift';
+import { baueMarke } from './rose-marke';
+import { ROSE_WURZEL, SCHICHT_SANS, SCHICHT_SERIF } from './rose-wurzel';
 import { eigeneWurzel } from './eigene';
 import { istFestPositioniert, legeAufRechteck } from './lage';
 import { TESTHAKEN } from './konstanten';
@@ -39,10 +39,32 @@ export function etikettTextFuer(grund: EignungsGrund): string | null {
 }
 
 const ATTR_ETIKETT = TESTHAKEN ? 'data-veil-video-etikett' : '';
-const STIL =
-  '.h{position:absolute;inset:0;container-type:size;pointer-events:none}' +
-  `.e{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:6px;max-width:calc(100% - 16px);box-sizing:border-box;padding:4px 10px 4px 4px;border-radius:${WERTE['r-voll']};background:${WERTE['glas-kante']};color:${FARBEN['rosa-800']};font:800 12px/1.3 '${SEITEN_TEXT}',system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:${WERTE['schatten-klein']};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}` +
-  '.e svg{flex:none}@container (max-width:239px){.e{display:none}}';
+// Stile adoptierter Blaetter (Standbild und Video-Etikett) tragen keine `:host`-Variablen: eine Seite koennte sie am Host ueberschreiben.
+// Darum werden die Werte der Rose beim Bau des Blatts fest eingesetzt: jedes `var(--v-name)` wird aus `ROSE_HELL` aufgeloest.
+export function roseAufgeloest(css: string): string {
+  return css.replace(/var\(--v-([a-z0-9-]+)\)/g, (treffer: string, name: string) => {
+    const wert = ROSE_HELL[name];
+    if (wert === undefined) return treffer;
+    return wert.replaceAll("'VEIL Serif'", `'${SCHICHT_SERIF}'`).replaceAll("'VEIL Sans'", `'${SCHICHT_SANS}'`);
+  });
+}
+
+// Die Regeln der Zeichen und des Marken-Felds aus `ROSE_WURZEL` (ab `.v-ikon`), fest aufgeloest.
+const ROSE_ZEICHEN: string = roseAufgeloest(ROSE_WURZEL.slice(ROSE_WURZEL.indexOf('.v-ikon')));
+
+/** Stil des Etiketts mit Marke (Standbild und Video): `abstand` in px vom Rand, Container-Regel unter 240 px wortgleich. */
+export function etikettStil(abstand: number): string {
+  return (
+    roseAufgeloest(
+      '.h{position:absolute;inset:0;container-type:size;pointer-events:none}' +
+        `.e{position:absolute;left:${abstand}px;top:${abstand}px;display:flex;align-items:center;gap:var(--v-ab-8);max-width:calc(100% - ${abstand * 2}px);box-sizing:border-box;padding:var(--v-ab-4) var(--v-ab-12) var(--v-ab-4) var(--v-ab-4);border-radius:var(--v-ecke-steuer);border:var(--v-strich) solid var(--v-f-linie-steuer);background:var(--v-f-flaeche);color:var(--v-f-text);font:var(--v-gw-stark) var(--v-g-12)/var(--v-z-12) var(--v-fam-text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}`,
+    ) +
+    ROSE_ZEICHEN +
+    '@container (max-width:239px){.e{display:none}}'
+  );
+}
+
+const STIL = etikettStil(8);
 
 interface Eintrag {
   host: HTMLElement;
@@ -133,10 +155,10 @@ export class VideoEtikett {
     etikett.className = 'e';
     const t = document.createElement('span');
     t.textContent = text;
-    etikett.append(spiralAuge(20), t);
+    etikett.append(baueMarke(true), t);
     huelle.append(etikett);
     wurzel.append(huelle);
-    void ladeSeitenSchriften();
+    void ladeSchichtSchriften();
     document.documentElement.append(host);
     const e: Eintrag = { host, text: t, beob: null, aktuell: text };
     try {

@@ -87,5 +87,12 @@ export const SCHAU_TEXTE = {
   kartenName: (name: string): string => `${name}, comes with my Pack, preview`,
 } as const;
 
+// Look ohne Pack (Demo C1, P2): die Gruppe der zehn Pack-Stile. Nur die Einstellungsseite fordert sie an (Option `demo` der Karten), Popup und Willkommen nie.
+export const PACK_STILE_TEXTE = {
+  titel: 'Needs the Mia Pack',
+  // Die Gruppe mit Mosaic and words (die zwei anderen Classic-Karten sind ohne Pack frei und bleiben in "Classic")
+  klassischMitWorten: 'Classic, with words',
+} as const;
+
 // Interview (B9): Custom hat dort keine Karte; steht es im Speicher, sagt diese Zeile es.
 export const INTERVIEW_CUSTOM_ZEILE = 'Your own mix is on. You change it in the settings.';

@@ -2,7 +2,7 @@
 // Die Shadow Root bleibt auch im Testbau geschlossen. Tests sehen den Riegel ueber ein Abbild in `data-veil-riegel` (JSON am html-Element:
 // Zustand, Frage, Antworten, Rechtecke der Bedienelemente) und das Ergebnis in `data-veil-riegel-ergebnis`; sie oeffnen ihn ueber das
 // Ereignis `veil-test` mit `{ riegel: { oeffne: {...} } }` (siehe `testRiegel`).
-import { gebundenerKontext, zeigeRiegel } from './riegel';
+import { gebundenerKontext, schreibeAbbildNeu, zeigeRiegel } from './riegel';
 import { loescheErgebnis, schreibeErgebnis, testRiegelAktiv } from './testspur';
 
 interface OeffneBefehl {
@@ -27,7 +27,11 @@ interface MitInvalidierung {
 // Wird vom Handler des Ereignisses `veil-test` aufgerufen (Edit in src/schleier/schleier.ts).
 export function testRiegel(roh: unknown): void {
   if (!testRiegelAktiv() || !roh || typeof roh !== 'object') return;
-  const befehl = roh as { oeffne?: OeffneBefehl; invalidiere?: boolean };
+  const befehl = roh as { oeffne?: OeffneBefehl; invalidiere?: boolean; abbild?: boolean };
+  if (befehl.abbild) {
+    schreibeAbbildNeu();
+    return;
+  }
   if (befehl.invalidiere) {
     (gebundenerKontext() as MitInvalidierung | null)?.notifyInvalidated?.();
     return;

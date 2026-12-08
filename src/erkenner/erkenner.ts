@@ -3,10 +3,11 @@
 // Ist eine Gesichtszone an, laeuft zusaetzlich das Gesichtsmodell YuNet (yunet.ts) fuer genauere Augen und Mund.
 
 import * as ort from 'onnxruntime-web/wasm';
-import { vervollstaendige, type Einstellungen } from '../einstellungen';
+import { SCHWELLE_MIN, vervollstaendige, type Einstellungen } from '../einstellungen';
 import { presetDef } from '../preset-def.ts';
 import { ganzesBildBehandlung, nutztMiasGesicht, nutztSticker } from '../presets.ts';
 import type {
+  Box,
   AntwortErkennerStatus,
   AntwortPruefe,
   NachrichtErkennerPruefe,
@@ -29,7 +30,8 @@ import {
   type YunetGesicht,
   type YunetSitzung,
 } from './yunet';
-import { berechneBildFlaechen, kombiniereGesichter } from './zonen';
+import { kombiniereGesichter } from './zonen';
+import { bildFlaechenNurDazu, laeuftFussZweitlauf, zeitenMitZweitlauf, zweiterDurchgang, type ZweitlaufErgebnis } from './fuss-zweitlauf';
 
 // Laengste Seite des Arbeitsbildes: so gross wird gerendert und so beziehen sich Boxen und `breite`/`hoehe` der Antwort.
 const MAX_SEITE = 1600;
@@ -206,7 +208,8 @@ async function gesichtImPatch(bild: ImageBitmap): Promise<GesichtsBox | null> {
 setzeGesichtsSucher(gesichtImPatch);
 
 // Bild auf 320 x 320 bringen (Seitenverhaeltnis bleibt, rechts und unten schwarz) und als RGB-Tensor 0 bis 1 aufbauen.
-function baueTensor(quelle: CanvasImageSource, breite: number, hoehe: number): ort.Tensor {
+// Mit `rechteck` (x, y, Breite, Hoehe im Arbeitsbild) nur dieser Ausschnitt; `breite` und `hoehe` sind dann seine Masse. Ohne Rechteck unveraendert.
+function baueTensor(quelle: CanvasImageSource, breite: number, hoehe: number, rechteck?: Box): ort.Tensor {
   const S = MODELL_GROESSE;
   const kontext = tensorKontext;
   if (!kontext) throw new Error('Erkenner nicht bereit');
@@ -216,7 +219,10 @@ function baueTensor(quelle: CanvasImageSource, breite: number, hoehe: number): o
   const skala = S / Math.max(breite, hoehe);
   kontext.fillStyle = 'rgb(0,0,0)';
   kontext.fillRect(0, 0, S, S);
-  kontext.drawImage(quelle, 0, 0, Math.max(1, Math.round(breite * skala)), Math.max(1, Math.round(hoehe * skala)));
+  const zielBreite = Math.max(1, Math.round(breite * skala));
+  const zielHoehe = Math.max(1, Math.round(hoehe * skala));
+  if (rechteck) kontext.drawImage(quelle, rechteck[0], rechteck[1], rechteck[2], rechteck[3], 0, 0, zielBreite, zielHoehe);
+  else kontext.drawImage(quelle, 0, 0, zielBreite, zielHoehe);
   const px = kontext.getImageData(0, 0, S, S).data;
   const flaeche = S * S;
   const daten = new Float32Array(3 * flaeche);
@@ -287,6 +293,32 @@ async function sucheGesichter(
     console.warn('Erkenner: YuNet-Lauf fehlgeschlagen, es gilt der Weg ohne Gesichtsmodell', err);
     return { gesichter: null, ms: 0, warteMs };
   }
+}
+
+// Zweiter Durchgang fuer Fuesse (Fund F4, Entscheidung 313). Das Modell laeuft auf einem Ausschnitt um jeden Fuss des ersten Durchgangs noch einmal; die neuen
+// Fuss-Treffer kommen zu den bestehenden DAZU, nichts vom ersten Durchgang aendert sich. Ausloeser und der zweite Lauf rechnen mit der festen Schwelle
+// SCHWELLE_MIN, nie mit der Schwelle der Nutzerin: die Vorschau und die Schwelle wirken als reiner Filter `score >= schwelle` auf Treffer bei 0,10, darum darf
+// keine Regel des zweiten Durchgangs von dieser Schwelle abhaengen. Der Filter der Nutzerin ist der letzte Schritt. Scheitert ein Lauf, gilt der erste Durchgang allein.
+async function fussZweitlauf(
+  e: Einstellungen,
+  arbeit: { quelle: CanvasImageSource; breite: number; hoehe: number },
+  // Treffer des ersten Durchgangs bei SCHWELLE_MIN. Der Aufrufer rechnet sie sofort nach dem ersten Lauf aus (im selben Schritt wie `rohTreffer`),
+  // nicht erst hier: zwischen dem ersten Lauf und dieser Stelle laufen andere Pruefungen und YuNet auf derselben Laufzeit.
+  ausloeser: readonly Treffer[],
+): Promise<ZweitlaufErgebnis> {
+  return zweiterDurchgang(
+    ausloeser,
+    arbeit.breite,
+    arbeit.hoehe,
+    e.schwelle,
+    async (box) => {
+      const t0 = jetzt();
+      const tensor = baueTensor(arbeit.quelle, box[2], box[3], box);
+      const vorMs = jetzt() - t0;
+      const r = await nacheinander(tensor);
+      return { treffer: nachverarbeite(r.daten, r.dims, geometrieFuer(box[2], box[3]), SCHWELLE_MIN), vorMs, infMs: r.infMs, warteMs: r.warteMs };
+    },
+  );
 }
 
 // Arbeitsbild: Original auf hoechstens MAX_SEITE begrenzt (OffscreenCanvas bei Verkleinerung, sonst die Bitmap selbst).
@@ -365,21 +397,27 @@ async function pruefeAufPlatz(n: NachrichtErkennerPruefe, schrankeMs: number, he
     const lauf = await nacheinander(tensor);
     const tInf = jetzt();
     const rohTreffer: Treffer[] = nachverarbeite(lauf.daten, lauf.dims, geometrieFuer(arbeit.breite, arbeit.hoehe), e.schwelle);
+    // Ausloeser des zweiten Durchgangs fuer Fuesse: dieselbe Rohausgabe bei der festen Schwelle SCHWELLE_MIN, sofort gerechnet (siehe fussZweitlauf).
+    // Nur der Bild-Weg (`verschmelzen`), nie im Zonen-Video oder bei Canvas, nie bei animiertem SVG (siehe laeuftFussZweitlauf).
+    const mitFussZweitlauf = laeuftFussZweitlauf(e, { verschmelzen: n.verschmelzen === true, vorrang: n.vorrang === true, bewegtesSvg });
+    const fussAusloeser: Treffer[] = mitFussZweitlauf ? nachverarbeite(lauf.daten, lauf.dims, geometrieFuer(arbeit.breite, arbeit.hoehe), SCHWELLE_MIN) : [];
     const tRoh = jetzt();
+    const def = presetDef(e).gewaehlt;
     // Zensurbalken und der Schalter Eye bar (E4c): Augen immer dazu. Also laeuft YuNet dann auch bei ausgeschalteten Augen. Den Schalter traegt die
     // aufgeloeste Definition (`presetDef`), nicht diese Stelle.
-    const def = presetDef(e).gewaehlt;
     // Die Kennung der aufgeloesten Definition (bei Custom die der Mischung, E6a C4/C7): jede Stelle unten liest damit, nie `e.preset` (das nur `custom` hiesse).
     const kennungStil = def.id;
     const ganz = ganzesBildBehandlung(kennungStil);
     const gesicht = await sucheGesichter(e, arbeit.quelle, arbeit.breite, arbeit.hoehe);
     const tNachStart = jetzt();
     const alle = gesicht?.gesichter ? kombiniereGesichter(rohTreffer, gesicht.gesichter, arbeit.breite, arbeit.hoehe) : rohTreffer;
+    // Zweiter Durchgang fuer Fuesse (nach YuNet, damit dessen Reihenfolge in der Warteschlange bleibt). Animiertes SVG deckt ohnehin alles.
+    const zweit = mitFussZweitlauf ? await fussZweitlauf(e, arbeit, fussAusloeser) : { neu: [] as Treffer[], vorMs: 0, infMs: 0, warteMs: 0 };
     // Steigerung Stufe 4: ein Treffer einer Frau verdeckt das ganze Bild (eine Flaeche ueber alles), sonst die Zonen wie eingestellt; mit dem Schalter Eye bar
-    // kommen die Augenbalken auch dann dazu (berechneBildFlaechen). Animiertes SVG (Fund 9): nie freigeben, ganzes Bild verdecken.
+    // kommen die Augenbalken auch dann dazu. Animiertes SVG (Fund 9): nie freigeben, ganzes Bild verdecken.
     const flaechen = bewegtesSvg
       ? [{ zone: 'face' as const, box: [0, 0, arbeit.breite, arbeit.hoehe] as [number, number, number, number], behandlung: ganz }]
-      : berechneBildFlaechen(alle, rohTreffer, e, n.einstellungen?.ganzVerdecken === true, arbeit.breite, arbeit.hoehe, n.verschmelzen === true);
+      : bildFlaechenNurDazu(alle, zweit.neu, rohTreffer, e, n.einstellungen?.ganzVerdecken === true, arbeit.breite, arbeit.hoehe, n.verschmelzen === true);
     const tNach = jetzt();
     let bild: string | undefined;
     if (n.rendern && flaechen.length > 0) {
@@ -407,18 +445,25 @@ async function pruefeAufPlatz(n: NachrichtErkennerPruefe, schrankeMs: number, he
       }
     }
     const tRender = jetzt();
+    const zeiten = zeitenMitZweitlauf(
+      { vor: tVor - tDekod, warte: schrankeMs + lauf.warteMs + (gesicht?.warteMs ?? 0), inf: lauf.infMs, nach: tRoh - tInf + (tNach - tNachStart) },
+      zweit,
+    );
     const ms: ZeitenPruefung = {
       netz: runde(tNetz - t0),
       dekod: runde(tDekod - tNetz),
-      vor: runde(tVor - tDekod),
-      warte: runde(schrankeMs + lauf.warteMs + (gesicht?.warteMs ?? 0)),
-      inf: runde(lauf.infMs),
-      nach: runde(tRoh - tInf + (tNach - tNachStart)),
+      // Der zweite Durchgang liegt in der Wanduhr zwischen tNachStart und tNach: sein Tensorbau zaehlt zu `vor`, seine Wartezeit zu `warte`, seine Rechenzeit zu
+      // `inf`, der Rest (Ausloeser, Ausschnitte, Rueckrechnen) bleibt in `nach`.
+      vor: runde(zeiten.vor),
+      warte: runde(zeiten.warte),
+      inf: runde(zeiten.inf),
+      nach: runde(zeiten.nach),
       render: runde(tRender - tNach),
       gesamt: runde(tRender - t0),
       ...(gesicht?.gesichter ? { gesicht: runde(gesicht.ms) } : {}),
     };
-    const treffer = alle;
+    // Die neuen Fuss-Treffer stehen ganz am Ende: alles davor ist bitgleich wie ohne zweiten Durchgang (Reihenfolge und Werte der Treffer des ersten Durchgangs).
+    const treffer = zweit.neu.length > 0 ? [...alle, ...zweit.neu] : alle;
     return bild === undefined
       ? { ok: true, id, breite: arbeit.breite, hoehe: arbeit.hoehe, treffer, flaechen, ms, kalt }
       : { ok: true, id, breite: arbeit.breite, hoehe: arbeit.hoehe, treffer, flaechen, bild, ms, kalt };

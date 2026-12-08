@@ -160,7 +160,7 @@ async function starteBildfolge(s: Page) {
             randZahl++;
           }
           const r = data[i]!, g = data[i + 1]!, bl = data[i + 2]!;
-          if (r > 200 && g < 140 && bl > 100 && bl < 230) {
+          if (r > 200 && g > 90 && g < 190 && bl > 140 && bl < 240) {
             n++;
             sx += (i / info.channels) % info.width;
           }

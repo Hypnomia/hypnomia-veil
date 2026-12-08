@@ -4,38 +4,52 @@
 // Tastenschutz in src/riegel/tastatur.ts).
 import type { Drehung } from './logik';
 import { SpiralenZeichner, type Bildstand } from './zeichne';
-import { HOST_MARKE } from './testspur';
-import { SEITEN_TOKENS } from '../oberflaeche/design/tokens';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
+import { HOST_MARKE, testSpirale } from './testspur';
+import { TESTHAKEN } from '../schleier/konstanten';
+import { ROSE_WURZEL, roseFest } from '../schleier/rose-wurzel';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
 import { eigeneWurzel } from '../schleier/eigene';
 
 export const WARN_TEXT = 'Before my spiral and flash words: not for you if you have photosensitive epilepsy or are prone to seizures.';
 export const WARN_OK = 'I understand';
 export const WARN_NEIN = 'No spiral for me';
 
-const CSS = `
+const CSS = roseFest(`
 :host { all: initial; }
-${SEITEN_TOKENS}
+${ROSE_WURZEL}
 * { box-sizing: border-box; }
-.huelle { position: fixed; inset: 0; background: #2b0f33; opacity: 0; overflow: hidden; }
+/* Gestalt "Rose" (E9e): die Spirale deckt wie bisher (deckendes Schleier-Schwarz); die Warnkarte ist eine schwebende Karte ohne Bewegung. */
+.huelle { position: fixed; inset: 0; background: var(--v-f-schleier-schwarz); opacity: 0; overflow: hidden; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.satz { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(80vw, 560px); margin: 0; padding: 14px 22px;
-  text-align: center; color: #fff0f8; background: rgba(43, 15, 51, 0.72); border: 1px solid rgba(255, 179, 211, 0.7); border-radius: 26px;
-  font: 800 clamp(18px, 3vw, 28px)/1.3 var(--v-schrift-display); outline: none; box-shadow: 0 0 0 4px rgba(226, 85, 154, 0.18); }
-.fang { position: fixed; inset: 0; background: transparent; display: flex; align-items: center; justify-content: center; padding: 16px; }
-.karte { width: 100%; max-width: 440px; padding: 20px 22px; background: rgba(255, 255, 255, 0.9); color: var(--v-text);
-  border: 1px solid var(--v-glas-kante); border-radius: var(--v-r-l); box-shadow: 0 0 0 1px rgba(255, 179, 211, 0.4), var(--v-schatten); outline: none;
-  font: 400 16px/1.5 var(--v-schrift-text); }
-.marke { display: flex; align-items: center; gap: 8px; font: 800 13px/1.2 var(--v-schrift-display); letter-spacing: 0.14em; color: var(--v-rosa-800); margin: 0 0 10px; }
-.text { margin: 0 0 14px; }
-.knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
-button { font: 800 15px/1 var(--v-schrift-text); color: var(--v-rosa-800); background: var(--v-weiss); border: 1px solid var(--v-rosa-200);
-  border-radius: var(--v-r-voll); padding: 0 20px; min-height: 48px; cursor: pointer; box-shadow: var(--v-schatten-klein); }
-button:hover { background: var(--v-rosa-50); }
-button:focus-visible { outline: 3px solid var(--v-lav-500); outline-offset: 2px; }
+.satz { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(80vw, 560px); margin: 0; padding: var(--v-ab-16) var(--v-ab-24);
+  text-align: center; color: var(--v-f-flaeche); background: color-mix(in srgb, var(--v-f-schleier-schwarz) 72%, transparent); border: var(--v-strich) solid var(--v-f-schleier-wort);
+  border-radius: var(--v-ecke-flaeche); font: var(--v-gw-text) clamp(18px, 3vw, 28px)/1.3 var(--v-fam-titel); outline: none; }
+.fang { position: fixed; inset: 0; background: transparent; display: flex; align-items: center; justify-content: center; padding: var(--v-ab-16); }
+.karte { width: 100%; max-width: 440px; padding: var(--v-ab-24); background: var(--v-f-flaeche); color: var(--v-f-text);
+  border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-flaeche); box-shadow: var(--v-schatten-vorschau); outline: none;
+  font: var(--v-gw-text) var(--v-g-16)/var(--v-z-16) var(--v-fam-text); }
+.marke { display: flex; align-items: center; gap: var(--v-ab-8); font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); letter-spacing: 0.14em; color: var(--v-f-akzent-tief); margin: 0 0 var(--v-ab-12); }
+.text { margin: 0 0 var(--v-ab-16); }
+.knoepfe { display: flex; flex-wrap: wrap; gap: var(--v-ab-8); }
+button { font: var(--v-gw-stark) var(--v-g-16)/1 var(--v-fam-text); color: var(--v-f-text); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-linie-steuer);
+  border-radius: var(--v-ecke-steuer); padding: 0 var(--v-ab-24); min-height: var(--v-ziel-haupt); cursor: pointer; transition: background var(--v-dauer) var(--v-kurve); }
+button:hover { background: var(--v-f-puder-zart); }
+button:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
 /* UX-Pruefung 8b Nr. 2: bei der Anfallswarnung stehen Zustimmen und Ablehnen gleich stark nebeneinander. */
 .knoepfe button { flex: 1 1 140px; }
-`;
+`);
+
+// Nur Testbau: gemessene Farbe und Sichtbarkeit der deckenden Huelle (Waechter gegen feindliche Seitenregeln auf die Werte der Rose).
+const HUELLE_ABBILD: string = TESTHAKEN ? 'data-veil-spirale-huelle' : '';
+function schreibeHuelle(huelle: HTMLElement): void {
+  if (!TESTHAKEN || !testSpirale()) return;
+  const st = getComputedStyle(huelle);
+  try {
+    document.documentElement.setAttribute(HUELLE_ABBILD, JSON.stringify({ farbe: st.backgroundColor, deckkraft: st.opacity, sichtbar: st.visibility, anzeige: st.display }));
+  } catch {
+    // Dokument weg
+  }
+}
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, text?: string): HTMLElementTagNameMap[K] => {
   const e = document.createElement(tag);
@@ -61,7 +75,7 @@ export class LeerlaufAnsicht {
     host.setAttribute('popover', 'manual');
     if (HOST_MARKE) host.setAttribute(HOST_MARKE, '');
     this.wurzel = eigeneWurzel(host);
-    void ladeSeitenSchriften();
+    void ladeSchichtSchriften();
     const stil = el('style');
     stil.textContent = CSS;
     this.wurzel.append(stil);
@@ -123,6 +137,7 @@ export class LeerlaufAnsicht {
     this.huelle = huelle;
     this.zeichner = new SpiralenZeichner(leinwand, dreh, (s) => {
       huelle.style.opacity = String(s.deckkraft);
+      schreibeHuelle(huelle);
       beiBild(s);
     });
     this.haengeEin();

@@ -1,5 +1,11 @@
-// Soll-Liste der Bedienelemente der Einstellungsseite (Phase 11 E4d1, Nacharbeit N2), gemeinsam fuer Chromium und Firefox. Die Seite hat sieben Panels;
+// Soll-Liste der Bedienelemente der Einstellungsseite (Phase 11 E4d1, Nacharbeit N2), gemeinsam fuer Chromium und Firefox. Die Seite hat seit E9d ACHT Panels;
 // der Test liest ALLE Bedienelemente darin und vergleicht ids und Zahl mit dieser Liste. Jedes zusaetzliche und jedes fehlende Element ist rot.
+//
+// E9d (Nacht 7.12.2026, Umbau der Seite): die elf Schalter sind `button[role=switch]` mit derselben id (die Sammlung zaehlt `[role=switch]` schon), `video-zonen` ist
+// ein `select` mit derselben id. Neu: `notiz-schalter` (About and help, immer da), `pack-feld-kaufen`, `pack-feld-zeigen`, `pack-feld-datei` (Feld "Mia Pack" der
+// Uebersicht, NUR OHNE Pack), und die Knoepfe "Change" der Zustandsliste und "See all" der Ledger-Zeile der Uebersicht (ohne id: Schluessel `button[name=null]`,
+// ohne Pack fuenf Zeilen plus "See all" gleich sechs, mit Pack sechs Zeilen plus "See all" gleich sieben). `#pause` liegt im Kopf ausserhalb der Panels. Mit und ohne Pack
+// ist die Liste also NICHT mehr gleich: der Aufruf von `vergleicheBedienelemente` sagt mit `optionen.packDa`, ob ein Pack da ist (Standard: nein).
 //
 // Herkunft:
 // - HEAD_STATISCH: die Bedienelemente mit id in `entrypoints/options/index.html` im Stand HEAD (cf27a8f, vor E4d1), ohne #pause und #pause-leiste
@@ -34,8 +40,16 @@ export const ERZEUGT = [
   'entfernen', 'entfernen-ja', 'entfernen-nein', 'ton-an', 'ton-probe', 'ledger-loeschen', 'ledger-ja', 'ledger-nein', 'ue-pruefen',
   // neu durch die Zaehlung von `summary` (Nachtrag RN3, E4d2): die zwei aufklappbaren Teile von pack.ts und ueber.ts bestanden schon in E4d1
   'datei-summary', 'ue-mehr-titel',
+  // E9d: der Schalter "Mia’s notes about the Pack" (notiz-schalter.ts), mit und ohne Pack da
+  'notiz-schalter',
 ];
+// E9d: das Feld "Mia Pack" der Uebersicht (pack-feld.ts) gibt es nur ohne Pack (mit Pack ist der Platz leer).
+export const NUR_OHNE_PACK = ['pack-feld-kaufen', 'pack-feld-zeigen', 'pack-feld-datei'];
+// Soll-Liste mit Pack; ohne Pack kommen NUR_OHNE_PACK dazu (`sollIds(false)`).
 export const SOLL_IDS = [...HEAD_STATISCH, ...ERZEUGT].sort();
+export const sollIds = (packDa) => (packDa ? SOLL_IDS : [...SOLL_IDS, ...NUR_OHNE_PACK].sort());
+// E9d: Knoepfe ohne id in der Uebersicht: "Change" je Zeile der Zustandsliste (ohne Pack fuenf Zeilen, mit Pack sechs) und "See all" der Ledger-Zeile.
+export const UEBERSICHT_KNOEPFE = (packDa) => (packDa ? 6 : 5) + 1;
 // Ohne id, aber ausdruecklich erlaubt: die Radios `einrichten-stufe` (pack-einrichten.ts, drei), gefuehrt ueber den Namen der Gruppe ("Set me up").
 export const SOLL_OHNE_ID = ['input[name=einrichten-stufe]'];
 export const BEHAELTER = ['#preset-karten', '#wort-chips'];
@@ -123,18 +137,21 @@ export const SAMMLE_SKRIPT = `
 
 // Vergleicht das Ergebnis des Skripts mit der Soll-Liste; gibt eine Liste von Abweichungen zurueck (leer = gruen).
 // `eintraege`: wie viele Zeilen mit Bedienelementen jede Liste haben soll (Standard 0: leere Listen). `optionen.erwachsenFrei`: ob die Freischaltung
-// `erwachsen:vorschau` da ist (bestimmt die Form der Gruppe der Erwachsenenseiten, Standard falsch = ohne Pack).
+// `erwachsen:vorschau` da ist (bestimmt die Form der Gruppe der Erwachsenenseiten, Standard falsch). `optionen.packDa` (E9d): ob ein Pack gelesen ist (bestimmt das Feld
+// "Mia Pack" und die Zeilen der Uebersicht, Standard falsch = ohne Pack).
 export function vergleicheBedienelemente(ist, eintraege = {}, optionen = {}) {
   const fehler = [];
   const zaehle = (l) => l.reduce((a, k) => ((a[k] = (a[k] || 0) + 1), a), {});
   const istZ = zaehle(ist.schluessel);
-  const sollZ = zaehle(SOLL_IDS);
+  const sollListe = sollIds(!!optionen.packDa);
+  const sollZ = zaehle(sollListe);
   for (const k of new Set([...Object.keys(istZ), ...Object.keys(sollZ)])) {
     if ((istZ[k] || 0) !== (sollZ[k] || 0)) fehler.push(`id ${k}: ${istZ[k] || 0} statt ${sollZ[k] || 0}`);
   }
-  if (ist.schluessel.length !== SOLL_IDS.length) fehler.push(`Zahl der Bedienelemente mit id ${ist.schluessel.length} statt ${SOLL_IDS.length}`);
-  for (const k of new Set([...Object.keys(ist.ohneId), ...SOLL_OHNE_ID])) {
-    if ((ist.ohneId[k] || 0) !== (SOLL_OHNE_ID.includes(k) ? 3 : 0)) fehler.push(`ohne id ${k}: ${ist.ohneId[k] || 0}`);
+  if (ist.schluessel.length !== sollListe.length) fehler.push(`Zahl der Bedienelemente mit id ${ist.schluessel.length} statt ${sollListe.length}`);
+  for (const k of new Set([...Object.keys(ist.ohneId), ...SOLL_OHNE_ID, 'button[name=null]'])) {
+    const soll = k === 'button[name=null]' ? UEBERSICHT_KNOEPFE(!!optionen.packDa) : SOLL_OHNE_ID.includes(k) ? 3 : 0;
+    if ((ist.ohneId[k] || 0) !== soll) fehler.push(`ohne id ${k}: ${ist.ohneId[k] || 0} statt ${soll}`);
   }
   const b = ist.inBehaelter;
   if (JSON.stringify([...b.presets].sort()) !== JSON.stringify([...PRESET_IDS_SOLL].sort())) fehler.push(`Stilkarten ${JSON.stringify(b.presets)}`);

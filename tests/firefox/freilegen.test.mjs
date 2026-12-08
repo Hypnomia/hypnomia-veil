@@ -145,7 +145,11 @@ async function frischeSeite(url = SEITE) {
   await bis('Content-Script', () => driver.executeScript("return document.documentElement.hasAttribute('data-veil-status')"), 15_000);
 }
 async function klickeAuf(r) {
-  await driver.actions({ async: true }).move({ x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2), origin: 'viewport' }).click().perform();
+  // F1: der Knopf ist erst nach einer Zeigerbewegung treffbar. WebDriver bewegt den Zeiger nicht, wenn er schon an der Zielstelle steht (zum Beispiel nach
+  // einem frueheren Klick an derselben Stelle auf einer neu geladenen Seite): darum erst 3 px daneben, dann auf die Mitte.
+  const x = Math.round(r.x + r.w / 2);
+  const y = Math.round(r.y + r.h / 2);
+  await driver.actions({ async: true }).move({ x: x - 3, y, origin: 'viewport' }).move({ x, y, origin: 'viewport' }).click().perform();
 }
 async function warteZensiert(ids = ['a', 'hg']) {
   for (const id of ids) await bis(`${id} zensiert`, async () => (await veil(id)) === 'zensiert', 60_000);

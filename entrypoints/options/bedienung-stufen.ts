@@ -1,6 +1,6 @@
 // Einstellungsseite, Stufenwahl als Anschluss an den Speicher (Phase 11 E4d2, F3): baut einen Baustein `baueStufenwahl` in einen Platz der Seite und haelt ihn
 // mit dem gespeicherten Stand zusammen. Das Anzeigen und das Setzen schreiben nie; geschrieben wird nur nach einer Handlung des Nutzers (Stufe oder
-// Regler "Exact value" losgelassen). Scheitert das Speichern, steht der Fehlersatz in der Leiste und das Element zeigt wieder den gespeicherten Stand.
+// Regler "Fine-tune" losgelassen). Scheitert das Speichern, steht der Fehlersatz in der Leiste und das Element zeigt wieder den gespeicherten Stand.
 import type { Einstellungen } from '../../src/einstellungen';
 import { baueStufenwahl, type StufenAnsicht, type StufenListe, type StufenwahlHandle } from '../../src/oberflaeche/bausteine/bausteine';
 import type { ErklaerungEingabe } from '../../src/oberflaeche/bausteine/dom';

@@ -26,7 +26,7 @@ test('Quelltext: Blitz wartet vor dem ersten Wort auf die Schrift mit 300 ms und
   const { readFileSync } = await import('node:fs');
   const q = readFileSync(new URL('../../src/blitz/blitz.ts', import.meta.url), 'utf8');
   assert.match(q, /const SCHRIFT_GRENZE_MS = 300;/);
-  assert.match(q, /await mitZeitgrenze\(ladeSeitenSchriften\(\), SCHRIFT_GRENZE_MS, false\);/);
+  assert.match(q, /await mitZeitgrenze\(ladeSchichtSchriften\(\), SCHRIFT_GRENZE_MS, false\);/);
   const idx = q.indexOf('await mitZeitgrenze(');
   assert.ok(idx > q.indexOf('async function pruefeAlles') && idx < q.indexOf('async function pruefeAlles') + 1500);
 });

@@ -12,6 +12,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mitReitern } from './reiter-hilfe.mjs';
+import { waehleAuswahl } from './schalter-hilfe.mjs';
 import { baueDummyPack } from '../../scripts/pack/baue-pack.mjs';
 import { baueTestPackMitWoertern, baueTestPackNurDa, TEST_PACK_TITEL, TEST_PACK_WOERTER_TITEL } from '../gemeinsam/test-pack.mjs';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -118,7 +119,7 @@ async function stand(e, mitPack = false) {
     if (e) await setze({ einstellungen: { version: 1, ...e } });
     await driver.navigate().refresh();
     await bis('Seite bereit', async () => js(`return !!document.querySelector('#preset-karten input')`));
-    await oeffneReiter('Cover style');
+    await oeffneReiter('Look');
     await warte(300);
     // ein spaetes Ereignis des Hintergrunds (zum Beispiel nach dem Entfernen eines Packs) darf den Stand nicht ueberschreiben
     if (!e || (await einst())?.preset === e.preset) return;
@@ -164,7 +165,7 @@ async function importiereTestPack(mitWoertern = false) {
   await annehmen.click();
   await bis('Test-Pack importiert', async () => (await text('#pack-titel')) === (mitWoertern ? TEST_PACK_WOERTER_TITEL : TEST_PACK_TITEL));
   await warte(500);
-  await oeffneReiter('Cover style');
+  await oeffneReiter('Look');
 }
 const haken = () => js(`const t = document.querySelector('[data-veil-vorschau]')?.getAttribute('data-veil-vorschau'); return t ? JSON.parse(t) : null;`);
 const vorschauRuht = () => bis('Vorschau fertig', async () => { const h = await haken(); return h && h.angefordert && h.gezeigt === h.angefordert ? h : null; }, 60_000);
@@ -209,7 +210,9 @@ try {
   pruefe((await js(`return document.querySelectorAll('input[name="preset"]').length`)) === 13, 'S1: eine Radiogruppe mit 13 Karten (12 und Custom)');
   pruefe((await text('#preset-gruppe-custom')) === 'Your own mix', 'S1: Gruppe "Your own mix"');
   pruefe((await js(`return document.querySelector('#preset-custom').closest('label').textContent.trim()`)) === 'Custom', 'S1: Karte "Custom"');
-  pruefe((await js(`return !!document.querySelector('#preset-gruppe-custom').closest('#preset-karten')`)) && (await js(`const g = [...document.querySelectorAll('#preset-karten .preset-gruppe-titel')]; return g.at(-1).id === 'preset-gruppe-custom' && g.at(-2).id === 'preset-gruppe-person'`)), 'S1: die Gruppe steht unter "Whole person"');
+  pruefe((await js(`return !!document.querySelector('#preset-gruppe-custom').closest('#preset-karten')`)) && (await js(`const g = [...document.querySelectorAll('#preset-karten > .preset-gruppe > .preset-gruppe-titel')]; return g.at(-1).id === 'preset-gruppe-custom' && g.at(-2).id === 'preset-gruppe-person'`)), 'S1: die Gruppe steht unter "Whole person"');
+  // E9d (Demo C1), wie tests/chromium/baukasten.spec.ts: ohne Pack steht Custom auch unter "Needs the Mia Pack"; dort traegt die Untergruppe den Titel, und sie ist sichtbar
+  pruefe((await text('#preset-karten > .preset-pack-kasten #preset-gruppe-pack-custom')) === 'Your own mix' && (await sichtbar('#preset-gruppe-pack-custom')), 'S1: ohne Pack steht "Your own mix" im Kasten "Needs the Mia Pack", sichtbar');
   // ohne Custom: die Zeilen sind nicht sichtbar und nicht im Tastaturweg
   pruefe(!(await sichtbar('#preset-custom-ort')), 'S1: ohne Custom sind die drei Zeilen nicht sichtbar');
   pruefe((await js(`return [...document.querySelectorAll('#preset-custom-ort button, #preset-custom-ort [tabindex]')].filter((e) => e.getClientRects().length > 0).length`)) === 0, 'S1: ohne Custom nichts davon im Tastaturweg');
@@ -224,7 +227,7 @@ try {
   pruefe(await sichtbar('#preset-custom-ort'), 'S1: Custom gewaehlt: die Zeilen stehen direkt unter der Karte');
   pruefe((await js(`return document.getElementById('preset-custom').checked`)) === true, 'S1: Custom ist angehakt');
   pruefe((await js(`return [...document.querySelectorAll('input[name="preset"]')].filter((f) => f.checked).length`)) === 1, 'S1: genau eine Karte angehakt');
-  pruefe((await js(`const o = document.getElementById('preset-custom-ort'); const h = document.getElementById('preset-karten'); return o.previousElementSibling === h && !!h.querySelector('#preset-gruppe-custom') && h.lastElementChild.querySelector('#preset-custom') !== null`)), 'S1: die Zeilen stehen direkt unter der Gruppe mit der Karte Custom (der letzten)');
+  pruefe((await js(`const o = document.getElementById('preset-custom-ort'); const h = document.getElementById('preset-karten'); return o.previousElementSibling === h && !!h.querySelector('#preset-gruppe-custom') && [...h.children].filter((k) => !k.hidden && k.getClientRects().length > 0).at(-1).querySelector('#preset-custom') !== null`)), 'S1: die Zeilen stehen direkt unter der Gruppe mit der Karte Custom (der letzten sichtbaren; der Kasten "Needs the Mia Pack" ist mit Pack verborgen)');
   pruefe((await text('#stil-hinweis')) === 'You pick the face, the rest and the words. I do it your way.', `S1: der Satz unter der Wahl (${await text('#stil-hinweis')})`);
   pruefe((await text('#baukasten-face .v-titeltext')) === 'Face' && (await text('#baukasten-flaeche .v-titeltext')) === 'Everything else' && (await text('#baukasten-woerter .v-titeltext')) === 'Words', 'S1: die drei Zeilen heissen Face, Everything else, Words');
   pruefe(gleich(await js(`return [...document.querySelectorAll('#baukasten-face .v-bk-knopf')].map((b) => b.textContent)`), ['Nothing', 'Bar', 'My face', 'Sticker', 'Mosaic', 'Blur', 'Black']), 'S1: sieben Knoepfe in der Zeile Face');
@@ -289,31 +292,31 @@ try {
   await oeffneReiter('What I cover');
   await tippe(await driver.findElement(By.css('#zonen-wahl [data-id="koerper"]')));
   await bis('Face aus nach Body', async () => (await einst()).zonen.face.an === false);
-  await oeffneReiter('Cover style');
+  await oeffneReiter('Look');
   pruefe((await gewaehlt('face')) === 'nothing', `S1: Zonenwahl Body: Face aus, Zeile zeigt Nothing (${await gewaehlt('face')})`);
   await oeffneReiter('What I cover');
   await tippe(await driver.findElement(By.css('#zonen-wahl [data-id="koerper-gesicht"]')));
   await bis('Face an nach Body and face', async () => (await einst()).zonen.face.an === true);
-  await oeffneReiter('Cover style');
+  await oeffneReiter('Look');
   pruefe((await gewaehlt('face')) === 'blur', `S1: Zonenwahl Body and face: Face an, Zeile zeigt den Baustein (${await gewaehlt('face')})`);
   // Eye bar (Schalter) -> Zeile
   await tippe(await tippeSchalterLabel());
   async function tippeSchalterLabel() {
-    return js(`return document.getElementById('augenbalken-zeile')`);
+    return js(`return document.getElementById('augenbalken')`);
   }
   await bis('Eye bar an', async () => (await einst()).augenbalken === true);
   pruefe((await gewaehlt('face')) === 'blur', 'S1: Eye bar an bei Face an: die Zeile zeigt weiter den Baustein');
   // Zeile -> Zonenwahl und Eye bar: "Bar" schaltet Face aus und Eye bar an, "Nothing" Face aus und Eye bar aus
   await tippe(await bausteinKnopf('face', 'bar'));
   await bis('Bar', async () => { const x = await einst(); return x.zonen.face.an === false && x.augenbalken === true; });
-  pruefe((await js(`return document.getElementById('augenbalken').checked`)) === true, 'S1: Bar: der Schalter Eye bar steht an');
+  pruefe((await js(`return document.getElementById('augenbalken').getAttribute('aria-checked') === 'true'`)) === true, 'S1: Bar: der Schalter Eye bar steht an');
   pruefe((await text('#baukasten-face .v-hinweis')) === 'Just a black bar over the eyes. The rest of the face stays open.', 'S1: Hinweis zu Bar');
   await oeffneReiter('What I cover');
   pruefe((await js(`return document.querySelector('#zonen-wahl [data-id="koerper"]').getAttribute('aria-checked')`)) === 'true', 'S1: Bar: die Zonenwahl zeigt Body (Face aus)');
-  await oeffneReiter('Cover style');
+  await oeffneReiter('Look');
   await tippe(await bausteinKnopf('face', 'nothing'));
   await bis('Nothing', async () => { const x = await einst(); return x.zonen.face.an === false && x.augenbalken === false; });
-  pruefe((await js(`return document.getElementById('augenbalken').checked`)) === false, 'S1: Nothing: der Schalter Eye bar steht aus');
+  pruefe((await js(`return document.getElementById('augenbalken').getAttribute('aria-checked') === 'true'`)) === false, 'S1: Nothing: der Schalter Eye bar steht aus');
   // Eye bar -> Zeile (Face aus): Bar
   await tippe(await tippeSchalterLabel());
   await bis('Eye bar an (2)', async () => (await einst()).augenbalken === true);
@@ -455,7 +458,7 @@ try {
   await tippe(await schauKnopf('sticker'));
   await bis('Schau 3', async () => (await haken()).schau === true);
   pruefe((await haken()).stil === 'sticker', 'S2: Sticker-Karte gerechnet');
-  await tippe(await js(`return document.getElementById('video-zonen').closest('label')`));
+  await waehleAuswahl(driver, '#video-zonen', 'ganz');
   await bis('Ende durch Einstellung', async () => (await haken()).schau === false);
   // Ende 4: ein freier Baustein (Custom waehlen, gesperrten Baustein antippen, freien waehlen)
   await importiereTestPack(); // Pack da (ohne Mia-Freischaltung): Custom ist waehlbar, My face und Sticker bleiben gesperrt
@@ -476,7 +479,7 @@ try {
   await tippe(await bausteinKnopf('flaeche', 'schwarz'));
   await bis('Ende durch Baustein', async () => { const h = await haken(); return h.schau === false && h.stil === 'custom:mosaik:schwarz:-'; });
   await entfernePack(); // das Test-Pack wieder weg: Ende 5 braucht ein Pack, das neu kommt
-  await oeffneReiter('Cover style');
+  await oeffneReiter('Look');
   // Ende 5: Pack kommt (Import)
   await tippe(await schauKnopf('mia-wort').catch(() => null) ?? (await bausteinSchau('face', 'mia')));
   await bis('Schau 5', async () => (await haken()).schau === true);
@@ -547,7 +550,7 @@ try {
 
   // ======================= S4: Handy, 320, 360, 412 =======================
   await stand({ preset: 'custom', zonen: GESICHT_AN, custom: { gesicht: 'mia', flaeche: 'sticker', woerter: true } });
-  const optionsUrl = `moz-extension://${uuid}/options.html`;
+  const optionsUrl = `moz-extension://${uuid}/options.html#abschnitt-stil`; // Standardbereich ist Overview, die Zeilen liegen in Look: der Anker oeffnet Look im Rahmen
   await js(`document.body.innerHTML = ''; document.body.style.margin = '0'`);
   for (const breite of [320, 360, 412]) {
     for (const mitSchau of [false, true]) {
@@ -555,6 +558,7 @@ try {
       await js(`document.body.innerHTML = ''; const f = document.createElement('iframe'); f.id = 'schmal'; f.src = arguments[0]; f.style.cssText = 'width:' + arguments[1] + 'px;height:1700px;border:0'; document.body.appendChild(f);`, optionsUrl, breite);
       await bis('Rahmen geladen', async () => js(`try { return !!document.getElementById('schmal').contentDocument.querySelector('#preset-karten input') } catch { return false }`));
       await driver.switchTo().frame(await driver.findElement(By.id('schmal')));
+      await oeffneReiter('Look'); // zur Sicherheit auch im Rahmen
       await bis('Zeilen', async () => sichtbar('#baukasten-face .v-bk-knopf'));
       if (mitSchau) {
         await tippe(await bausteinSchau('face', 'mia'));

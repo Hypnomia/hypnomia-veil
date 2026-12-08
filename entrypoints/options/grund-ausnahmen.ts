@@ -2,7 +2,7 @@
 // Bisher ging das nur im Popup fuer die aktuelle Seite. Die Standardliste (Banken, Mail) ist nicht aenderbar, hier steht nur ihre Zahl.
 import liste from '../../data/ausnahmen-standard.json';
 import { musterAusListe, passtAusnahme, zerlegeMuster } from '../../scripts/ausnahmen-muster.mjs';
-import { FEHLER_SPEICHERN } from '../../src/oberflaeche/gemeinsam';
+import { FEHLER_SPEICHERN, NAME_EIGENE_SEITEN } from '../../src/oberflaeche/gemeinsam';
 import { aendereEinstellungen, beiEinstellungsAenderung, ladeEinstellungen, type Einstellungen } from '../../src/einstellungen';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -137,7 +137,7 @@ form.addEventListener('submit', (ereignis) => {
   const hostDerAdresse = zerlegeMuster(muster)?.host ?? muster;
   if (eigeneErwachsenSeiten.some((h) => hostDerAdresse === h || hostDerAdresse.endsWith(`.${h}`))) {
     meldung.classList.add('fehler');
-    meldung.textContent = `${hostDerAdresse} is one of your own adult sites. Remove it under Your own sites first, then I can leave it alone.`;
+    meldung.textContent = `${hostDerAdresse} is one of your own adult sites. Remove it under ${NAME_EIGENE_SEITEN} first, then I can leave it alone.`;
     return;
   }
   let schonDa = false;

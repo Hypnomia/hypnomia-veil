@@ -10,9 +10,10 @@ import type { AntwortPackDaten, NachrichtHintergrundPackDaten } from '../nachric
 import { PACK_SPEICHER_SCHLUESSEL, ladePackKurz, type PackKurz } from '../pack/vertrag';
 import { beiLokalerPause, istLokalePause } from '../pause-lokal';
 import { pruefeTexte } from '../quiz/vertrag';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
+import { SCHICHT_SERIF } from '../schleier/rose-wurzel';
+import { rose } from '../schleier/rose-farbe';
 import { mitZeitgrenze } from '../oberflaeche/design/zeitgrenze';
-import { SEITEN_ROUNDED } from '../oberflaeche/design/familie';
 import { TESTHAKEN } from '../schleier/konstanten';
 import type { KontextLeicht } from '../schleier/schleier';
 import { testhakenAktiv } from '../schleier/status';
@@ -22,8 +23,9 @@ import { melde } from '../ereignisse';
 import { eigeneWurzel } from '../schleier/eigene';
 import { HOST_ZUFALL } from '../oberflaeche/design/familie';
 
-const MIAS_PINK = '#ff4fa3';
-const KONTUR = '#2a0a1f';
+// Wort und Kontur aus der Rose (E9e): das Wort in Mias Wortton, die Kontur im Schleier-Schwarz.
+const MIAS_PINK = rose('f-schleier-wort');
+const KONTUR = rose('f-schleier-schwarz');
 // Reserve fuer die Bildtakt-Rundung beim Ausblenden (ein Frame bei 30 Hz): die 2500 ms gelten fuer das, was auf dem Bildschirm steht.
 const FRAME_RESERVE_MS = 40;
 // Testabbild (nur Testbau): JSON am html-Element mit den gezeigten Woertern und Zeitpunkten (performance.now()).
@@ -35,7 +37,7 @@ const SCHRIFT_GRENZE_MS = 300;
 const STIL = `
 :host { all: initial; }
 .w { position: fixed; transform: translate(-50%, -50%); width: max-content; max-width: 90vw; text-align: center; pointer-events: none;
-  font: 800 clamp(32px, 8vw, 96px)/1.1 '${SEITEN_ROUNDED}', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0.02em; color: ${MIAS_PINK};
+  font: 400 clamp(32px, 8vw, 96px)/1.1 '${SCHICHT_SERIF}', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; letter-spacing: 0.02em; color: ${MIAS_PINK};
   -webkit-text-stroke: 0.08em ${KONTUR}; paint-order: stroke fill; text-shadow: 0 0 0.06em ${KONTUR}; user-select: none; }
 .w[hidden] { display: none; }
 `;
@@ -121,7 +123,7 @@ export function starteBlitz(ctx: KontextLeicht): void {
     // Das erste Wort erst zeigen, wenn die Schrift bereit ist (sonst wechselt sie sichtbar von der Systemschrift); hoechstens SCHRIFT_GRENZE_MS,
     // danach Rueckfall Systemschrift. Der Wortplan und die Blitz-Grenzen bleiben unberuehrt: die Wartezeit liegt vor dem Zeigen.
     const vorSchrift = performance.now();
-    const bereit = await mitZeitgrenze(ladeSeitenSchriften(), SCHRIFT_GRENZE_MS, false);
+    const bereit = await mitZeitgrenze(ladeSchichtSchriften(), SCHRIFT_GRENZE_MS, false);
     // Testbau (Session 17, Testluecke UEBERGABE-16 Punkt 4): Wartezeit und Ergebnis fuer das Abbild des naechsten Laufs.
     if (TESTHAKEN) schriftWarten = { ms: Math.round(performance.now() - vorSchrift), bereit };
     // Waehrend der Awaits kann sich etwas geaendert haben.
@@ -142,7 +144,7 @@ export function starteBlitz(ctx: KontextLeicht): void {
   // Nur Testbau: ist die runde Schrift dieser Seite in document.fonts geladen (fonts.check allein beweist nichts, Lesung S1 Nr. 1)?
   const schriftGeladen = (): boolean => {
     try {
-      return [...document.fonts].some((f) => f.family.replace(/["']/g, '') === SEITEN_ROUNDED && f.status === 'loaded');
+      return [...document.fonts].some((f) => f.family.replace(/["']/g, '') === SCHICHT_SERIF && f.status === 'loaded');
     } catch {
       return false;
     }
@@ -190,7 +192,7 @@ export function starteBlitz(ctx: KontextLeicht): void {
     h.setAttribute('aria-hidden', 'true');
     for (const [k, v] of HOST_STIL) h.style.setProperty(k, v, 'important');
     const wurzel = eigeneWurzel(h);
-    void ladeSeitenSchriften();
+    void ladeSchichtSchriften();
     const st = document.createElement('style');
     st.textContent = STIL;
     const w = document.createElement('div');

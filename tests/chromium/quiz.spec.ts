@@ -352,7 +352,7 @@ test('Riegel oeffnet: geschlossene Shadow Root, Pause-Knopf sichtbar, Fokus im R
     expect(a.chibiPose).toBe('sprechblase');
     expect(a.fokusImRiegel).toBe(true);
     expect(a.host.w).toBeGreaterThan(300);
-    expect(a.kartenFarbe).toContain('gradient');
+    expect(a.kartenFarbe).toBe('rgb(255, 255, 255)');
     // Shadow Root ist fuer die Seite nicht erreichbar
     const hostInfo = await s.evaluate(() => {
       const h = document.querySelector('[data-veil-riegel-host]') as HTMLElement | null;
@@ -360,6 +360,50 @@ test('Riegel oeffnet: geschlossene Shadow Root, Pause-Knopf sichtbar, Fokus im R
     });
     expect(hostInfo).toEqual({ schatten: true, popover: true, z: '2147483647' });
     console.log(`chromium quiz: Riegel offen, Shadow Root geschlossen, Popover offen, Host ${a.host.w}x${a.host.h}`);
+  } finally {
+    await s.close();
+  }
+});
+
+// Waechter: die Huelle verdeckt die Seite (Deckkraft mindestens 0,9, Unschaerfe, ganzes Fenster, oben liegt der Host des Riegels).
+const alphaVon = (farbe: string): number => {
+  const m = /\/\s*([\d.]+%?)\s*\)/.exec(farbe);
+  if (m) return m[1]!.endsWith('%') ? parseFloat(m[1]!) / 100 : parseFloat(m[1]!);
+  const k = /^rgba\(([^)]*)\)$/.exec(farbe);
+  if (k) return parseFloat(k[1]!.split(',')[3] ?? '1');
+  return /^rgb\(/.test(farbe) ? 1 : 0;
+};
+test('Huelle verdeckt die Seite: Deckkraft mindestens 0,9, Unschaerfe, ganzes Fenster, Host in Mitte und Ecken oben', async () => {
+  const s = await frischeSeite();
+  try {
+    await oeffne(s, { frage: 'test-w1' });
+    const a = await bis(s, (x) => x.offen && x.zustand === 'frage' && !!x.huelle);
+    expect(alphaVon(a.huelleFarbe), `Huellenfarbe ${a.huelleFarbe}`).toBeGreaterThanOrEqual(0.9);
+    const blur = /blur\(\s*([\d.]+)px\s*\)/.exec(a.huelleUnschaerfe);
+    expect(blur, `Unschaerfe ${a.huelleUnschaerfe}`).not.toBeNull();
+    expect(parseFloat(blur![1]!)).toBeGreaterThan(0);
+    expect(a.huelle.x).toBeLessThanOrEqual(0);
+    expect(a.huelle.y).toBeLessThanOrEqual(0);
+    expect(a.huelle.x + a.huelle.w).toBeGreaterThanOrEqual(a.fenster.w);
+    expect(a.huelle.y + a.huelle.h).toBeGreaterThanOrEqual(a.fenster.h);
+    const oben = await s.evaluate(() => {
+      const host = document.querySelector('[data-veil-riegel-host]');
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const punkte = [[w / 2, h / 2], [2, 2], [w - 2, 2], [2, h - 2], [w - 2, h - 2]];
+      return punkte.map(([x, y]) => !!host && document.elementFromPoint(x!, y!) === host);
+    });
+    expect(oben).toEqual([true, true, true, true, true]);
+    // Die Probe am Dokument belegt nur den Host (geschlossene Wurzeln gelten als Host). Gemessen am wirklichen Element: Sichtbarkeit der Huelle und
+    // ihrer Vorfahren (Huelle, Host) und Treffer IN der Wurzel.
+    expect(a.huelleDeckkraft, `Deckkraft ${JSON.stringify(a.huelleKette)}`).toBe(1);
+    for (const k of a.huelleKette) {
+      expect(k.visibility, `${k.name} visibility`).toBe('visible');
+      expect(k.display, `${k.name} display`).not.toBe('none');
+    }
+    const t = a.huelleTreffer;
+    expect([t.obenLinks, t.obenRechts, t.untenLinks, t.untenRechts], `Ecken in der Wurzel ${JSON.stringify(t)}`).toEqual(['huelle', 'huelle', 'huelle', 'huelle']);
+    expect(['huelle', 'karte', 'karte-nachfahre'], `Mitte in der Wurzel ${JSON.stringify(t)}`).toContain(t.mitte);
   } finally {
     await s.close();
   }
@@ -683,6 +727,8 @@ test('Warnung vor Fotosensibilitaet: einmal vor der ersten Spiral-Aufgabe, danac
     const w = await bis(s, (x) => x.zustand === 'warnung');
     expect(w.knoepfe.map((k: any) => k.text)).toContain('Got it, go on');
     expect(w.augenDrehen).toBe(false);
+    // Seit Rose misst augenDrehen die Spirale der Aufgabe (waehrend der Warnung gibt es sie nicht): darum zaehlt dieses Feld alle unendlichen Animationen der Wurzel.
+    expect(w.dauerAnimationen, `Warnung ${JSON.stringify(w.laufendeAnimationen)} laufende Animationen`).toBe(0);
     await klickeAuf(s, w.knoepfe.find((k: any) => k.text === 'Got it, go on'));
     const a = await bis(s, (x) => x.zustand === 'frage' && !!x.spirale);
     expect(a.augenDrehen).toBe(true);
@@ -702,19 +748,21 @@ test('Warnung vor Fotosensibilitaet: einmal vor der ersten Spiral-Aufgabe, danac
 test('Ruhig-Modus und reduzierte Bewegung: Spirale langsamer bzw. steht; nie ueber 2,5 Hz', async () => {
   const e = await extSeite();
   try {
+    await e.evaluate(() => (globalThis as any).chrome.storage.local.set({ quizWarnungGesehen: true }));
     const s = await frischeSeite();
-    await oeffne(s, { frage: 'test-w1' });
-    const normal = await bis(s, (x) => x.zustand === 'frage');
+    await oeffne(s, { frage: 'test-h2' });
+    const normal = await bis(s, (x) => x.zustand === 'frage' && !!x.spirale);
     const pn = parseFloat(normal.augenPeriodeS);
     expect(normal.augenDrehen).toBe(true);
+    expect(normal.dauerAnimationen, 'drehende Spirale ist als Dauer-Animation gezaehlt').toBeGreaterThanOrEqual(1);
     expect(2 / pn).toBeLessThanOrEqual(2.5);
     await s.close();
 
     const r = await frischeSeite();
     await einstellung(r, { ruhig: true });
     await expect.poll(async () => (await speicher(e, 'einstellungen'))?.ruhig, { timeout: 5000 }).toBe(true);
-    await oeffne(r, { frage: 'test-w1' });
-    const ruhig = await bis(r, (x) => x.zustand === 'frage');
+    await oeffne(r, { frage: 'test-h2' });
+    const ruhig = await bis(r, (x) => x.zustand === 'frage' && !!x.spirale);
     const pr = parseFloat(ruhig.augenPeriodeS);
     expect(pr / pn).toBeGreaterThan(3); // 30 % der Drehzahl: mehr als dreifache Periode
     console.log(`chromium quiz: Periode normal ${pn} s (${(2 / pn).toFixed(3)} Hz), Ruhig ${pr} s (${(2 / pr).toFixed(3)} Hz)`);
@@ -729,9 +777,10 @@ test('Ruhig-Modus und reduzierte Bewegung: Spirale langsamer bzw. steht; nie ueb
     await m.emulateMedia({ reducedMotion: 'reduce' });
     await m.goto(SEITE);
     await expect.poll(() => m.evaluate(() => document.documentElement.hasAttribute('data-veil-status')), { timeout: 10_000 }).toBe(true);
-    await oeffne(m, { frage: 'test-w1' });
-    const still = await bis(m, (x) => x.zustand === 'frage');
+    await oeffne(m, { frage: 'test-h2' });
+    const still = await bis(m, (x) => x.zustand === 'frage' && !!x.spirale);
     expect(still.augenDrehen).toBe(false);
+    expect(still.dauerAnimationen, 'reduzierte Bewegung: keine Dauer-Animation').toBe(0);
     await m.close();
   } finally {
     await e.close();
@@ -744,10 +793,10 @@ test('Sakura Glas: Schrift VEIL Text steht nach dem Oeffnen bereit, Marke, numme
     await oeffne(s, { frage: 'test-w1', verweigern: 0, richtigMs: 100 });
     const a = await bis(s, (x) => x.zustand === 'frage');
     // Lesung S1 Nr. 1: document.fonts.check() ist auch ohne passende Schrift wahr; geprueft wird, dass die Familie geladen im Schriften-Satz steht.
-    // Familien tragen je Seite einen Zufallsteil (familie.ts, Lesung S2/R Nr. 1): "VEIL Text <zufall>".
+    // Familien tragen je Seite einen Zufallsteil (familie.ts, Lesung S2/R Nr. 1): "VEIL Sans <zufall>".
     const geladen = (name: string) => s.evaluate((n) => [...document.fonts].some((f) => f.family.replace(/["']/g, '').startsWith(`${n} `) && f.status === 'loaded'), name);
-    await expect.poll(() => geladen('VEIL Text'), { timeout: 8000 }).toBe(true);
-    await expect.poll(() => geladen('VEIL Rounded'), { timeout: 8000 }).toBe(true);
+    await expect.poll(() => geladen('VEIL Sans'), { timeout: 8000 }).toBe(true);
+    await expect.poll(() => geladen('VEIL Serif'), { timeout: 8000 }).toBe(true);
     expect(a.marke).toBe('Mia’s quiz');
     expect(a.fussNummer).toMatch(/^Question \d+$/);
     expect(a.pause.h).toBeGreaterThanOrEqual(40);
@@ -768,7 +817,7 @@ test('Strenge Seiten-CSP: Riegel ist trotzdem gestaltet und bedienbar', async ()
   try {
     await oeffne(s, { frage: 'test-w1', verweigern: 0, richtigMs: 100 });
     const a = await bis(s, (x) => x.zustand === 'frage');
-    expect(a.kartenFarbe).toContain('gradient');
+    expect(a.kartenFarbe).toBe('rgb(255, 255, 255)');
     expect(a.pause.h).toBeGreaterThanOrEqual(40);
     await klickeAuf(s, a.antworten.find((b: any) => b.text === 'alpha'));
     await expect.poll(() => ergebnis(s), { timeout: 5000 }).toBe('geloest');

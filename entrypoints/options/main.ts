@@ -1,7 +1,9 @@
 // Einstellungsseite: Einstieg der Module und Abschnitt 'Adult sites' (eigene Seiten, Quiz, Calm mode) mit Begruessung.
 // Session 12 (Vertragsschritt): der Pack-Teil liegt jetzt in pack.ts (Auftrag P).
+// E9d: Luft und Handy am Wurzelelement, vor allen Modulen.
+import './luft';
 import { aendereEinstellungen, beiEinstellungsAenderung, ladeEinstellungen, type Einstellungen } from '../../src/einstellungen';
-// Phase 9 (Vertrag mit Paket C): die Pack-Karte baut pack-karte.ts beim Import synchron in #stand, darum steht der Import ganz oben.
+// Phase 9 (Vertrag mit Paket C): die Pack-Karte baut pack-karte.ts beim Import synchron in #stand, darum steht der Import ganz oben (nur ./luft davor).
 import './pack-karte';
 import { hostAus } from '../../src/adapter/liste';
 import { passtAusnahme } from '../../scripts/ausnahmen-muster.mjs';
@@ -14,8 +16,8 @@ import { speichere } from './grund-speichern';
 import { haengeStufenwahl } from './bedienung-stufen';
 import { STUFENLISTEN } from '../../src/oberflaeche/bausteine/bausteine';
 import { FREILEGEN_TEXTE, VERWEIGERN_TEXTE } from './bedienung-texte';
-import { augenpaar } from '../../src/oberflaeche/design/motive';
-// Phase 5: Abschnitt "Mia’s control" (eigenes Modul).
+import { haengeSchalter } from './schalter-ort';
+// Phase 5: Abschnitt "Mia’s extras" (eigenes Modul).
 import './kontrolle';
 import './werbung-aus';
 // Session 11 (Auftrag S): Grundeinstellungen, Ausnahmen, Einstieg und Pack-Sperre als eigene Module.
@@ -28,10 +30,18 @@ import './kern-streifen';
 import './ton';
 import './ledger';
 import './ueber';
+// E9d: Uebersicht und Mia je Bereich (Bauer G) direkt nach dem Bereich About and help.
+import './uebersicht';
+import './mia';
 // Session 12: Mia Pack (Auftrag P).
 import './pack';
+// E9d (Bauer D): das Feld Mia Pack auf der Uebersicht und der Schalter fuer Mias Notizen direkt nach dem Pack.
+import './pack-feld';
+import './notiz-schalter';
 // Phase 11 E4d1: Reiter (alle Abschnitte stehen vorher im Dokument, ein Anker der Adresse oeffnet den Reiter, bevor ordnung.ts den Sprung haelt).
 import './reiter';
+// E9d (Bauer D): #schau-<kennung> in der Adresse, direkt nach den Reitern und vor der Ordnung.
+import './schau-anker';
 // Phase 9: Gruppen, Hilfe-Knoepfe und Reihenfolge (muss nach den Modulen laufen, die ihre Abschnitte fuellen).
 import './ordnung';
 import { belebeRegler } from '../../src/oberflaeche/design/regler';
@@ -46,20 +56,27 @@ function el<T extends HTMLElement>(id: string): T {
 
 // ---------- Adult sites ----------
 
-// Phase 8b: Mias Spiral-Augen vor dem Titel (nur Zierde, aria-hidden, der Titeltext bleibt unveraendert).
-document.querySelector('header h1')?.prepend(augenpaar(30));
-
 const seiteForm = el<HTMLFormElement>('seite-form');
 const seiteFeld = el<HTMLInputElement>('seite-feld');
 const seiteMeldung = el<HTMLParagraphElement>('seite-meldung');
 const seitenListe = el<HTMLUListElement>('seiten-liste');
-const ruhig = el<HTMLInputElement>('ruhig');
 const erwPackHinweis = el<HTMLParagraphElement>('erw-pack-hinweis');
 const begruessung = el<HTMLDivElement>('begruessung');
 const begruessungText = el<HTMLParagraphElement>('begruessung-text');
 const begruessungChibi = el<HTMLImageElement>('begruessung-chibi');
 
-// F3 (E4d2): Verweigern und Freilegen als Stufen mit Namen, der Regler steht im Aufklapper "Exact value".
+// Calm mode (E9d: der eine Schalter-Baustein am Platz `ruhig-zeile`). Gesperrt wird er nie, auch ohne Pack nicht (Sicherheit). Speichern wie bisher.
+const RUHIG_TITEL = 'Calm mode';
+const RUHIG_HINWEIS = 'Slower spiral, no moving or flashing words';
+const ruhig = haengeSchalter('ruhig', {
+  titel: RUHIG_TITEL,
+  hinweis: RUHIG_HINWEIS,
+  beiAenderung: (wert) => {
+    void speichere(() => ({ ruhig: wert }), (e) => zeichneErwachsen(e, true), false);
+  },
+});
+
+// F3 (E4d2): Verweigern und Freilegen als Stufen mit Namen, der Regler steht im Aufklapper "Fine-tune".
 const verweigernWahl = haengeStufenwahl(el('verweigern-ort'), 'verweigern-wahl', {
   titel: VERWEIGERN_TEXTE.titel,
   liste: STUFENLISTEN.verweigern,
@@ -119,7 +136,7 @@ function zeichneErwachsen(e: Einstellungen, erzwingen = false): void {
   }
   verweigernWahl.zeichne(e, erzwingen);
   freilegenWahl.zeichne(e, erzwingen);
-  ruhig.checked = e.ruhig;
+  ruhig.setze(e.ruhig);
 }
 
 seiteForm.addEventListener('submit', (ereignis) => {
@@ -153,13 +170,10 @@ seiteForm.addEventListener('submit', (ereignis) => {
   );
 });
 
-ruhig.addEventListener('change', () => {
-  const wert = ruhig.checked;
-  void speichere(() => ({ ruhig: wert }), (e) => zeichneErwachsen(e, true), false);
-});
-
 // Begruessung mit Chibi, solange ein Pack drin ist (Platz `chibi`, ohne Bild nur Text). Satz aus der Pack-Gruppe `begruessung`, sonst eingebaut.
 let begruessungFuer = '';
+// Der Satz der Begruessung steht. Erst dann wird der Block sichtbar: nie mit leerem Satz und nie mit dem Satz eines frueheren Packs (der Satz kommt erst mit einer Antwort des Hintergrunds).
+let begruessungBereit = false;
 // Begruessung: nur kurz nach einem Import (unter einer Minute) und nur einmal je Import (storage.local `begruesstFuer`).
 const BEGRUESST_SCHLUESSEL = 'begruesstFuer';
 async function zeichneBegruessung(pack: PackKurz | null): Promise<void> {
@@ -178,13 +192,20 @@ async function zeichneBegruessung(pack: PackKurz | null): Promise<void> {
     : pack
       ? 'Some of these need a newer Mia Pack than yours. Set them now and they’ll be ready.'
       : 'Swaps, my gallery and my quiz need the Mia Pack. Set them now and they’ll be ready.';
-  begruessung.hidden = !mitPack;
   if (!pack || !mitPack) {
+    begruessung.hidden = true;
     begruessungFuer = '';
+    begruessungBereit = false;
     return;
   }
-  if (begruessungFuer === kennung) return;
+  if (begruessungFuer === kennung) {
+    // derselbe Import noch einmal gemeldet: sichtbar nur, wenn der Satz schon steht (sonst zeigt ihn der Aufruf, der gerade auf den Satz wartet)
+    begruessung.hidden = !begruessungBereit;
+    return;
+  }
   begruessungFuer = kennung;
+  begruessungBereit = false;
+  begruessung.hidden = true;
   let texte: Texte | null = null;
   try {
     const a = (await browser.runtime.sendMessage({ ziel: 'hintergrund', typ: 'packdaten', rolle: 'texte' })) as { daten?: unknown } | undefined;
@@ -193,7 +214,11 @@ async function zeichneBegruessung(pack: PackKurz | null): Promise<void> {
   } catch {
     texte = null;
   }
+  // Waehrend des Wartens kann ein anderer Aufruf die Begruessung abgeraeumt (Pack weg) oder einem neueren Import gegeben haben: dann zeigt dieser Aufruf nichts.
+  if (begruessungFuer !== kennung) return;
   begruessungText.textContent = waehleSatz(texte?.gruppen.begruessung, "Welcome in. Make yourself comfortable.", Math.random());
+  begruessungBereit = true;
+  begruessung.hidden = false;
   void zeigeChibi(begruessungChibi, 'jubeln', pack);
 }
 

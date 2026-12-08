@@ -4,17 +4,17 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>HYPNOMIA VEIL: Welcome</title>
-    <link rel="stylesheet" href="./style.css" />
   </head>
-  <body>
-    <!-- Einstieg (Auftrag E, PHASE-6-AUFTRAEGE-SESSION-11.md): Warnung, 18+, Einwilligung, Interview (5 Seiten), Abschluss.
-         Alles Sichtbare zeichnet main.ts per textContent; immer nur ein Schritt ist da. -->
+  <body class="v-seite">
+    <!-- Einstieg in der Gestalt Rose (E9d): Warnung, 18+, Einwilligung, Interview (4 oder 6 Seiten), Abschluss.
+         Alles Sichtbare zeichnet main.ts per textContent; immer nur ein Schritt ist da. Werte, Bausteine und Seiten-CSS laedt main.ts in dieser Reihenfolge.
+         Der Fortschritt bleibt verborgen, bis gerechnet ist: max und value setzt allein main.ts, im HTML steht kein Startwert. -->
     <main id="einstieg">
-      <header>
-        <div class="marke" id="marke"><h1>HYPNOMIA VEIL</h1></div>
-        <div id="fortschritt-zeile" hidden>
-          <span class="bahn"><progress id="fortschritt" max="8" value="1" aria-labelledby="fortschritt-text"></progress></span>
+      <header class="kopf">
+        <div class="marke" id="marke"><img src="/icons/128.png" alt="" /><h1>Hypnomia Veil</h1></div>
+        <div class="fortschritt" id="fortschritt-zeile" hidden>
           <span id="fortschritt-text"></span>
+          <progress id="fortschritt" aria-labelledby="fortschritt-text"></progress>
           <ol id="etappen"></ol>
         </div>
       </header>

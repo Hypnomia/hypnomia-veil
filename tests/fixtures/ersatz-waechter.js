@@ -28,7 +28,7 @@
     if (an) {
       if (getComputedStyle(h).visibility !== 'hidden') e.sichtbarMitAttr++;
       // Das Rosa gilt erst mit der Galerie (Wert "galerie"); in der Fruehphase hat das Attribut keine eigene Farbe.
-      if (document.documentElement.getAttribute(A) === 'galerie' && getComputedStyle(document.documentElement).backgroundColor !== 'rgb(255, 245, 250)') e.hgFalsch++;
+      if (document.documentElement.getAttribute(A) === 'galerie' && getComputedStyle(document.documentElement).backgroundColor !== 'rgb(255, 241, 245)') e.hgFalsch++;
     } else {
       e.ohneAttr++;
     }

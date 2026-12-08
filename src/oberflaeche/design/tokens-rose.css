@@ -1,0 +1,164 @@
+/* ERZEUGT aus werte.ts durch scripts/design/tokens.mjs, nicht von Hand aendern (Etappe 9 "Rose", E9d): nur die Rose-Werte, ohne den alten Teil. */
+
+@font-face { font-family: 'VEIL Serif'; font-style: normal; font-weight: 400; font-display: swap; src: url('/schrift/serif-400.woff2') format('woff2'); }
+@font-face { font-family: 'VEIL Sans'; font-style: normal; font-weight: 400; font-display: swap; src: url('/schrift/sans-400.woff2') format('woff2'); }
+@font-face { font-family: 'VEIL Sans'; font-style: normal; font-weight: 500; font-display: swap; src: url('/schrift/sans-500.woff2') format('woff2'); }
+@font-face { font-family: 'VEIL Sans'; font-style: normal; font-weight: 600; font-display: swap; src: url('/schrift/sans-600.woff2') format('woff2'); }
+@font-face { font-family: 'VEIL Sans'; font-style: normal; font-weight: 700; font-display: swap; src: url('/schrift/sans-700.woff2') format('woff2'); }
+@font-face { font-family: 'VEIL Sans'; font-style: italic; font-weight: 500; font-display: swap; src: url('/schrift/sans-500-kursiv.woff2') format('woff2'); }
+
+:root {
+  --v-schema: light;
+  --v-f-grund: #fff1f5;
+  --v-f-flaeche: #ffffff;
+  --v-f-puder: #fbd7e5;
+  --v-f-puder-zart: #fde6ef;
+  --v-f-linie: #f0cbda;
+  --v-f-linie-steuer: #a26a84;
+  --v-f-fehler: #a12a00;
+  --v-f-text: #2e1824;
+  --v-f-text-leise: #74435a;
+  --v-f-akzent: #c2186b;
+  --v-f-akzent-tief: #9a0f54;
+  --v-f-auf-akzent: #ffffff;
+  --v-f-schleier-schwarz: #24101b;
+  --v-f-schleier-wort: #ff8fc4;
+  --v-f-fokus: #2e1824;
+  --v-f-karte-rand: transparent;
+  --v-f-blase: #fbd7e5;
+  --v-f-blase-rand: transparent;
+  --v-f-sticker-flaeche: #fbd7e5;
+  --v-f-sticker-text: #2e1824;
+  --v-f-sticker-rand: #c2186b;
+  --v-f-sticker-rand-leise: #a26a84;
+  --v-schatten-vorschau: 0 1px 2px rgb(150 20 80 / 0.06), 0 16px 32px rgb(150 20 80 / 0.08);
+  --v-schatten-figur: none;
+  --v-fam-titel: 'VEIL Serif', Georgia, serif;
+  --v-fam-text: 'VEIL Sans', -apple-system, 'Segoe UI', sans-serif;
+  --v-fam-stimme: 'VEIL Sans', -apple-system, 'Segoe UI', sans-serif;
+  --v-g-12: 12px;
+  --v-g-14: 14px;
+  --v-g-16: 16px;
+  --v-g-20: 20px;
+  --v-g-28: 28px;
+  --v-g-40: 40px;
+  --v-g-schau: 64px;
+  --v-z-12: 16px;
+  --v-z-14: 20px;
+  --v-z-16: 24px;
+  --v-z-20: 28px;
+  --v-z-28: 34px;
+  --v-z-40: 48px;
+  --v-z-schau: 72px;
+  --v-gw-text: 400;
+  --v-gw-mittel: 500;
+  --v-gw-stark: 600;
+  --v-gw-wort: 700;
+  --v-titel-laufweite: -0.01em;
+  --v-ab-4: 4px;
+  --v-ab-8: 8px;
+  --v-ab-12: 12px;
+  --v-ab-16: 16px;
+  --v-ab-24: 24px;
+  --v-ab-32: 32px;
+  --v-ab-48: 48px;
+  --v-ab-64: 64px;
+  --v-luft-4: 4px;
+  --v-luft-8: 8px;
+  --v-luft-12: 12px;
+  --v-luft-16: 16px;
+  --v-luft-24: 24px;
+  --v-luft-32: 32px;
+  --v-luft-48: 48px;
+  --v-luft-64: 64px;
+  --v-kopf-hoehe: 88px;
+  --v-ecke-steuer: 8px;
+  --v-ecke-flaeche: 16px;
+  --v-ecke-pille: 999px;
+  --v-strich: 1px;
+  --v-strich-wahl: 2px;
+  --v-fokus-breite: 2px;
+  --v-fokus-abstand: 2px;
+  --v-ziel: 44px;
+  --v-ziel-haupt: 48px;
+  --v-ziel-gross: 56px;
+  --v-ikon-mass: 20px;
+  --v-ikon-mass-klein: 16px;
+  --v-schalter-b: 44px;
+  --v-schalter-h: 24px;
+  --v-schalter-knopf: 18px;
+  --v-schalter-weg: 20px;
+  --v-regler-spur: 4px;
+  --v-regler-griff: 20px;
+  --v-zeichen-mass: 28px;
+  --v-feld-zahl: 88px;
+  --v-feld-text: 320px;
+  --v-dialog-breite: 480px;
+  --v-prosa: 60ch;
+  --v-ikon-strich: 1.5;
+  --v-ikon-strich-stark: 2;
+  --v-dauer: 180ms;
+  --v-kurve: cubic-bezier(0.23, 1, 0.32, 1);
+}
+/* Dunkel "Nachtschwarz": eigene Palette, folgt dem System. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --v-schema: dark;
+    --v-f-grund: #131114;
+    --v-f-flaeche: #1c191d;
+    --v-f-puder: #2a2229;
+    --v-f-puder-zart: #231e23;
+    --v-f-linie: #353037;
+    --v-f-linie-steuer: #8c7f88;
+    --v-f-fehler: #ffab8a;
+    --v-f-text: #f3eef1;
+    --v-f-text-leise: #b9aeb5;
+    --v-f-akzent: #ff6fa8;
+    --v-f-akzent-tief: #ffa8cb;
+    --v-f-auf-akzent: #24060f;
+    --v-f-schleier-schwarz: #0a090a;
+    --v-f-schleier-wort: #ff6fa8;
+    --v-f-fokus: #f3eef1;
+    --v-f-karte-rand: #353037;
+    --v-f-blase: #3b3239;
+    --v-f-blase-rand: #8c7f88;
+    --v-schatten-vorschau: 0 1px 2px rgb(0 0 0 / 0.6), 0 16px 32px rgb(0 0 0 / 0.5);
+    --v-schatten-figur: drop-shadow(0 6px 14px rgb(0 0 0 / 0.6));
+  }
+}
+/* Dichtere Luft und Handy: die Seite setzt das Attribut an der Wurzel (kommt mit E9d). */
+:root[data-luft='dicht'] {
+  --v-z-12: 15px;
+  --v-z-14: 18px;
+  --v-z-16: 22px;
+  --v-z-20: 26px;
+  --v-z-28: 32px;
+  --v-z-40: 44px;
+  --v-z-schau: 68px;
+  --v-luft-4: 4px;
+  --v-luft-8: 4px;
+  --v-luft-12: 8px;
+  --v-luft-16: 12px;
+  --v-luft-24: 16px;
+  --v-luft-32: 24px;
+  --v-luft-48: 32px;
+  --v-luft-64: 48px;
+  --v-kopf-hoehe: 72px;
+}
+:root[data-handy='1'] {
+  --v-ziel: 48px;
+  --v-ziel-haupt: 48px;
+  --v-g-12: 16px;
+  --v-g-14: 16px;
+  --v-g-20: 18px;
+  --v-g-28: 24px;
+  --v-g-40: 32px;
+  --v-g-schau: 40px;
+  --v-z-12: 22px;
+  --v-z-14: 22px;
+  --v-z-20: 26px;
+  --v-z-28: 30px;
+  --v-z-40: 38px;
+  --v-z-schau: 46px;
+  --v-kopf-hoehe: 64px;
+}

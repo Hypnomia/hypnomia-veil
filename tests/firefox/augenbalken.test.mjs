@@ -13,6 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { starteFixtureServer } from '../fixtures-server.mjs';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
+import { schalterAn, klickeSchalter } from './schalter-hilfe.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 150 s ueberschritten');
@@ -222,18 +223,18 @@ try {
   pruefe(felder.length === 13, `Einstellungsseite: zwoelf Preset-Karten und Custom (${felder.length})`); // E6b
   pruefe((await driver.findElements(By.css('#preset-augenbalken'))).length === 0, 'Eye bar ist keine Karte mehr');
   pruefe(!(await sichtbar('#zonen-hinweis')), 'Zonen-Hinweis ruht ohne Balken-Preset');
-  pruefe(!(await driver.findElement(By.css('#augenbalken')).isSelected()), 'Schalter Eye bar ist standardmaessig aus');
-  await driver.findElement(By.css('#augenbalken-zeile')).click();
+  pruefe(!(await schalterAn(driver, '#augenbalken')), 'Schalter Eye bar ist standardmaessig aus');
+  await klickeSchalter(driver, '#augenbalken');
   await bis('Schalter gespeichert', async () => (await speicher('einstellungen'))?.augenbalken === true);
   pruefe((await speicher('einstellungen'))?.preset === 'mosaik', 'der Stil bleibt Mosaik');
   await driver.navigate().refresh();
-  await bis('nach Neuladen an', async () => (await driver.findElement(By.css('#augenbalken')).isSelected()));
+  await bis('nach Neuladen an', async () => (await schalterAn(driver, '#augenbalken')));
   pruefe(true, 'Eye bar nach dem Neuladen noch an');
   // Altstand: gespeichert `preset: augenbalken` (roh): Mosaik gewaehlt, Schalter an, Zonen laut Schaltern, Merker offen nach der ersten Aenderung
   await imSeitenkontext(`await api.storage.local.set({ einstellungen: { version: 1, preset: 'augenbalken' } });`);
   await driver.navigate().refresh();
   await bis('Altstand: Mosaik gewaehlt', async () => (await driver.findElement(By.css('#preset-mosaik')).isSelected()));
-  pruefe(await driver.findElement(By.css('#augenbalken')).isSelected(), 'Altstand: Schalter an');
+  pruefe(await schalterAn(driver, '#augenbalken'), 'Altstand: Schalter an');
   await driver.findElement(By.css('label:has(#preset-blur)')).click();
   await bis('Altstand nach Aenderung geschrieben', async () => (await speicher('einstellungen'))?.preset === 'blur');
   const nachAenderung = await speicher('einstellungen');
@@ -443,7 +444,7 @@ try {
   }
   await driver.navigate().refresh();
   await bis('Altstand: Mosaik gewaehlt', async () => (await driver.findElement(By.css('#preset-mosaik')).isSelected()));
-  pruefe(await driver.findElement(By.css('#augenbalken')).isSelected(), 'Altstand: Schalter an, Einstellungsseite');
+  pruefe(await schalterAn(driver, '#augenbalken'), 'Altstand: Schalter an, Einstellungsseite');
   await imSeitenkontext(`await api.storage.local.set({ einstellungen: { version: 1 } });`);
 
 } catch (fehler) {

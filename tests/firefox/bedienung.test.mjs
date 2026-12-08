@@ -233,7 +233,7 @@ try {
   pruefe((await text('#stimmung-wert')) === stimmungsWort(0.1049), 'Kopf: Wort ohne "(my default)" bei 0.1049');
   for (const s of STUFEN) {
     pruefe((await markiertText(s.wahl)) === null, `${s.wahl}: keine Stufe markiert`);
-    pruefe((await driver.executeScript(`return document.querySelector('#' + arguments[0] + ' .v-aufklapper .v-auf-kopf').getAttribute('aria-expanded')`, s.wahl)) === 'true', `${s.wahl}: Exact value offen`);
+    pruefe((await driver.executeScript(`return document.querySelector('#' + arguments[0] + ' .v-aufklapper .v-auf-kopf').getAttribute('aria-expanded')`, s.wahl)) === 'true', `${s.wahl}: Fine-tune offen`);
     pruefe((await text(`#${s.wahl} .v-wert`)) === s.zahl, `${s.wahl}: Zahl genau (${s.zahl})`);
   }
   await warte(600);
@@ -387,8 +387,8 @@ try {
       await setze({ pack });
       await bis('Pack gelesen', async () => (await driver.executeScript(`return document.getElementById('erwachsen').dataset.zu`)) === '0');
     }
-    await tabKlick('Adult sites');
-    // ohne Pack steht Adult sites zugeklappt ("Set them now"): wie die Person aufklappen
+    await tabKlick('Where I watch');
+    // ohne Pack steht Where I watch zugeklappt ("Set them now"): wie die Person aufklappen
     await driver.executeScript(`for (let i = 0; i < 5; i++) { const k = [...document.querySelectorAll('.zu-knopf')].find((e) => !e.hidden && e.getClientRects().length > 0); if (!k) break; k.click(); }`);
     pruefe((await driver.executeScript(`return document.querySelectorAll('#erw-stufe-wahl [role=radio]').length`)) === 5, `G1 ${name}: fuenf Karten (Off, On, drei Stufen)`);
     pruefe((await markiertText('erw-stufe-wahl')).includes('On'), `G1 ${name}: gespeichertes an markiert On, keine Stufe`);
@@ -410,7 +410,7 @@ try {
   }
   // Form wechselt bei offener Seite: nur gezeichnet, nie geschrieben
   await seite(EXPLICIT);
-  await tabKlick('Adult sites');
+  await tabKlick('Where I watch');
   const vorForm = JSON.stringify(await einst());
   await setze({ pack: PACK_VOLL });
   await bis('Form mit Freischaltung', async () => (await driver.executeScript(`return document.querySelectorAll('#erw-stufe-wahl [role=radio]').length`)) === 4);

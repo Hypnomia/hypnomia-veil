@@ -83,7 +83,7 @@ export type AntwortVersion = {
 };
 export interface AntwortPackTon { ok: true; dataUrl: string | null }
 // Phase 8b (Gestaltungs-System): eine Schriftdatei aus `public/schrift/` als Base64, damit Shadow Roots in fremden Seiten sie per `FontFace`
-// aus einem ArrayBuffer laden koennen (kein `web_accessible_resources`, keine CSP der Seite betroffen). Nur Dateien aus `SCHRIFTEN`
+// aus einem ArrayBuffer laden koennen (kein `web_accessible_resources`, keine CSP der Seite betroffen). Nur Dateien aus `SCHRIFTEN` und `SCHRIFTEN_ROSE`
 // (src/oberflaeche/design/werte.ts), sonst `ok: false`. Handler: src/hintergrund/schrift.ts.
 export interface NachrichtHintergrundSchrift { ziel: 'hintergrund'; typ: 'schrift'; datei: string }
 // Session 17 (Fund 24): die Hilfe-Seite am Anker in neuem Tab oeffnen (Content-Scripts duerfen die Adresse der Erweiterung nicht selbst oeffnen).

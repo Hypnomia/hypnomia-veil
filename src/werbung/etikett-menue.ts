@@ -8,6 +8,7 @@ import { aendereEinstellungen } from '../einstellungen';
 import type { NachrichtHintergrundPause } from '../nachrichten';
 import { meldeLokalePause } from '../pause-lokal';
 import { TESTHAKEN } from '../schleier/konstanten';
+import { roseFest } from '../schleier/rose-wurzel';
 
 export const ETIKETT_TEXTE = {
   verbergen: 'Hide my ads on this site',
@@ -21,20 +22,20 @@ export const KLEIN_UNTER_PX = 80;
 
 export type EtikettAktion = 'verbergen' | 'ausschalten' | 'pause';
 
-export const ETIKETT_CSS = `
+export const ETIKETT_CSS: string = roseFest(`
 button.k{appearance:none;-webkit-appearance:none;display:inline-flex;align-items:center;min-height:24px;min-width:24px;margin:0;border:0;text-align:left}
 button.k:hover{text-decoration:underline;cursor:pointer}
-button.k:focus-visible{outline:2px solid var(--v-lav-500,#8f6be8);outline-offset:-2px}
-.m{position:fixed;left:0;top:0;z-index:3;display:none;flex-direction:column;gap:2px;min-width:200px;max-width:min(280px,calc(100vw - 16px));box-sizing:border-box;padding:6px;margin:0;
-  background:var(--v-glas-stark,#fff);color:var(--v-text,#2b1630);border:1px solid var(--v-glas-kante,#ffd3e6);border-radius:14px;box-shadow:var(--v-schatten,0 10px 30px rgba(43,22,48,.25));
-  font:700 14px/1.3 var(--v-schrift-text,system-ui,sans-serif);pointer-events:auto;cursor:default}
+button.k:focus-visible{outline:var(--v-fokus-breite) solid var(--v-f-flaeche);outline-offset:calc(var(--v-fokus-abstand) * -1)}
+.m{position:fixed;left:0;top:0;z-index:3;display:none;flex-direction:column;gap:var(--v-ab-4);min-width:200px;max-width:min(280px,calc(100vw - 16px));box-sizing:border-box;padding:var(--v-ab-8);margin:0;
+  background:var(--v-f-flaeche);color:var(--v-f-text);border:var(--v-strich) solid var(--v-f-linie-steuer);border-radius:var(--v-ecke-flaeche);box-shadow:var(--v-schatten-vorschau);
+  font:var(--v-gw-text) var(--v-g-14)/var(--v-z-14) var(--v-fam-text);pointer-events:auto;cursor:default}
 .m.offen{display:flex}
 .m [hidden]{display:none!important}
-.m button{display:block;width:100%;min-height:36px;margin:0;padding:6px 12px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
-.m button:hover,.m button:focus-visible{background:var(--v-rosa-50,#fff0f8)}
-.m button:focus-visible{outline:2px solid var(--v-lav-500,#8f6be8);outline-offset:-2px}
-@media (pointer:coarse){.m button{min-height:44px}}
-`;
+.m button{display:block;width:100%;min-height:36px;margin:0;padding:var(--v-ab-8) var(--v-ab-12);border:0;border-radius:var(--v-ecke-steuer);background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;white-space:normal;overflow-wrap:anywhere}
+.m button:hover,.m button:focus-visible{background:var(--v-f-puder-zart)}
+.m button:focus-visible{outline:var(--v-fokus-breite) solid var(--v-f-fokus);outline-offset:calc(var(--v-fokus-abstand) * -1)}
+@media (pointer:coarse){.m button{min-height:var(--v-ziel)}}
+`);
 
 export interface EtikettMenueOptionen {
   wurzel: ShadowRoot;

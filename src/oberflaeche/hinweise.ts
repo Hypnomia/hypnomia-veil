@@ -1,6 +1,6 @@
 // Ein Hinweis je Element (Phase 11 E4t, Festlegung W5, Liste F der Textfreigabe): je Element eine reine Funktion, die aus dem Zustand hoechstens EINEN
 // gewoehnlichen Hinweis waehlt, in der Reihenfolge der Vorrangliste. Nie verdraengt und nicht mitgezaehlt werden Sicherheits- und Warnsaetze (Anfallswarnung,
-// Warnsatz zu Full replacement) und jeder Satz, der sagt, dass etwas NICHT verdeckt wird (HINWEIS_FACE_AUS, "nothing right now", HINWEIS_ZONEN_MIA, "Right now I cover
+// Warnsatz zu Swap the whole site for my gallery) und jeder Satz, der sagt, dass etwas NICHT verdeckt wird (HINWEIS_FACE_AUS, "nothing right now", HINWEIS_ZONEN_MIA, "Right now I cover
 // nothing under clothes"): sie stehen neben dem gewaehlten Hinweis und weichen keinem anderen. Der Hinweis zu einer verworfenen Handlung verdraengt fuer
 // seine Dauer nur gewoehnliche Hinweise. Reine Daten und Funktionen, keine Laufzeit-Importe (Einheitstests mit Node).
 import type { Freischaltung, PackKurz } from '../pack/vertrag.ts';
@@ -10,7 +10,7 @@ import { ERWACHSEN_TEXTE, KLEIDUNG_ANTWORT_GILT, KLEIDUNG_HEUTE, KLEIDUNG_HEUTE_
 import { HINWEIS_FACE_AUS, HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_WAHL_BLEIBT, HINWEIS_WORT_OHNE_PACK } from './gemeinsam.ts';
 import { packHinweis } from './preset-texte.ts';
 
-// ---------- Stilwahl (F1 Einstellungsseite, F2 Seite Cover style des Interviews) ----------
+// ---------- Stilwahl (F1 Einstellungsseite, F2 Seite Look des Interviews) ----------
 
 export type StilHinweisArt = 'pack' | 'kein-gesicht' | 'face-ein' | 'wort-ohne-pack';
 
@@ -87,7 +87,7 @@ export function gesperrtText(pack: PackKurz | null | undefined): string {
 }
 
 // Hoechstens ein gewoehnlicher Hinweis. Vorrang: die verworfene Wahl, dann (nur Interview, `mitPackHinweis`) der Satz "Set these now" mit dem Link zum Pack
-// (steht nur ohne Pack), dann der Satz der gesperrten Stufen (nur ohne Freischaltung `erwachsen:vorschau`). Der Warnsatz zu Full replacement ist hier nicht
+// (steht nur ohne Pack), dann der Satz der gesperrten Stufen (nur ohne Freischaltung `erwachsen:vorschau`). Der Warnsatz zu Swap the whole site for my gallery ist hier nicht
 // beteiligt: er steht neben der Gruppe und weicht nie.
 export function waehleErwachsenHinweis(z: { verworfen: boolean; pack: PackKurz | null | undefined; mitPackHinweis: boolean }): ErwachsenHinweisArt | null {
   if (z.verworfen) return 'verworfen';
@@ -96,7 +96,7 @@ export function waehleErwachsenHinweis(z: { verworfen: boolean; pack: PackKurz |
   return null;
 }
 
-// Der Warnsatz zu Full replacement im Interview (B33): er steht genau dann, wenn der Ersatz auf Erwachsenenseiten wirken wuerde (W4):
+// Der Warnsatz zu Swap the whole site for my gallery im Interview (B33): er steht genau dann, wenn der Ersatz auf Erwachsenenseiten wirken wuerde (W4):
 // `komplettErsatz` gespeichert an UND `erwachsen.an` UND das Pack hat `erwachsen:ersatz`. Sonst bleibt er verborgen (er sagte sonst etwas, das nicht gilt).
 export function ersatzWarnungGilt(erwachsen: { an: boolean; komplettErsatz: boolean }, pack: PackKurz | null | undefined): boolean {
   return erwachsen.komplettErsatz === true && erwachsen.an === true && istFreigeschaltet(pack, 'erwachsen:ersatz' as Freischaltung);

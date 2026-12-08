@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AUFLAGEN_H_C, AUSNAHMEN_H_B, BREITEN, FEHLER_SKRIPT, FINGERZIEL, FOKUS_SKRIPT, MESS_SKRIPT, wertungFehler, wertungFehlerHG, wertungFokus, wertungSprung, wertungStelle, wertungMessung } from '../gemeinsam/handy-mess.mjs';
+import { AUFLAGEN_H_C, AUSNAHMEN_H_B, BREITEN, FEHLER_SKRIPT, FINGERZIEL, FOKUS_SKRIPT, MESS_SKRIPT, wertungFehler, wertungKopfZuwachs, wertungFehlerHG, wertungFokus, wertungSprung, wertungStelle, wertungMessung } from '../gemeinsam/handy-mess.mjs';
 import { REITER as REITERDATEN } from '../../entrypoints/options/reiter-daten.ts';
 
 setTimeout(() => {
@@ -154,7 +154,7 @@ async function packBereit() {
   await setze({ einstieg: EINSTIEG_FERTIG });
   await driver.navigate().refresh();
   await warteBereit();
-  await wdKlick(By.xpath(`//*[@role='tab'][normalize-space(.)='Pack and sound']`));
+  await wdKlick(By.xpath(`//*[@role='tab'][normalize-space(.)='Mia Pack']`));
   await driver.findElement(By.css('#datei')).sendKeys(PACK_DATEI);
   await bis('Dateifeld bereit', async () => sichtbar('#annehmen'));
   await wdKlick(By.id('annehmen'));
@@ -333,7 +333,7 @@ try {
           const t = wertungStelle(p);
           if (t) fehler.push(`${b} ${mitFehler ? 'mit' : 'ohne'} Fehlersatz: ${t}`);
           for (const x of wertungSprung(p, ref)) fehler.push(`${b} ${mitFehler ? 'mit' : 'ohne'} Fehlersatz: ${x}`);
-          if (y === 0 && mitFehler && Math.abs(p.platz - p.kartenHoehe) > 1) fehler.push(`${b}: Platz oben ${p.platz} px, Karte ${p.kartenHoehe} px`);
+          if (y === 0 && mitFehler) for (const x of wertungKopfZuwachs(p)) fehler.push(`${b}: ${x}`);
         }
         if (mitFehler && (b === 360 || b === 320)) {
           for (const reiter of REITERDATEN.map((r) => r.name ?? r)) {

@@ -1,84 +1,18 @@
-/* Einstellungsseite, Abschnitt Mia’s Ledger (Auftrag L). Farben aus style.css. */
-#ledger .ledger-seit {
-  font-weight: 600;
-}
-
-#ledger .ledger-liste {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-}
-
-#ledger .ledger-zeile {
-  padding: 8px 0;
-  border-bottom: 1px solid var(--linie);
-}
-
-#ledger .ledger-kopf {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 12px;
-}
-
-#ledger .ledger-zahlen {
-  color: var(--leise);
-}
-
-#ledger .ledger-zahl {
-  color: var(--text);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-#ledger .ledger-satz {
-  margin: 2px 0 0;
-}
-
-#ledger .ledger-stufe {
-  margin-bottom: 12px;
-}
-
-#ledger .ledger-frage {
-  padding: 10px 12px;
-  border: 1px solid var(--akzent);
-  border-radius: 10px;
-  background: var(--akzent-hell);
-}
-
-#ledger .ledger-knoepfe {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* Nacht N2 (Messziel Fund 4): ohne Pack stehen "More counts come with the Mia Pack." und "Clear my ledger" ab 481 px in einer Zeile. */
-@media (min-width: 481px) {
-  #ledger {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 16px;
-    align-items: center;
-  }
-
-  #ledger > * {
-    grid-column: 1 / -1;
-  }
-
-  #ledger > #ledger-mehr:not([hidden]) {
-    grid-column: 1;
-    margin: 0;
-  }
-
-  #ledger > #ledger-loeschen {
-    justify-self: start;
-  }
-
-  #ledger > #ledger-mehr:not([hidden]) + #ledger-loeschen {
-    grid-column: 2;
-  }
-}
-
-#ledger .ledger-liste {
-  margin-bottom: 8px;
-}
+/* Einstellungsseite in der Gestalt "Rose": Mia's Ledger (eigene Ansicht). Liste mit Linien, Zahlen in Fettschrift, Frage vor dem Loeschen als Flaeche mit Linie. */
+#ledger .ledger-seit { font-weight: var(--v-gw-stark); }
+#ledger .ledger-liste { margin: 0 0 var(--v-luft-12); }
+#ledger .ledger-zeile { padding: var(--v-luft-12) var(--v-ab-8); border-bottom: var(--v-strich) solid var(--v-f-linie); }
+#ledger .ledger-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--v-ab-4) var(--v-ab-12); }
+#ledger .ledger-name { font-weight: var(--v-gw-stark); }
+#ledger .ledger-etikett { color: var(--v-f-text-leise); }
+#ledger .ledger-zahlen { color: var(--v-f-text-leise); }
+#ledger .ledger-zahl { color: var(--v-f-text); font-weight: var(--v-gw-stark); font-variant-numeric: tabular-nums; }
+#ledger .ledger-satz { margin: var(--v-ab-4) 0 0; color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); }
+#ledger .ledger-stufe { margin-bottom: var(--v-luft-12); }
+#ledger .ledger-frage { padding: var(--v-luft-12) var(--v-ab-16); border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); }
+#ledger .ledger-knoepfe { display: flex; flex-wrap: wrap; gap: var(--v-ab-8); }
+#ledger { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--v-ab-16); align-items: center; }
+#ledger > * { grid-column: 1 / -1; }
+#ledger > #ledger-mehr:not([hidden]) { grid-column: 1; margin: 0; }
+#ledger > #ledger-loeschen { justify-self: start; }
+#ledger > #ledger-mehr:not([hidden]) + #ledger-loeschen { grid-column: 2; }

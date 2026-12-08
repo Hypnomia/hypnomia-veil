@@ -1,8 +1,8 @@
 // Texte zur Preset-Wahl, gemeinsam fuer Einstellungsseite, Popup und Einstieg (ZENSUR-PRESETS-BAUPLAN). Reine Funktionen.
-import { PERSON_GRENZE, packGenuegt, type AnyKennung, type PresetDef } from '../presets.ts';
-import { BAUKASTEN_TEXTE } from './bedienung-texte.ts';
+import { CUSTOM_ID, CUSTOM_NAME, FREI_OHNE_PACK, GRUPPEN_NAMEN, PERSON_GRENZE, packGenuegt, type AnyKennung, type PresetDef, type PresetGruppe } from '../presets.ts';
+import { BAUKASTEN_TEXTE, PACK_STILE_TEXTE } from './bedienung-texte.ts';
 import { gespeichertGesperrt } from './baukasten.ts';
-import { presetDefFuerKennung } from '../preset-def.ts';
+import { presetDefFuerKennung, presetKatalog, wahlBleibt } from '../preset-def.ts';
 import type { PackKurz } from '../pack/vertrag';
 import {
   HINWEIS_PACK_OHNE_PATCH,
@@ -78,3 +78,52 @@ export function popupStilText(a: {
   if (!gesperrt && a.wahlBleibt === true) return { text: HINWEIS_WAHL_BLEIBT, gesperrt: false }; // Whole person, Mosaic and words: die Wahl gilt weiter, nur das Waehlen braucht das Pack
   return { text: gesperrt ? packHinweis(frei, pack, mitSticker, def.gewaehlt.braucht) + (pack ? '' : a.bisDahin) : presetSatz(def.gilt.id, frei, a.gesichterMit), gesperrt };
 }
+
+// ---------- Look ohne Pack (Demo C1, P2 und R6): welche Karte in welcher Gruppe steht ----------
+// Reine Rechnung, die Ansicht (presets-ansicht.ts, Option `demo`) baut danach. Mit Pack bleiben die Gruppen wie heute (mia, sticker, klassisch, person, dazu Custom).
+export interface KartenGruppe {
+  id: string; // Teil der Kennung des DOM-Knotens (`<praefix>-gruppe-<id>`)
+  name: string;
+  kennungen: readonly string[]; // Kennungen der Karten in der Reihenfolge der Anzeige (Custom steht als `custom`)
+}
+
+// Die drei Karten, die ohne Pack frei waehlbar sind: oben, in der Gruppe "Classic".
+export function freieKartenOhnePack(): KartenGruppe {
+  return { id: 'klassisch', name: GRUPPEN_NAMEN.klassisch, kennungen: [...FREI_OHNE_PACK] };
+}
+
+// Die zehn Pack-Stile (neun der zwoelf Karten und Custom) in ihren Gruppen unter der Ueberschrift "Needs the Mia Pack". Reihenfolge der Gruppen wie die Vorlage.
+export function packGruppenOhnePack(): readonly KartenGruppe[] {
+  const frei = new Set<string>(FREI_OHNE_PACK);
+  const von = (g: PresetGruppe): string[] =>
+    presetKatalog()
+      .filter((d) => d.gruppe === g && !frei.has(d.id))
+      .map((d) => d.id);
+  return [
+    { id: 'pack-klassisch', name: PACK_STILE_TEXTE.klassischMitWorten, kennungen: von('klassisch') },
+    { id: 'pack-custom', name: BAUKASTEN_TEXTE.gruppe, kennungen: [CUSTOM_ID] },
+    { id: 'pack-person', name: GRUPPEN_NAMEN.person, kennungen: von('person') },
+    { id: 'pack-mia', name: GRUPPEN_NAMEN.mia, kennungen: von('mia') },
+    { id: 'pack-sticker', name: GRUPPEN_NAMEN.sticker, kennungen: von('sticker') },
+  ];
+}
+
+// Die Gruppen mit Pack (wie heute): die vier der Karten, Custom in "Your own mix".
+export function gruppenMitPack(): readonly KartenGruppe[] {
+  const gruppen: PresetGruppe[] = ['mia', 'sticker', 'klassisch', 'person'];
+  return [
+    ...gruppen.map((g) => ({ id: g, name: GRUPPEN_NAMEN[g], kennungen: presetKatalog().filter((d) => d.gruppe === g).map((d) => d.id) as readonly string[] })),
+    { id: 'custom', name: BAUKASTEN_TEXTE.gruppe, kennungen: [CUSTOM_ID] },
+  ];
+}
+
+// R6: welche Karte steht angehakt UND gesperrt da, mit dem Satz "You keep this style until you switch"? Nur ohne Pack und nur, wenn die gespeicherte Wahl ohne Pack nicht
+// neu waehlbar ist und trotzdem wirkt (`wahlBleibt`): eine der Karten ausserhalb von "Classic" mit `braucht` null (Mosaic and words, Whole person) oder Custom. Ein gespeicherter
+// Mia- oder Sticker-Stil ohne Pack wirkt als Mosaic: dort steht Mosaic angehakt und diese Funktion sagt null.
+export function bleibtKarte(gespeichert: unknown, packDa: boolean): string | null {
+  if (packDa || !wahlBleibt({ preset: gespeichert }, null)) return null;
+  return typeof gespeichert === 'string' && gespeichert.startsWith('custom') ? CUSTOM_ID : (gespeichert as string);
+}
+
+// Name der Karte fuer Texte (Custom ist keine der zwoelf).
+export const kartenName = (kennung: string): string => (kennung === CUSTOM_ID ? CUSTOM_NAME : presetDefFuerKennung(kennung).name);

@@ -7,11 +7,28 @@ import { REITER } from '../../entrypoints/options/reiter-daten';
 
 // Die Namen stehen nur in reiter-daten.ts (N11).
 export const REITER_NAMEN = REITER.map((r) => r.name);
-export type ReiterName = (typeof REITER)[number]['name'];
+// Etappe 9 (E9d, Nacht 7.12.2026): die Bereiche haben neue Namen. Die alten Namen der sieben Reiter bleiben als Eingabe gueltig und meinen denselben Bereich
+// (dieselbe Kennung in reiter-daten.ts), damit jeder Aufruf weiter mit einem echten Klick den Reiter oeffnet, in dem sein Teil heute steht. Nur "Pack and sound"
+// ist geteilt: der Name meint den Bereich mit dem Pack; wer den Ton meint, nimmt `reiterFuer(seite, '#ton')` oder den neuen Namen.
+export const ALTE_REITER_NAMEN = {
+  'Cover style': 'stil',
+  'Adult sites': 'erwachsen',
+  'Mia’s control': 'extras',
+  'Pack and sound': 'pack',
+  Ledger: 'ledger',
+  About: 'ueber',
+} as const satisfies Record<string, (typeof REITER)[number]['id']>;
+export type ReiterName = (typeof REITER)[number]['name'] | keyof typeof ALTE_REITER_NAMEN;
+// Der heutige Name eines Bereichs, auch aus einem alten Namen.
+export function reiterNameHeute(name: ReiterName): (typeof REITER)[number]['name'] {
+  const kennung = (ALTE_REITER_NAMEN as Record<string, string>)[name];
+  return kennung ? REITER.find((r) => r.id === kennung)!.name : (name as (typeof REITER)[number]['name']);
+}
+const alsMuster = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Klickt den Reiter mit diesem Namen (nichts, wenn er schon gewaehlt ist) und wartet, bis sein Panel offen ist.
 export async function reiter(seite: Page, name: ReiterName): Promise<void> {
-  const tab = seite.locator('[role=tab]', { hasText: new RegExp(`^${name}$`) });
+  const tab = seite.locator('[role=tab]', { hasText: new RegExp(`^${alsMuster(reiterNameHeute(name))}$`) });
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
   await seite.locator(`#${await tab.getAttribute('aria-controls')}`).waitFor({ state: 'visible' });
 }

@@ -8,9 +8,14 @@ import { hatErwachsenFunktionen } from '../../src/oberflaeche/erwachsen';
 import { NAME_ERWACHSEN, NAME_HITZE } from '../../src/oberflaeche/gemeinsam';
 import { PACK_SPEICHER_SCHLUESSEL, istFreigeschaltet, ladePackKurz, type PackKurz } from '../../src/pack/vertrag';
 import { speichere, zeigeSpeicherFehler } from './grund-speichern';
+import { haengeSchalter } from './schalter-ort';
+import { baueAuswahl, type SchalterHandle } from '../../src/oberflaeche/bausteine/bausteine';
 import { baueWerbungFrage, frischeWerbungFrageAuf, werbungFrageOffen } from './werbung-frage';
 import {
+  TEXT_EINRICHTEN_ERW_HINWEIS,
   TEXT_EINRICHTEN_FERTIG,
+  TEXT_EINRICHTEN_LEERLAUF_HINWEIS,
+  TEXT_EINRICHTEN_LEERLAUF_TITEL,
   TEXT_EINRICHTEN_SPAETER,
   TEXT_EINRICHTEN_SPAETER_HINWEIS,
   TEXT_EINRICHTEN_TEXT,
@@ -26,13 +31,13 @@ let wurzel: HTMLElement;
 let rest: HTMLElement;
 let titel: HTMLElement;
 let warnung: HTMLElement;
-let erwAn: HTMLInputElement;
+let erwAn: SchalterHandle;
 let stufeZeile: HTMLElement;
 let stufeKnoepfe: HTMLInputElement[] = [];
 let blitzZeile: HTMLElement;
 let blitz: HTMLSelectElement;
 let leerlaufZeile: HTMLElement;
-let leerlauf: HTMLInputElement;
+let leerlauf: SchalterHandle;
 let erwZeile: HTMLElement;
 
 let pack: PackKurz | null = null;
@@ -40,24 +45,12 @@ let einst: Einstellungen | null = null;
 let erledigtFuer: string | null = null;
 let warnungBestaetigt = false;
 
-function schalter(id: string, name: string, klein: string): { zeile: HTMLLabelElement; feld: HTMLInputElement } {
-  const zeile = document.createElement('label');
-  zeile.className = 'schalter';
-  const feld = document.createElement('input');
-  feld.id = id;
-  feld.type = 'checkbox';
-  feld.setAttribute('role', 'switch');
-  const regler = document.createElement('span');
-  regler.className = 'regler';
-  regler.setAttribute('aria-hidden', 'true');
-  const text = document.createElement('span');
-  text.className = 'text';
-  const s = document.createElement('strong');
-  s.textContent = name;
-  const k = document.createElement('small');
-  k.textContent = klein;
-  text.append(s, k);
-  zeile.append(feld, regler, text);
+// E9d: der Schalter ist der eine Baustein (`haengeSchalter`); den Platz `<id>-zeile` baut dieses Modul selbst (die Seite hat ihn nicht, der Block entsteht erst mit dem Pack).
+function schalter(id: string, titel: string, hinweis: string, beiAenderung: (an: boolean) => void): { zeile: HTMLElement; feld: SchalterHandle } {
+  const zeile = document.createElement('div');
+  zeile.id = `${id}-zeile`;
+  zeile.className = 'schalter-ort';
+  const feld = haengeSchalter(id, { titel, hinweis, beiAenderung }, zeile);
   return { zeile, feld };
 }
 
@@ -77,10 +70,10 @@ function zeichne(): void {
   rest.hidden = !(restOffen && irgendwas);
   wurzel.hidden = !hat || (rest.hidden && !werbungFrageOffen());
   if (einst) {
-    erwAn.checked = einst.erwachsen.an;
+    erwAn.setze(einst.erwachsen.an);
     for (const k of stufeKnoepfe) k.checked = k.value === einst.erwachsen.stufe;
     if (document.activeElement !== blitz) blitz.value = einst.kontrolle.blitz;
-    leerlauf.checked = einst.kontrolle.leerlauf;
+    leerlauf.setze(einst.kontrolle.leerlauf);
   }
 }
 
@@ -166,8 +159,9 @@ export function baueEinrichten(): HTMLElement {
     () => zeichne(),
   );
 
-  titel = document.createElement('h3');
+  titel = document.createElement('h2');
   titel.id = 'einrichten-titel';
+  titel.className = 'abschnitt-titel';
   titel.tabIndex = -1;
   titel.textContent = TEXT_EINRICHTEN_TITEL;
 
@@ -178,17 +172,15 @@ export function baueEinrichten(): HTMLElement {
   text.className = 'hinweis';
   text.textContent = TEXT_EINRICHTEN_TEXT;
 
-  const e1 = schalter('einrichten-erw-an', NAME_ERWACHSEN, 'on the sites I know, I swap the thumbnails for mine');
-  erwZeile = e1.zeile;
-  erwAn = e1.feld;
-  erwAn.addEventListener('change', () => {
-    const wert = erwAn.checked;
+  const e1 = schalter('einrichten-erw-an', NAME_ERWACHSEN, TEXT_EINRICHTEN_ERW_HINWEIS, (wert) => {
     void speichere((alt) => ({ erwachsen: { ...alt.erwachsen, an: wert } }), (e) => { einst = e; zeichne(); });
   });
+  erwZeile = e1.zeile;
+  erwAn = e1.feld;
 
   stufeZeile = document.createElement('div');
   stufeZeile.id = 'einrichten-stufe-zeile';
-  const stufeTitel = document.createElement('h4');
+  const stufeTitel = document.createElement('h3');
   stufeTitel.id = 'einrichten-stufe-titel';
   stufeTitel.textContent = NAME_HITZE;
   const wahl = document.createElement('div');
@@ -241,7 +233,7 @@ export function baueEinrichten(): HTMLElement {
       () => {
         warnungBestaetigt = true;
         zeichne();
-        (blitzZeile.hidden ? leerlauf : blitz).focus();
+        (blitzZeile.hidden ? leerlauf.knopf : blitz).focus();
       },
       () => zeigeSpeicherFehler(),
     );
@@ -249,32 +241,23 @@ export function baueEinrichten(): HTMLElement {
 
   blitzZeile = document.createElement('div');
   blitzZeile.className = 'regel';
-  const blitzLabel = document.createElement('label');
-  blitzLabel.htmlFor = 'einrichten-blitz';
-  blitzLabel.textContent = 'Flash words';
-  blitz = document.createElement('select');
-  blitz.id = 'einrichten-blitz';
   const namen: Record<string, string> = { aus: 'Off', selten: 'Now and then', oft: 'Often' };
-  for (const w of BLITZ_HAEUFIGKEITEN) {
-    const o = document.createElement('option');
-    o.value = w;
-    o.textContent = namen[w] ?? w;
-    blitz.append(o);
-  }
-  blitzZeile.append(blitzLabel, blitz);
+  // E9d: Baustein-Feld (`baueAuswahl`, Regel O6); Kennung, Werte und Beschriftung wie vorher.
+  const blitzBau = baueAuswahl({ titel: 'Flash words', optionen: BLITZ_HAEUFIGKEITEN.map((w) => ({ wert: w, text: namen[w] ?? w })), wert: BLITZ_HAEUFIGKEITEN[0] ?? 'aus' });
+  blitz = blitzBau.auswahl;
+  blitz.id = 'einrichten-blitz';
+  blitzZeile.append(blitzBau.element);
   blitz.addEventListener('change', () => {
     const wert = blitz.value as BlitzHaeufigkeit;
     if (!(BLITZ_HAEUFIGKEITEN as readonly string[]).includes(wert)) return;
     void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, blitz: wert } }), (e) => { einst = e; zeichne(); });
   });
 
-  const e2 = schalter('einrichten-leerlauf', 'Idle spiral', 'Sit still too long and my spiral comes. Any move or key ends it.');
-  leerlaufZeile = e2.zeile;
-  leerlauf = e2.feld;
-  leerlauf.addEventListener('change', () => {
-    const wert = leerlauf.checked;
+  const e2 = schalter('einrichten-leerlauf', TEXT_EINRICHTEN_LEERLAUF_TITEL, TEXT_EINRICHTEN_LEERLAUF_HINWEIS, (wert) => {
     void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, leerlauf: wert } }), (e) => { einst = e; zeichne(); });
   });
+  leerlaufZeile = e2.zeile;
+  leerlauf = e2.feld;
 
   const knoepfe = document.createElement('div');
   knoepfe.className = 'knoepfe';

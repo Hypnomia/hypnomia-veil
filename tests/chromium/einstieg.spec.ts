@@ -491,6 +491,35 @@ const kontrast = (s: Page, css: string, vorn: 'color' | 'borderTopColor' | 'back
     [css, vorn, hinten] as const,
   );
 
+// Kontrast gegen den ECHTEN Hintergrund: das erste Elternelement mit deckendem Grund (berechnete Farbe), bei `eigener` der Grund des Elements selbst.
+// Die Seite folgt dem System (hell und dunkel); die Schwellen bleiben, gemessen wird in beiden Faellen mit `emulateMedia`.
+const kontrastGrund = (s: Page, css: string, vorn: 'color' | 'borderTopColor' | 'backgroundColor') =>
+  s.evaluate(
+    ([css, vorn]) => {
+      const teile = (t: string) => (t.match(/[\d.]+/g) ?? []).map(Number);
+      const lum = (c: number[]) => {
+        const l = c.slice(0, 3).map((x) => ((x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4)));
+        return 0.2126 * l[0]! + 0.7152 * l[1]! + 0.0722 * l[2]!;
+      };
+      const e = document.querySelector(css) as HTMLElement;
+      let g: HTMLElement | null = e.parentElement;
+      let hinten: number[] | null = null;
+      while (g) {
+        const c = teile(getComputedStyle(g).backgroundColor);
+        if (c.length >= 3 && (c.length < 4 || c[3]! > 0)) {
+          hinten = c;
+          break;
+        }
+        g = g.parentElement;
+      }
+      if (!hinten) throw new Error(`kein deckender Grund hinter ${css}`);
+      const a = lum(teile(getComputedStyle(e)[vorn as 'color']));
+      const b = lum(hinten);
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    },
+    [css, vorn] as const,
+  );
+
 test('Fund 2 und 18: Einwilligungsseite sagt, was schon laeuft und was bei "Not now" gilt; "I tapped the wrong one" fuehrt zur Frage zurueck', async () => {
   const v = await verwaltung();
   const w = await oeffneNeu(v);
@@ -591,7 +620,7 @@ test('Abschluss: Satz folgt dem Pack (Fund 21)', async () => {
   await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'ende');
   await expect(w.locator('#ende-text')).toHaveText(TEXT.endeText);
   await expect(w.locator('#ende-pack')).toHaveText(TEXT.endePack);
-  await expect(w.locator('#ende-pack')).toHaveClass(/gross/); // Fund 1: ohne Pack der Hauptknopf
+  await expect(w.locator('#ende-pack')).toHaveAttribute('data-groesse', /^(gross|haupt)$/); // Fund 1: ohne Pack der Hauptknopf (Rose: data-groesse statt Klasse gross)
   await schreibe(v, PACK);
   await expect(w.locator('#ende-text')).toHaveText(TEXT.endeTextMitPack);
   await expect(w.locator('#ende-pack')).toBeHidden();
@@ -632,23 +661,34 @@ test('Fund 26: scheitert das Speichern, steht der Fehlersatz da und jedes Elemen
   await v.close();
 });
 
-test('Kontrast (Fund 9 und 10): kleine Knoepfe mindestens 4,5:1, Schalterbahn aus und Feldraender mindestens 3:1', async () => {
+test('Kontrast (Fund 9 und 10): kleine Knoepfe mindestens 4,5:1, Schalterbahn aus und Feldraender mindestens 3:1, gegen die echten Hintergruende, hell und dunkel', async () => {
   const v = await verwaltung();
   const w = await interviewSechs(v);
-  // "Skip the rest" ist seit E4e (I9) ein Textlink ohne eigenen Grund: gemessen gegen die zwei hellsten Gruende der Karte
-  const knopf = Math.min(await kontrast(w, '#iv-ueberspringen', 'color', '#ffffff'), await kontrast(w, '#iv-ueberspringen', 'color', '#fff5fa'));
-  expect(knopf).toBeGreaterThanOrEqual(4.5);
-  const rand = await kontrast(w, '.v-wahl-karte', 'borderTopColor', '#ffffff'); // Seite 1: Wahlkarten
-  expect(rand).toBeGreaterThanOrEqual(3);
-  for (let i = 0; i < 2; i++) await w.locator('#iv-weiter').click(); // Seite 3: Eye bar (Schalter)
-  const bahn = await kontrast(w, '.v-bahn', 'backgroundColor', '#ffffff');
-  const bahnGrund = await kontrast(w, '.v-bahn', 'backgroundColor', '#fff5fa');
-  expect(Math.min(bahn, bahnGrund)).toBeGreaterThanOrEqual(3);
-  for (let i = 0; i < 3; i++) await w.locator('#iv-weiter').click(); // Seite 6: Auswahlfeld
-  const feld = await kontrast(w, '#iv-blitz', 'borderTopColor', '#ffffff');
-  expect(feld).toBeGreaterThanOrEqual(3);
-  console.log(`chromium: einstieg Kontrast Knopf ${knopf.toFixed(2)}, Bahn ${bahn.toFixed(2)}, Rand ${rand.toFixed(2)}, Feld ${feld.toFixed(2)}`);
-  messzahl += 4;
+  const ergebnis: string[] = [];
+  for (const schema of ['light', 'dark'] as const) {
+    await w.emulateMedia({ colorScheme: schema });
+    await w.waitForTimeout(600); // Farbuebergang abwarten, dann messen
+    // beim zweiten Durchgang stehen wir auf Seite 6: zurueck bis Seite 1
+    while ((await w.locator('#schritt').getAttribute('data-schritt')) !== 'interview-1') await w.locator('#iv-zurueck').click();
+    // "Skip the rest" ist ein Textlink ohne eigenen Grund: gemessen gegen den Grund der Karte dahinter
+    const knopf = await kontrastGrund(w, '#iv-ueberspringen', 'color');
+    expect(knopf, `${schema} Knopf`).toBeGreaterThanOrEqual(4.5);
+    const rand = await kontrastGrund(w, '.v-wahl-karte', 'borderTopColor'); // Seite 1: Wahlkarten
+    expect(rand, `${schema} Rand`).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 2; i++) await w.locator('#iv-weiter').click(); // Seite 3: Eye bar (Schalter)
+    // Rose: die Bahn aus zeigt sich ueber ihren Rand (Flaeche wie der Grund): gemessen wird eine Bahn, die wirklich aus ist, und ihr Rand ist breiter als 0
+    const BAHN_AUS = '.v-schalter-knopf[aria-checked="false"] .v-bahn';
+    await expect(w.locator(BAHN_AUS).first(), `${schema} Seite 3 hat eine Bahn aus`).toBeVisible();
+    expect(await w.locator(BAHN_AUS).first().evaluate((e) => parseFloat(getComputedStyle(e).borderTopWidth)), `${schema} Bahn aus: Randbreite`).toBeGreaterThan(0);
+    const bahn = await kontrastGrund(w, BAHN_AUS, 'borderTopColor');
+    expect(bahn, `${schema} Bahn`).toBeGreaterThanOrEqual(3);
+    for (let i = 0; i < 3; i++) await w.locator('#iv-weiter').click(); // Seite 6: Auswahlfeld
+    const feld = await kontrastGrund(w, '#iv-blitz', 'borderTopColor');
+    expect(feld, `${schema} Feld`).toBeGreaterThanOrEqual(3);
+    ergebnis.push(`${schema}: Knopf ${knopf.toFixed(2)}, Bahn ${bahn.toFixed(2)}, Rand ${rand.toFixed(2)}, Feld ${feld.toFixed(2)}`);
+    messzahl += 4;
+  }
+  console.log(`chromium: einstieg Kontrast gegen echte Hintergruende, ${ergebnis.join(' | ')}`);
   await w.close();
   await v.close();
 });
@@ -658,6 +698,9 @@ test('Fund N9: Unterzeile der gewaehlten Karte mindestens 4,5:1 auf dem Kartengr
   await schreibe(v, FERTIG);
   const w = mitReitern(await context.newPage());
   await w.goto(url('willkommen.html#interview'));
+  for (const schema of ['light', 'dark'] as const) {
+  await w.emulateMedia({ colorScheme: schema });
+  await w.waitForTimeout(600); // die Farben laufen nach dem Wechsel kurz in den neuen Stand (Uebergang der Karten), erst danach messen
   const m = await w.evaluate(() => {
     const rgb = (t: string) => (t.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
     const lum = (c: number[]) => {
@@ -676,10 +719,11 @@ test('Fund N9: Unterzeile der gewaehlten Karte mindestens 4,5:1 auf dem Kartengr
     });
     return out;
   });
-  expect(m.length).toBeGreaterThan(0);
-  for (const k of m) expect(k).toBeGreaterThanOrEqual(4.5);
-  console.log(`chromium: einstieg N9 Kontrast gewaehlte Unterzeile ${m.map((k) => k.toFixed(2)).join(', ')}`);
+  expect(m.length, schema).toBeGreaterThan(0);
+  for (const k of m) expect(k, schema).toBeGreaterThanOrEqual(4.5);
+  console.log(`chromium: einstieg N9 Kontrast gewaehlte Unterzeile ${schema} ${m.map((k) => k.toFixed(2)).join(', ')}`);
   messzahl += m.length;
+  }
   await w.close();
   await v.close();
 });
@@ -758,12 +802,22 @@ test('Fund 7, 8 und 19: ohne Pack vier Fragen mit Calm mode auf Seite 3, Etappen
   await entferne(v, ['einstellungen', 'pack', 'quizWarnungGesehen', 'spiraleWarnungGesehen']);
   const w = await oeffneNeu(v);
   // Warnseite: zwei gleich starke Knoepfe, Etappen mit der aktuellen fett
-  await expect(w.locator('#warnung-ok')).toHaveClass(/gross/);
-  await expect(w.locator('#warnung-ruhig')).toHaveClass(/gross/);
+  await expect(w.locator('#warnung-ok')).toHaveAttribute('data-groesse', /^(gross|haupt)$/); // Rose: data-groesse statt Klasse gross
+  await expect(w.locator('#warnung-ruhig')).toHaveAttribute('data-groesse', /^(gross|haupt)$/);
+  // Fund 8: gleich stark heisst gleiche Groesse UND gleiche Art (Calm mode ist die vorsichtigere Wahl und darf nicht schwaecher aussehen)
+  const okGroesse = await w.locator('#warnung-ok').getAttribute('data-groesse');
+  await expect(w.locator('#warnung-ruhig')).toHaveAttribute('data-groesse', okGroesse!);
+  await expect(w.locator('#warnung-ok')).toHaveAttribute('data-art', 'voll');
+  await expect(w.locator('#warnung-ruhig')).toHaveAttribute('data-art', 'voll');
   await expect(w.locator('#warnung-ruhig')).toHaveText(TEXT.warnungRuhig);
   await expect(w.locator('#etappen li')).toHaveText([TEXT.etappen.warnung, TEXT.etappen.alter, TEXT.etappen.einwilligung, TEXT.etappen.interview]);
   await expect(w.locator('#etappen li[aria-current="step"]')).toHaveText(TEXT.etappen.warnung);
-  expect(await w.locator('#etappen li[aria-current="step"]').evaluate((e) => Number(getComputedStyle(e).fontWeight))).toBeGreaterThanOrEqual(700);
+  // Rose: das staerkste Gewicht im Text ist --v-gw-stark (600). Die aktuelle Etappe wiegt mindestens 600, mehr als jede andere, und ist aria-current.
+  const gewichte = await w.locator('#etappen li').evaluateAll((l) => l.map((e) => ({ jetzt: e.getAttribute('aria-current') === 'step', w: Number(getComputedStyle(e).fontWeight) })));
+  const aktuell = gewichte.filter((g) => g.jetzt);
+  expect(aktuell).toHaveLength(1);
+  expect(aktuell[0]!.w).toBeGreaterThanOrEqual(600);
+  for (const g of gewichte.filter((g) => !g.jetzt)) expect(aktuell[0]!.w).toBeGreaterThan(g.w);
   expect(((await einst(v)) as any).ruhig ?? false).toBe(false);
   await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(1, 7)); // ohne Pack: 3 Gate-Schritte + 4 Fragen
   await w.locator('#warnung-ruhig').click();
@@ -867,5 +921,209 @@ test('Fund 20: bei 360 px ist Mias Bild ein Band von hoechstens 160 px, "I agree
   expect(y).toBeLessThan(900);
   messzahl++;
   await w.close();
+  await v.close();
+});
+
+// ---------- Nacht 7.12., Auftrag W: Zaehler mit der echten Zahl, Mia ganz im Bild ----------
+
+// Stand der Bahn und des Zaehlers: die Zahlen kommen aus der Rechnung der Seite, nie aus dem HTML.
+const bahn = (s: Page) =>
+  s.evaluate(() => {
+    const p = document.querySelector('#fortschritt') as HTMLProgressElement;
+    return { max: p.max, wert: p.value, verborgen: document.getElementById('fortschritt-zeile')!.hidden, text: document.getElementById('fortschritt-text')!.textContent };
+  });
+
+test('Zaehler mit der echten Zahl in jeder Lage: ohne Pack 7 Schritte und 4 Fragen, mit Pack 9 und 6, Bahn max gleich, auch nach Back, Neuladen und "Pack kommt dazu"', async () => {
+  const v = await verwaltung('popup.html');
+  await entferne(v, ['einstellungen', 'pack']);
+  // Lage 1: Gate ohne Pack
+  let w = await oeffneNeu(v);
+  expect(await bahn(w)).toEqual({ max: 7, wert: 1, verborgen: false, text: TEXT.schrittVon(1, 7) });
+  // Pack kommt waehrend des Gates dazu: der Zaehler folgt sofort (9), und geht es wieder, zurueck auf 7
+  await schreibe(v, { pack: PACK_KURZ });
+  await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(1, 9));
+  expect(await bahn(w)).toMatchObject({ max: 9, wert: 1 });
+  await entferne(v, ['pack']);
+  await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(1, 7));
+  expect(await bahn(w)).toMatchObject({ max: 7, wert: 1 });
+  await w.locator('#warnung-ok').click();
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'alter');
+  expect(await bahn(w)).toMatchObject({ max: 7, wert: 2, text: TEXT.schrittVon(2, 7) });
+  await w.locator('#alter-ja').click();
+  expect(await bahn(w)).toMatchObject({ max: 7, wert: 3, text: TEXT.schrittVon(3, 7) });
+  await w.locator('#einwilligung-ok').click();
+  // Lage 2: Interview ohne Pack: Question n of 4, die Bahn zaehlt das Ganze (7)
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'interview-1');
+  expect(await bahn(w)).toEqual({ max: 7, wert: 4, verborgen: false, text: TEXT.frageVon(1, 4) });
+  await w.locator('#iv-weiter').click();
+  expect(await bahn(w)).toMatchObject({ max: 7, wert: 5, text: TEXT.frageVon(2, 4) });
+  await schreibe(v, { pack: PACK_KURZ }); // im Interview steht die Zahl fest (Fund 7)
+  await w.locator('#iv-zurueck').click(); // nach Back
+  expect(await bahn(w)).toMatchObject({ max: 7, wert: 4, text: TEXT.frageVon(1, 4) });
+  await w.locator('#iv-weiter').click();
+  await entferne(v, ['pack']);
+  await w.reload(); // mitten im Interview neu geladen
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'interview-2');
+  expect(await bahn(w)).toMatchObject({ max: 7, wert: 5, text: TEXT.frageVon(2, 4) });
+  await w.close();
+  // Lage 3: Gate mit Pack und Interview mit Pack: 9 Schritte, 6 Fragen
+  await schreibe(v, { pack: PACK_KURZ });
+  w = await oeffneNeu(v);
+  expect(await bahn(w)).toEqual({ max: 9, wert: 1, verborgen: false, text: TEXT.schrittVon(1, 9) });
+  await w.locator('#warnung-ok').click();
+  await w.locator('#alter-ja').click();
+  await w.locator('#einwilligung-ok').click();
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'interview-1');
+  expect(await bahn(w)).toEqual({ max: 9, wert: 4, verborgen: false, text: TEXT.frageVon(1, 6) });
+  await w.locator('#iv-weiter').click();
+  await w.locator('#iv-weiter').click();
+  expect(await bahn(w)).toMatchObject({ max: 9, wert: 6, text: TEXT.frageVon(3, 6) });
+  await w.locator('#iv-zurueck').click();
+  expect(await bahn(w)).toMatchObject({ max: 9, wert: 5, text: TEXT.frageVon(2, 6) });
+  await w.reload();
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'interview-2');
+  expect(await bahn(w)).toMatchObject({ max: 9, wert: 5, text: TEXT.frageVon(2, 6) });
+  await w.close();
+  // Lage 4: Wiederholen (#interview bei fertigem Einstieg): die Bahn zaehlt nur die Fragen, 6 mit Pack, 4 ohne
+  await schreibe(v, FERTIG);
+  for (const [mit, n] of [[true, 6], [false, 4]] as const) {
+    if (mit) await schreibe(v, PACK);
+    else await entferne(v, ['pack']);
+    const r = mitReitern(await context.newPage());
+    await r.goto(url('willkommen.html#interview'));
+    await expect(r.locator('#schritt')).toHaveAttribute('data-schritt', 'interview-1');
+    expect(await bahn(r)).toEqual({ max: n, wert: 1, verborgen: false, text: TEXT.frageVon(1, n) });
+    await r.locator('#iv-weiter').click();
+    expect(await bahn(r)).toMatchObject({ max: n, wert: 2, text: TEXT.frageVon(2, n) });
+    await r.locator('#iv-zurueck').click();
+    expect(await bahn(r)).toMatchObject({ max: n, wert: 1, text: TEXT.frageVon(1, n) });
+    await r.close();
+  }
+  console.log('chromium: einstieg Zaehler ohne Pack 7 Schritte und 4 Fragen, mit Pack 9 und 6, Bahn max gleich in allen vier Lagen');
+  messzahl += 40;
+  await entferne(v, ['einstellungen', 'pack']);
+  await v.close();
+});
+
+test('Mia ganz im Bild: auf Warnung, 18+, Einwilligung und Abschluss liegt das Bild ganz im Fenster und in seiner Flaeche, ohne Beschnitt, bei 1280, 360 und 320 Breite', async () => {
+  test.setTimeout(240_000); // 20 Lagen, jede wartet hoechstens 5 s auf ein Bild
+  const v = await verwaltung();
+  await entferne(v, ['pack']);
+  let gemessen = 0;
+  const lagen = [[1280, 800], [360, 640], [360, 700], [320, 640], [320, 568]] as const;
+  const schritte = ['warnung', 'alter', 'einwilligung', 'ende'] as const;
+  for (const [b, h] of lagen) {
+    for (const schritt of schritte) {
+      await schreibe(v, {
+        einstieg: {
+          version: 1,
+          warnung: schritt !== 'warnung',
+          alter: schritt !== 'warnung' && schritt !== 'alter',
+          einwilligung: schritt === 'ende',
+          interview: schritt === 'ende' ? 'fertig' : 'offen',
+          zeit: schritt === 'ende' ? 1 : null,
+        },
+      });
+      const w = mitReitern(await context.newPage());
+      await w.setViewportSize({ width: b, height: h });
+      await w.goto(url('willkommen.html'));
+      await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', schritt);
+      // Das Bild laedt asynchron (Chibi oder Kern-Bild); ohne Demo-Chibis im Bau ist keines da: dann gibt es nichts zu messen (die Mindestzahl unten faengt das ab)
+      const bildDa = await w.locator('.blatt-bild img:visible').first().waitFor({ state: 'visible', timeout: 5_000 }).then(() => true, () => false);
+      if (!bildDa) {
+        await w.close();
+        continue;
+      }
+      const m = await w.evaluate(() => {
+        const i = document.querySelector('.blatt-bild img:not([hidden])') as HTMLImageElement;
+        const r = i.getBoundingClientRect();
+        const f = (i.closest('.blatt-bild') as HTMLElement).getBoundingClientRect();
+        return { oben: r.top + window.scrollY, unten: r.bottom + window.scrollY, links: r.left, rechts: r.right, fenster: window.innerHeight, breite: window.innerWidth, f: { o: f.top, u: f.bottom, l: f.left, r: f.right }, ri: { o: r.top, u: r.bottom, l: r.left, r: r.right }, w: r.width, h: r.height, nw: i.naturalWidth, nh: i.naturalHeight, fit: getComputedStyle(i).objectFit };
+      });
+      const name = `${b}x${h} ${schritt}`;
+      expect(m.fit, name).toBe('contain');
+      expect(m.oben, name).toBeGreaterThanOrEqual(0);
+      expect(m.unten, `${name}: Unterkante ${m.unten} im Fenster ${m.fenster}`).toBeLessThanOrEqual(m.fenster + 1);
+      expect(m.links, name).toBeGreaterThanOrEqual(-0.5);
+      expect(m.rechts, name).toBeLessThanOrEqual(m.breite + 0.5);
+      expect(m.ri.o, name).toBeGreaterThanOrEqual(m.f.o - 0.5);
+      expect(m.ri.u, name).toBeLessThanOrEqual(m.f.u + 0.5);
+      expect(m.ri.l, name).toBeGreaterThanOrEqual(m.f.l - 0.5);
+      expect(m.ri.r, name).toBeLessThanOrEqual(m.f.r + 0.5);
+      expect(Math.abs(m.w / m.h - m.nw / m.nh), `${name}: Seitenverhaeltnis ${m.w}x${m.h} gegen ${m.nw}x${m.nh}`).toBeLessThan(0.02);
+      gemessen++;
+      await w.close();
+    }
+  }
+  console.log(`chromium: einstieg Mia ganz im Bild, ${gemessen} von ${lagen.length * schritte.length} Bildern gemessen`);
+  // Nie still nichts pruefen: mit Kern-Bildern im Bau (VEIL_KERN_PFLICHT) jedes Bild, sonst mindestens die Haelfte (der Standardbau der Schlange zeigte 4 von 4 je Groesse)
+  expect(gemessen, 'gemessene Bilder').toBeGreaterThanOrEqual(process.env.VEIL_KERN_PFLICHT === '1' ? lagen.length * schritte.length : (lagen.length * schritte.length) / 2);
+  messzahl += gemessen;
+  await v.close();
+});
+
+test('Absage beim Alter, dann kommt das Pack, dann "I tapped the wrong one": der Zaehler zaehlt das Pack sofort (Step 2 of 9)', async () => {
+  const v = await verwaltung('popup.html');
+  await entferne(v, ['einstellungen', 'pack']);
+  const w = await oeffneNeu(v);
+  await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(1, 7));
+  await w.locator('#warnung-ok').click();
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', 'alter');
+  await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(2, 7));
+  await w.locator('#alter-nein').click();
+  await expect(w.locator('#alter-zurueck')).toBeVisible();
+  await expect(w.locator('#fortschritt-zeile')).toBeHidden(); // in der Absage steht kein Zaehler
+  await schreibe(v, { pack: PACK_KURZ }); // das Pack kommt, waehrend die Absage da ist
+  await w.locator('#alter-zurueck').click();
+  await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(2, 9));
+  expect(await bahn(w)).toEqual({ max: 9, wert: 2, verborgen: false, text: TEXT.schrittVon(2, 9) });
+  // und zurueck: Absage, Pack weg, Zurueck: wieder 7
+  await w.locator('#alter-nein').click();
+  await entferne(v, ['pack']);
+  await w.locator('#alter-zurueck').click();
+  await expect(w.locator('#fortschritt-text')).toHaveText(TEXT.schrittVon(2, 7));
+  expect(await bahn(w)).toEqual({ max: 7, wert: 2, verborgen: false, text: TEXT.schrittVon(2, 7) });
+  messzahl += 6;
+  await w.close();
+  await entferne(v, ['einstellungen', 'pack']);
+  await v.close();
+});
+
+test('Fokus und Haupt-Knopf: nach jedem Seitenwechsel hat #schritt-titel den Fokus, #iv-weiter ist ein Haupt-Knopf (haupt oder gross)', async () => {
+  const v = await verwaltung('popup.html');
+  await entferne(v, ['einstellungen', 'pack']);
+  const w = await oeffneNeu(v);
+  const fokus = () => expect.poll(() => w.evaluate(() => document.activeElement?.id ?? ''), { message: 'Fokus liegt auf #schritt-titel' }).toBe('schritt-titel');
+  const schritt = (s: string) => expect(w.locator('#schritt')).toHaveAttribute('data-schritt', s);
+  await schritt('warnung');
+  await fokus();
+  expect(await w.evaluate(() => getComputedStyle(document.getElementById('schritt-titel')!).outlineStyle), 'Titel mit Fokus: kein Ring (kein Bedienelement)').toBe('none');
+  await w.locator('#warnung-ok').click();
+  await schritt('alter');
+  await fokus();
+  await w.locator('#alter-ja').click();
+  await schritt('einwilligung');
+  await fokus();
+  await w.locator('#einwilligung-ok').click();
+  for (let n = 1; n <= 4; n++) {
+    await schritt(`interview-${n}`);
+    await fokus();
+    await expect(w.locator('#iv-weiter'), `Frage ${n}: Haupt-Knopf`).toHaveAttribute('data-groesse', /^(haupt|gross)$/);
+    await expect(w.locator('#iv-weiter'), `Frage ${n}: Art voll`).toHaveAttribute('data-art', 'voll');
+    if (n === 2) {
+      await w.locator('#iv-zurueck').click(); // auch nach Back
+      await schritt('interview-1');
+      await fokus();
+      await w.locator('#iv-weiter').click();
+      await schritt('interview-2');
+      await fokus();
+    }
+    await w.locator('#iv-weiter').click();
+  }
+  await schritt('ende');
+  await fokus();
+  messzahl += 21;
+  await w.close();
+  await entferne(v, ['einstellungen', 'pack']);
   await v.close();
 });

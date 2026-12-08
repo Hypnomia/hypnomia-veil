@@ -16,6 +16,7 @@ import { starteFixtureServer } from '../fixtures-server.mjs';
 import { baueDummyPack } from '../../scripts/pack/baue-pack.mjs';
 import { TON_TEXTE } from '../../src/ton/texte.ts';
 import { mitReitern, oeffneReiter, oeffneReiterFuer, oeffneAuf, stufeKlick, markierteKarte } from './reiter-hilfe.mjs';
+import { schalterAn, klickeSchalter } from './schalter-hilfe.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 420 s ueberschritten');
@@ -259,8 +260,8 @@ try {
       await bis('Abschnitt da', () => sichtbar('#ton-titel'));
       pruefe((await driver.findElement(By.css('#ton-titel')).getAttribute('textContent')) === TON_TEXTE.titel, 'Ueberschrift');
       pruefe((await driver.findElement(By.css('#ton')).getAttribute('aria-labelledby')) === 'ton-titel', 'aria-labelledby ton-titel');
-      pruefe(!(await driver.findElement(By.css('#ton-an')).isSelected()), 'Schalter standardmaessig aus');
-      // E4d2 (F3): Lautstaerke als Stufen (Standard Medium 0,6), der Regler "Exact value" zeigt den Wert im Speichermass
+      pruefe(!(await schalterAn(driver, '#ton-an')), 'Schalter standardmaessig aus');
+      // E4d2 (F3): Lautstaerke als Stufen (Standard Medium 0,6), der Regler "Fine-tune" zeigt den Wert im Speichermass
       pruefe((await driver.findElement(By.css('#lautstaerke-wahl input[type=range]')).getAttribute('value')) === '0.6', 'Regler steht auf 0,6');
       pruefe((await driver.findElement(By.css('#lautstaerke-wahl .v-wert')).getAttribute('textContent')) === '60%', 'Anzeige 60% (im geschlossenen Aufklapper)');
       pruefe((await markierteKarte(driver, 'lautstaerke-wahl')) === 'Medium', 'Stufe Medium markiert');
@@ -268,9 +269,9 @@ try {
       pruefe(!(await driver.findElement(By.css('#ton-probe')).isEnabled()), 'Probe ohne Pack gesperrt');
       pruefe(await driver.findElement(By.css('#lautstaerke-wahl input[type=range]')).isEnabled(), 'Regler ohne Pack stellbar');
       // echte Klicks
-      await driver.findElement(By.css('#ton-an-zeile')).click();
+      await klickeSchalter(driver, '#ton-an');
       await bis('an gespeichert', async () => (await liesHier('einstellungen'))?.ton?.an === true, 5000);
-      await driver.findElement(By.css('#ton-an-zeile')).click();
+      await klickeSchalter(driver, '#ton-an');
       await bis('aus gespeichert', async () => (await liesHier('einstellungen'))?.ton?.an === false, 5000);
       pruefe(true, 'Schalter: Klick an und aus im Speicher');
       await stufeKlick(driver, 'lautstaerke-wahl', 'Soft');

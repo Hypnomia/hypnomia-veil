@@ -1,9 +1,10 @@
 // Phase 8b: Schriftdateien fuer Shadow Roots in fremden Seiten (Vertrag NachrichtHintergrundSchrift in src/nachrichten.ts).
-// Liest nur Dateien aus der festen Liste SCHRIFTEN; Ergebnis je Datei im Speicher des Hintergrunds zwischengespeichert.
+// Liest nur Dateien aus den festen Listen SCHRIFTEN und SCHRIFTEN_ROSE (Etappe 9: die Schichten auf fremden Seiten bekommen die Schriften der
+// Gestalt Rose, das Wort der Zensur malt weiter mit den alten); Ergebnis je Datei im Speicher des Hintergrunds zwischengespeichert.
 import type { AntwortSchrift, NachrichtHintergrundSchrift } from '../nachrichten';
-import { SCHRIFTEN } from '../oberflaeche/design/werte';
+import { SCHRIFTEN, SCHRIFTEN_ROSE } from '../oberflaeche/design/werte';
 
-const ERLAUBT = new Set<string>(SCHRIFTEN.map((s) => s.datei));
+const ERLAUBT = new Set<string>([...SCHRIFTEN, ...SCHRIFTEN_ROSE].map((s) => s.datei));
 const cache = new Map<string, Promise<string | null>>();
 
 function base64(puffer: ArrayBuffer): string {

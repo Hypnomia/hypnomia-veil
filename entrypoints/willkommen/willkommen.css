@@ -1,0 +1,134 @@
+/* Willkommensseite und Interview in der Gestalt "Rose" (Etappe 9, E9d). Ersetzt die alte style.css ganz.
+   Geladen von main.ts nach tokens-rose.css, rose.css und presets-rose.css. Nur Werte aus tokens-rose.css: kein Farbwert, keine freie Laenge, keine freie Zeit.
+   Titelblatt (Warnung, 18+, Einwilligung, Abschluss): Text links, Mia gross rechts auf Puder, ab 700 Breite zweispaltig. Interview: Schritte, Frage, Vorschau. */
+
+*, *::before, *::after { box-sizing: border-box; }
+:root[data-handy='1'] { scroll-padding-bottom: calc(var(--v-ziel-gross) + var(--v-ab-32)); }
+.v-seite { min-height: 100vh; }
+p, h1, h2, ol, ul { margin: 0; overflow-wrap: anywhere; }
+img { max-width: 100%; }
+
+/* ---------- Kopf: Marke links, Fortschritt zurueckgenommen rechts ---------- */
+.kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--v-luft-8) var(--v-ab-48); min-height: var(--v-kopf-hoehe); max-width: calc(var(--v-dialog-breite) * 3); margin: 0 auto; padding: var(--v-luft-8) var(--v-ab-48); border-bottom: var(--v-strich) solid var(--v-f-linie); }
+.marke { display: flex; align-items: center; gap: var(--v-ab-12); }
+.marke img { width: calc(var(--v-zeichen-mass) + var(--v-ab-4)); height: calc(var(--v-zeichen-mass) + var(--v-ab-4)); border-radius: var(--v-ecke-steuer); }
+.marke h1 { font-family: var(--v-fam-titel); font-size: var(--v-g-20); line-height: var(--v-z-20); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); color: var(--v-f-text); }
+.fortschritt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-luft-8) var(--v-ab-12); width: var(--v-prosa); max-width: 100%; }
+.fortschritt[hidden] { display: none; }
+#fortschritt-text { flex: none; font-size: var(--v-g-14); line-height: var(--v-z-14); color: var(--v-f-text-leise); font-variant-numeric: tabular-nums; }
+.fortschritt progress { flex: 1 1 var(--v-feld-zahl); min-width: 0; height: var(--v-regler-spur); border: 0; border-radius: var(--v-ecke-pille); background: var(--v-f-linie); overflow: hidden; appearance: none; -webkit-appearance: none; }
+.fortschritt progress::-webkit-progress-bar { background: var(--v-f-linie); border-radius: var(--v-ecke-pille); }
+.fortschritt progress::-webkit-progress-value { background: var(--v-f-akzent); border-radius: var(--v-ecke-pille); }
+.fortschritt progress::-moz-progress-bar { background: var(--v-f-akzent); border-radius: var(--v-ecke-pille); }
+#etappen { flex: 1 0 100%; display: flex; justify-content: space-between; gap: var(--v-ab-8); padding: 0; list-style: none; font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); color: var(--v-f-text-leise); }
+#etappen li[aria-current='step'] { font-weight: var(--v-gw-stark); color: var(--v-f-text); }
+
+/* ---------- Fehlerzeile (Meldung) ---------- */
+.v-meldung[hidden], .v-knopf[hidden], .mia[hidden], .kern[hidden], .punkte[hidden], .checkliste[hidden], .knoepfe[hidden], .iv-vorschau[hidden], .iv-schritte[hidden] { display: none; }
+.fehler { max-width: var(--v-prosa); }
+
+/* ---------- Titelblatt: Warnung, 18+, Einwilligung, Abschluss ---------- */
+.blatt { display: grid; grid-template-columns: minmax(0, 1fr); max-width: calc(var(--v-dialog-breite) * 3); margin: 0 auto; padding: 0 var(--v-ab-48); }
+.blatt-text { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; justify-items: start; gap: var(--v-luft-32); min-width: 0; padding: var(--v-luft-48) 0; }
+.blatt-bild { display: none; place-items: center; grid-template-columns: minmax(0, 1fr); min-width: 0; margin: var(--v-luft-48) 0; padding: var(--v-ab-32); background: var(--v-f-puder); border-radius: var(--v-ecke-flaeche); }
+.blatt[data-bild='ja'] .blatt-bild { display: grid; }
+/* Mia ganz im Bild: sie passt sich der Flaeche an und wird nie angeschnitten (Entscheidung 9, Handwerkspunkt 9) */
+.blatt-bild img { width: auto; height: auto; max-width: 100%; max-height: calc(100vh - var(--v-kopf-hoehe) - var(--v-luft-48) * 2 - var(--v-ab-32) * 2); object-fit: contain; filter: var(--v-schatten-figur); }
+.titel-klein { font-family: var(--v-fam-titel); font-size: var(--v-g-28); line-height: var(--v-z-28); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); color: var(--v-f-akzent-tief); }
+.satz { font-family: var(--v-fam-titel); font-size: var(--v-g-schau); line-height: var(--v-z-schau); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); color: var(--v-f-text); }
+.satz-rest { max-width: var(--v-prosa); font-size: var(--v-g-20); line-height: var(--v-z-20); }
+.hinweis { max-width: var(--v-prosa); font-size: var(--v-g-14); line-height: var(--v-z-14); color: var(--v-f-text-leise); }
+.frage, .absage { display: grid; justify-items: start; gap: var(--v-luft-24); min-width: 0; }
+.frage[hidden], .absage[hidden], .hinweis[hidden] { display: none; }
+.kern { max-width: var(--v-prosa); padding: var(--v-luft-16) var(--v-ab-16); background: var(--v-f-puder-zart); border: var(--v-strich-wahl) solid var(--v-f-fehler); border-radius: var(--v-ecke-flaeche); color: var(--v-f-text); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-stark); }
+.punkte { display: grid; gap: var(--v-luft-12); max-width: var(--v-prosa); padding: 0; list-style: none; }
+.punkte li { display: flex; align-items: flex-start; gap: var(--v-ab-12); font-size: var(--v-g-16); line-height: var(--v-z-16); }
+.punkte .v-ikon { margin-top: var(--v-ab-4); color: var(--v-f-akzent-tief); }
+.knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-luft-16) var(--v-ab-16); }
+.rechts { margin-left: auto; }
+
+/* ---------- Mias Sprechblase (mit und ohne Figur) ---------- */
+.mia { display: flex; align-items: flex-end; gap: var(--v-ab-16); min-width: 0; }
+.mia .chibi { flex: none; width: calc(var(--v-dialog-breite) / 4); height: auto; filter: var(--v-schatten-figur); }
+.blase { flex: 1 1 0; min-width: 0; max-width: var(--v-prosa); padding: var(--v-luft-12) var(--v-ab-16); background: var(--v-f-blase); border: var(--v-strich) solid var(--v-f-blase-rand); border-radius: var(--v-ecke-flaeche); color: var(--v-f-text); }
+.wer { font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); color: var(--v-f-text); }
+.stimme { font-family: var(--v-fam-stimme); font-style: italic; font-size: var(--v-g-16); line-height: var(--v-z-16); color: var(--v-f-text); }
+
+/* ---------- Abschluss ---------- */
+.checkliste { display: grid; gap: var(--v-luft-12); max-width: var(--v-prosa); padding: 0; list-style: none; }
+.checkliste li { display: flex; align-items: flex-start; gap: var(--v-ab-12); padding: var(--v-luft-12) var(--v-ab-16); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-karte-rand); border-radius: var(--v-ecke-flaeche); }
+.checkliste .checkliste-punkt { display: grid; place-items: center; flex: none; width: var(--v-zeichen-mass); height: var(--v-zeichen-mass); border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-pille); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); color: var(--v-f-text); }
+.checkliste .text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; font-size: var(--v-g-14); line-height: var(--v-z-14); }
+.checkliste strong { font-weight: var(--v-gw-stark); }
+
+/* ---------- Interview: Schritte links, Frage in der Mitte, Vorschau rechts ---------- */
+.interview { display: block; max-width: calc(var(--v-dialog-breite) * 3); margin: 0 auto; padding: var(--v-luft-24) var(--v-ab-48) var(--v-luft-48); }
+.iv-raster { display: flex; flex-direction: column; gap: var(--v-luft-16); min-width: 0; }
+.iv-schritte { order: 1; min-width: 0; }
+.iv-schritte ol { display: flex; flex-wrap: wrap; gap: var(--v-luft-4) var(--v-ab-16); padding: 0; list-style: none; }
+.iv-schritte li { padding: var(--v-ab-4) 0; border-bottom: var(--v-strich-wahl) solid var(--v-f-grund); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); color: var(--v-f-text-leise); }
+.iv-schritte li[aria-current='step'] { border-bottom-color: var(--v-f-akzent); font-weight: var(--v-gw-stark); color: var(--v-f-text); }
+.iv-karte { order: 3; min-width: 0; padding: var(--v-luft-32) var(--v-ab-32); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-karte-rand); border-radius: var(--v-ecke-flaeche); }
+.iv-karte h2 { margin-bottom: var(--v-luft-16); font-family: var(--v-fam-titel); font-size: var(--v-g-28); line-height: var(--v-z-28); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); }
+/* Der Titel ist kein Bedienelement: er bekommt den Fokus nur, damit der Seitenwechsel angesagt wird, wie am Startstand ohne Ring. Der Ring der Bedienelemente bleibt aus rose.css. */
+#schritt-titel:focus { outline: none; }
+.iv-inhalt { display: grid; gap: var(--v-luft-16); min-width: 0; }
+.iv-inhalt[hidden] { display: none; }
+.iv-inhalt .hinweis { max-width: var(--v-prosa); }
+.iv-inhalt .auch-an, .iv-inhalt #iv-ohne-pack { display: flex; flex-direction: column; align-items: flex-start; }
+.iv-inhalt .auch-an[hidden], .iv-inhalt #iv-ohne-pack[hidden] { display: none; }
+.iv-karte .knoepfe { margin-top: var(--v-luft-24); }
+.ueberspringen { margin-top: var(--v-luft-16); padding-top: var(--v-luft-16); border-top: var(--v-strich) solid var(--v-f-linie); }
+.iv-vorschau { order: 2; display: flex; align-items: center; gap: var(--v-ab-12); padding: var(--v-ab-12) var(--v-ab-16); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-karte-rand); border-radius: var(--v-ecke-flaeche); }
+.iv-vorschau-kopf { font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); color: var(--v-f-text); }
+.iv-vorschau .v-vorschau-platz { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--v-ab-12); min-width: 0; }
+.iv-vorschau .v-vorschau-rahmen { flex: none; height: var(--v-ab-64); }
+.iv-vorschau .v-vorschau-etikett { align-self: center; margin: 0; }
+.iv-vorschau .v-vorschau-zurueck { margin: 0; }
+.iv-vorschau .v-vorschau-punkte, .iv-vorschau .v-vorschau-schau, .iv-vorschau .v-vorschau-hinweis { display: none; }
+
+@media (min-width: 700px) {
+  .blatt[data-bild='ja'] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--v-ab-64); min-height: calc(100vh - var(--v-kopf-hoehe)); }
+}
+
+@media (min-width: 1000px) {
+  .iv-raster { display: grid; grid-template-columns: calc(var(--v-dialog-breite) / 3) minmax(0, 1fr) calc(var(--v-dialog-breite) / 2); align-items: start; gap: var(--v-ab-24); }
+  .iv-schritte { order: 1; position: sticky; top: var(--v-ab-24); }
+  .iv-schritte ol { flex-direction: column; flex-wrap: nowrap; }
+  .iv-karte { order: 2; }
+  .iv-vorschau { order: 3; position: sticky; top: var(--v-ab-24); flex-direction: column; align-items: stretch; }
+  .iv-vorschau .v-vorschau-platz { flex-direction: column; align-items: stretch; width: auto; }
+  .iv-vorschau .v-vorschau-rahmen { height: auto; }
+  .iv-vorschau .v-vorschau-punkte:not([hidden]) { display: flex; }
+  .iv-vorschau .v-vorschau-schau:not([hidden]), .iv-vorschau .v-vorschau-hinweis:not([hidden]) { display: block; }
+}
+
+@media (max-width: 1199px) {
+  .kopf { padding-left: var(--v-ab-24); padding-right: var(--v-ab-24); }
+  .blatt { padding-left: var(--v-ab-24); padding-right: var(--v-ab-24); }
+  .interview { padding-left: var(--v-ab-24); padding-right: var(--v-ab-24); }
+}
+
+/* Handy: eine Spalte, Mia klein oben, Satz, Frage und beide Knoepfe ohne Rollen; im Interview klebt die Zeile mit Back, Skip und Next unten */
+@media (max-width: 699px) {
+  .kopf { padding: var(--v-luft-4) var(--v-ab-16); gap: 0 var(--v-ab-16); min-height: 0; }
+  .fortschritt { flex: 1 1 100%; width: auto; gap: var(--v-luft-4) var(--v-ab-12); }
+  .blatt { display: flex; flex-direction: column; padding: 0 var(--v-ab-16) var(--v-luft-24); }
+  .blatt-bild { order: -1; margin: var(--v-luft-16) 0 0; padding: var(--v-ab-12); }
+  .blatt-bild img { max-height: 22vh; }
+  .blatt-text { gap: var(--v-luft-16); padding: var(--v-luft-16) 0 0; align-content: start; justify-items: stretch; }
+  .frage { gap: var(--v-luft-16); }
+  .knoepfe { gap: var(--v-luft-12) var(--v-ab-12); }
+  .blatt .knoepfe > .v-knopf[data-art='voll'] { flex: 1 1 auto; }
+  .interview { padding: var(--v-luft-8) var(--v-ab-16) var(--v-luft-24); }
+  .iv-raster { gap: var(--v-luft-8); }
+  .iv-schritte ol { gap: var(--v-luft-4) var(--v-ab-8); }
+  .iv-karte { padding: var(--v-ab-12); }
+  .iv-karte h2 { margin-bottom: var(--v-luft-8); font-size: var(--v-g-20); line-height: var(--v-z-20); }
+  .mia .chibi { width: calc(var(--v-dialog-breite) / 10); }
+  .iv-vorschau { padding: 0 var(--v-ab-12); border-radius: var(--v-ecke-steuer); }
+  .blatt .knoepfe > .v-knopf { max-width: 100%; padding: 0 var(--v-ab-16); }
+  .iv-karte .knoepfe { position: sticky; bottom: 0; z-index: 5; flex-wrap: nowrap; gap: var(--v-ab-8); max-height: calc(var(--v-ab-64) + var(--v-ab-8)); margin: var(--v-luft-16) calc(-1 * var(--v-ab-8)) 0; padding: var(--v-ab-8); background: var(--v-f-flaeche); border-top: var(--v-strich) solid var(--v-f-linie); border-radius: var(--v-ecke-flaeche); }
+  .iv-karte .knoepfe .v-knopf { min-width: 0; padding: 0 var(--v-ab-8); }
+  .iv-karte .ueberspringen { margin-top: var(--v-luft-8); padding-top: 0; border-top: 0; }
+}

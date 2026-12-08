@@ -1,5 +1,8 @@
 // Freilegen (Auftrag F, Entscheidung 100): eine zensierte Flaeche laesst sich mit geloestem Quiz fuer `einstellungen.quiz.freilegenMs` aufdecken,
 // danach ist sie wieder zensiert. Auf allen Seiten, nur mit Pack und Freischaltung `quiz:freilegen`, nie in der Pause.
+// - Aufdecken in zwei Schritten (Vertrag F1): jeder Knopf ist da, aber in der Ruhe unsichtbar und fuer den Zeiger nicht treffbar. Am Rechner zeigt das
+//   Draufzeigen (Maus, Stift) das Wort; am Handy zeigt der erste Tipp ein Zeichen ohne Wort, das erst nach SCHARF_MS anklickbar wird und nach ZEIGE_MS
+//   wieder weg ist. Der zweite Tipp ist ein gewoehnlicher Klick auf den Knopf. Der Weg ab dem Klick (Quiz, dann Aufdecken) bleibt unveraendert.
 // - Alle Knoepfe stehen in EINEM Host mit geschlossener Shadow Root (fest positioniert, Container ohne Zeigerereignisse, nur die Knoepfe klickbar),
 //   nur fuer Flaechen im Sichtbereich (IntersectionObserver), hoechstens 24 (die groessten zuerst). Kein Klick auf das Bild selbst.
 // - Die Steuerung bleibt in schleier.ts; diese Klasse bekommt ihre Zugriffe als Rueckrufe (Vorbild vorschau.ts).
@@ -15,14 +18,21 @@ import {
   beschneide,
   istAbgelaufen,
   istFreilegbar,
+  istTipp,
   FREILEGEN_MAX_KNOEPFE,
   KNOPF_BREITE,
   KNOPF_HOEHE,
   knopfPosition,
   sekundenFuerSatz,
+  SCHARF_MS,
+  tippStand,
+  unterZeiger,
   waehleKnoepfe,
+  ZEICHEN_KANTE,
+  ZEIGE_MS,
   type Anwaerter,
   type Rechteck,
+  type ZeigerPunkt,
 } from './freilegen-rein';
 import { TESTHAKEN } from './konstanten';
 import { Meldung } from './meldung';
@@ -41,20 +51,35 @@ const RUECKFALL_F: Partial<Record<SatzGruppe, string>> = {
   wiederZensiert: 'Time’s up. Back under my veil it goes.',
 };
 
-import { SEITEN_TEXT } from '../oberflaeche/design/familie';
 import { eigeneWurzel } from './eigene';
 import { standbildDecktPunkt } from '../player/standbild';
-const CSS = `
+import { baueSchichtZeichen } from './rose-marke';
+import { ladeSchichtSchriften } from './rose-schrift';
+import { ROSE_WURZEL, roseFest } from './rose-wurzel';
+// Gestalt Rose (F1, 3.7): alle Werte aus den Tokens der Wurzel. Ruhe: unsichtbar und nicht treffbar (nicht `visibility` und nicht `display`,
+// sonst waere der Knopf mit der Tastatur nicht erreichbar). `.wort` (Draufzeigen) und `:focus-visible` zeigen das Wort, `.zeichen` (erster Tipp)
+// zeigt das Zeichen ohne Wort, `.scharf` macht es erst nach SCHARF_MS anklickbar.
+const CSS = roseFest(`
 :host { all: initial; }
+${ROSE_WURZEL}
 .flaeche { position: fixed; inset: 0; pointer-events: none; }
 button { all: unset; box-sizing: border-box; position: absolute; left: 0; top: 0; width: ${KNOPF_BREITE}px; height: ${KNOPF_HOEHE}px;
-  display: flex; align-items: center; justify-content: center; border-radius: 999px; background: rgba(255, 255, 255, 0.9); color: #8a2759;
-  border: 1px solid #9c7e91; font: 800 12px/1 '${SEITEN_TEXT}', system-ui, sans-serif; cursor: pointer; pointer-events: auto;
-  box-shadow: 0 0 0 3px rgba(226, 85, 154, 0.14), 0 4px 12px -4px rgba(168, 50, 111, 0.45); }
-button:hover { background: #ffffff; }
-button:focus-visible { outline: 3px solid #8f6be8; outline-offset: 2px; }
+  display: flex; align-items: center; justify-content: center; border-radius: var(--v-ecke-steuer); background: var(--v-f-schleier-schwarz);
+  color: var(--v-f-schleier-wort); font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); cursor: pointer;
+  opacity: 0; pointer-events: none; transition: opacity var(--v-dauer) var(--v-kurve); }
+button .text { display: inline; }
+button .v-ikon { display: none; }
+button.wort, button:focus-visible { opacity: 1; }
+button.wort { pointer-events: auto; }
+button.wort:hover { color: var(--v-f-flaeche); }
+button:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-flaeche); outline-offset: var(--v-fokus-abstand);
+  box-shadow: 0 0 0 var(--v-fokus-breite) var(--v-f-schleier-schwarz); }
+button.zeichen { width: ${ZEICHEN_KANTE}px; height: ${ZEICHEN_KANTE}px; opacity: 1; }
+button.zeichen .text { display: none; }
+button.zeichen .v-ikon { display: block; }
+button.zeichen.scharf { pointer-events: auto; }
 button[hidden] { display: none; }
-`;
+`);
 
 export interface FreilegenRueckrufe {
   lebt(): boolean;
@@ -96,6 +121,16 @@ export class Freilegen {
   private wahl: SatzWahl | null = null;
   private letzterAbbild = '';
   private lokalAb: (() => void) | null = null;
+  // Aufdecken in zwei Schritten: die Knoepfe der letzten Messung (Element, Knopf, sichtbares und volles Rechteck, Lage des Worts), die gemerkte
+  // Zeigerlage der Maus, der Knopf mit Wort, der Knopf mit Zeichen samt Zeitpunkt des ersten Tipps und der laufende Tipp mit dem Finger.
+  private eintraege: Array<{ el: Element; knopf: HTMLButtonElement; sicht: Rechteck; voll: Rechteck; x: number; y: number }> = [];
+  private abbildKnoepfe: Array<{ id: string; x: number; y: number; w: number; h: number }> = [];
+  private zeiger: { x: number; y: number } | null = null;
+  private wortEl: Element | null = null;
+  private zeichenEl: Element | null = null;
+  private zeichenSeit = 0;
+  private zeichenTimer: ReturnType<typeof setTimeout> | 0 = 0;
+  private tippAb: { punkt: ZeigerPunkt; imHost: boolean; ungueltig: boolean } | null = null;
 
   constructor(private readonly r: FreilegenRueckrufe) {}
 
@@ -142,6 +177,13 @@ export class Freilegen {
     document.addEventListener('fullscreenchange', this.beiBewegung);
     document.addEventListener('transitionend', this.beiBewegung, { capture: true, passive: true });
     document.addEventListener('animationend', this.beiBewegung, { capture: true, passive: true });
+    window.addEventListener('pointermove', this.beiZeigerBewegung, { capture: true, passive: true });
+    window.addEventListener('pointerdown', this.beiTippRunter, { capture: true, passive: true });
+    window.addEventListener('pointerup', this.beiTippHoch, { capture: true, passive: true });
+    window.addEventListener('pointercancel', this.beiTippAbbruch, { capture: true, passive: true });
+    window.addEventListener('blur', this.beiZeigerWeg, { passive: true });
+    document.documentElement.addEventListener('pointerleave', this.beiZeigerWeg, { passive: true });
+    document.documentElement.addEventListener('mouseleave', this.beiZeigerWeg, { passive: true });
     // Verschiebungen ohne Scrollen (nachgeladener Inhalt, einklappender Kopf): Aenderungen im Dokument planen eine neue Messung.
     if (typeof MutationObserver !== 'undefined') {
       this.mo = new MutationObserver(this.beiBewegung);
@@ -176,6 +218,14 @@ export class Freilegen {
     document.removeEventListener('fullscreenchange', this.beiBewegung);
     document.removeEventListener('transitionend', this.beiBewegung, true);
     document.removeEventListener('animationend', this.beiBewegung, true);
+    window.removeEventListener('pointermove', this.beiZeigerBewegung, true);
+    window.removeEventListener('pointerdown', this.beiTippRunter, true);
+    window.removeEventListener('pointerup', this.beiTippHoch, true);
+    window.removeEventListener('pointercancel', this.beiTippAbbruch, true);
+    window.removeEventListener('blur', this.beiZeigerWeg);
+    document.documentElement.removeEventListener('pointerleave', this.beiZeigerWeg);
+    document.documentElement.removeEventListener('mouseleave', this.beiZeigerWeg);
+    this.vergissZeigen();
     window.removeEventListener('scroll', this.beiBewegung, true);
     window.removeEventListener('resize', this.beiBewegung);
     document.removeEventListener('visibilitychange', this.beiSicht);
@@ -189,6 +239,8 @@ export class Freilegen {
     this.kandidaten.clear();
     this.sichtbar.clear();
     this.knoepfe.clear();
+    this.eintraege = [];
+    this.abbildKnoepfe = [];
     this.host?.remove();
     this.host = this.flaeche = null;
     this.schreibeAbbild('');
@@ -261,6 +313,7 @@ export class Freilegen {
 
   private baueHost(): void {
     if (this.host?.isConnected) return;
+    void ladeSchichtSchriften();
     const host = document.createElement('div');
     const wurzel = eigeneWurzel(host);
     const stil = document.createElement('style');
@@ -396,6 +449,7 @@ export class Freilegen {
       }
     }
     const abbild: Array<{ id: string; x: number; y: number; w: number; h: number }> = [];
+    const eintraege: typeof this.eintraege = [];
     for (const g of gewaehlt) {
       const pos = knopfPosition(g.ziel.sicht)!;
       let knopf = this.knoepfe.get(g.ziel.el);
@@ -404,29 +458,180 @@ export class Freilegen {
         this.flaeche.append(knopf);
         this.knoepfe.set(g.ziel.el, knopf);
       }
-      if (knopf) knopf.style.transform = `translate(${Math.round(pos.x)}px, ${Math.round(pos.y)}px)`;
-      abbild.push({ id: g.ziel.el.id, x: Math.round(pos.x), y: Math.round(pos.y), w: KNOPF_BREITE, h: KNOPF_HOEHE });
+      const x = Math.round(pos.x);
+      const y = Math.round(pos.y);
+      if (knopf) eintraege.push({ el: g.ziel.el, knopf, sicht: g.ziel.sicht, voll: g.rechteck, x, y });
+      abbild.push({ id: g.ziel.el.id, x, y, w: KNOPF_BREITE, h: KNOPF_HOEHE });
     }
-    this.schreibeAbbild(JSON.stringify({ knoepfe: abbild, offen: this.offen.size }));
+    this.eintraege = eintraege;
+    this.abbildKnoepfe = abbild;
+    // Die Seite kann unter dem ruhenden Zeiger gerollt sein: mit der gemerkten Zeigerlage neu auswerten, dann Klassen, Lage und Abbild schreiben.
+    this.werteZeiger();
+    this.zeigeZustand();
     if (gewaehlt.length > 0 && performance.now() < this.nachlaufBis) this.plane(); // kurz nach einem Ereignis jedes Bild messen, danach ruhen
   }
 
   private baueKnopf(el: Element): HTMLButtonElement {
     const knopf = document.createElement('button');
     knopf.type = 'button';
-    knopf.textContent = 'Reveal';
+    const text = document.createElement('span');
+    text.className = 'text';
+    text.textContent = 'Reveal';
+    knopf.append(text, baueSchichtZeichen('auge'));
     knopf.setAttribute('aria-label', 'Reveal this picture. Answer Mia’s quiz first.');
     knopf.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
+      // Der erste Tipp darf den Knopf nie ausloesen, auch nicht durch den nachgereichten Klick: ein Zeichen, das noch nicht scharf ist, tut nichts.
+      if (knopf.classList.contains('zeichen') && !knopf.classList.contains('scharf')) return;
+      if (this.zeichenEl === el && tippStand(this.zeichenSeit, performance.now()) !== 'scharf') return;
       void this.klick(el);
     });
     return knopf;
   }
 
+  // ---------- Draufzeigen (Rechner) und Tippen (Handy) ----------
+
+  // Zeichen und Wort weg samt Zeitgeber und Zeigerlage, ohne etwas ins DOM zu schreiben (stoppe raeumt den Rest).
+  private vergissZeigen(): void {
+    this.zeiger = null;
+    this.wortEl = null;
+    this.zeichenEl = null;
+    this.tippAb = null;
+    if (this.zeichenTimer) clearTimeout(this.zeichenTimer);
+    this.zeichenTimer = 0;
+  }
+
+  private loescheZeichen(): void {
+    this.zeichenEl = null;
+    if (this.zeichenTimer) clearTimeout(this.zeichenTimer);
+    this.zeichenTimer = 0;
+  }
+
+  // Der Knopf unter dem Punkt: kleinste Flaeche zuerst, der erste, dessen Flaeche dort wirklich obenauf liegt. Nur aus dem Ergebnis der letzten Messung.
+  private knopfUnter(x: number, y: number): Element | null {
+    const liste = this.eintraege.map((e) => ({ ziel: e, rechteck: e.sicht }));
+    for (const a of unterZeiger(liste, x, y)) {
+      if (this.oben(a.ziel.el, x, y, a.ziel.voll)) return a.ziel.el;
+    }
+    return null;
+  }
+
+  // Aus der gemerkten Zeigerlage der Maus: welcher Knopf traegt das Wort. Solange ein Zeichen steht, zeigt die Maus nichts (es steht hoechstens eines).
+  private werteZeiger(): void {
+    const z = this.zeiger;
+    this.wortEl = z && !this.zeichenEl && this.eintraege.length > 0 ? this.knopfUnter(z.x, z.y) : null;
+  }
+
+  private readonly beiZeigerBewegung = (e: Event): void => {
+    const p = e as PointerEvent;
+    if (!p.isTrusted || !this.an) return;
+    if (p.pointerType !== 'mouse' && p.pointerType !== 'pen') return;
+    this.zeiger = { x: p.clientX, y: p.clientY };
+    this.loescheZeichen(); // die Maus uebernimmt
+    this.werteZeiger(); // sofort und synchron: ein Klick folgt oft ohne Pause auf die Bewegung
+    this.zeigeZustand();
+  };
+
+  // Zeiger verlaesst das Dokument oder das Fenster verliert den Fokus: die Lage ist vergessen, kein Wort. Ein Zeichen vom Finger bleibt.
+  private readonly beiZeigerWeg = (e: Event): void => {
+    if ((e as PointerEvent).pointerType === 'touch') return;
+    if (!this.zeiger && !this.wortEl) return;
+    this.zeiger = null;
+    this.wortEl = null;
+    this.zeigeZustand();
+  };
+
+  private readonly beiTippRunter = (e: Event): void => {
+    const p = e as PointerEvent;
+    if (!p.isTrusted || !this.an || p.pointerType !== 'touch') return;
+    if (!p.isPrimary) {
+      if (this.tippAb) this.tippAb.ungueltig = true; // zweiter Finger dazwischen: kein Tipp
+      return;
+    }
+    this.tippAb = { punkt: { id: p.pointerId, x: p.clientX, y: p.clientY, zeitMs: performance.now() }, imHost: p.target === this.host, ungueltig: false };
+  };
+
+  private readonly beiTippAbbruch = (e: Event): void => {
+    const p = e as PointerEvent;
+    if (!p.isTrusted || p.pointerType !== 'touch') return;
+    if (p.isPrimary) this.tippAb = null; // Rollen bricht ab
+    else if (this.tippAb) this.tippAb.ungueltig = true;
+  };
+
+  private readonly beiTippHoch = (e: Event): void => {
+    const p = e as PointerEvent;
+    if (!p.isTrusted || !this.an || p.pointerType !== 'touch' || !p.isPrimary) return;
+    const ab = this.tippAb;
+    this.tippAb = null;
+    // Auf unserem eigenen Host: das ist der zweite Tipp auf das scharfe Zeichen, den behandelt der Klick des Knopfs.
+    if (!ab || ab.ungueltig || ab.imHost || p.target === this.host) return;
+    if (!istTipp(ab.punkt, { id: p.pointerId, x: p.clientX, y: p.clientY, zeitMs: performance.now() })) return;
+    this.beiTipp(p.clientX, p.clientY);
+  };
+
+  // Erster Tipp: der Knopf unter dem Tipp bekommt das Zeichen (jeder andere verliert es), sonst verschwindet ein gezeigtes Zeichen sofort.
+  private beiTipp(x: number, y: number): void {
+    this.zeiger = null;
+    this.wortEl = null;
+    const el = this.knopfUnter(x, y);
+    if (el) {
+      this.zeichenEl = el;
+      this.zeichenSeit = performance.now();
+      this.planeZeichen();
+    } else {
+      this.loescheZeichen();
+    }
+    this.zeigeZustand();
+  }
+
+  // Ein Zeitgeber fuer beide Wechsel (scharf, weg); er rechnet bei jedem Ablauf neu und stellt sich nach, falls die Uhr noch nicht so weit ist.
+  private planeZeichen(): void {
+    if (this.zeichenTimer) clearTimeout(this.zeichenTimer);
+    this.zeichenTimer = 0;
+    if (!this.zeichenEl) return;
+    const d = performance.now() - this.zeichenSeit;
+    const warte = d < SCHARF_MS ? SCHARF_MS - d : ZEIGE_MS - d;
+    this.zeichenTimer = setTimeout(() => {
+      this.zeichenTimer = 0;
+      this.zeigeZustand();
+      this.planeZeichen();
+    }, Math.max(1, Math.ceil(warte) + 1));
+  }
+
+  // Klassen, Lage und Abbild nach dem Stand von Wort und Zeichen. Idempotent und ohne Messung.
+  private zeigeZustand(): void {
+    if (this.zeichenEl && (tippStand(this.zeichenSeit, performance.now()) === 'weg' || !this.eintraege.some((e) => e.el === this.zeichenEl))) this.loescheZeichen();
+    const stand = this.zeichenEl ? tippStand(this.zeichenSeit, performance.now()) : 'weg';
+    let zeigt: { id: string; art: 'wort' | 'zeichen'; scharf: boolean; x: number; y: number; w: number; h: number } | null = null;
+    for (const e of this.eintraege) {
+      const istZ = e.el === this.zeichenEl;
+      const istW = !istZ && e.el === this.wortEl;
+      const scharf = istZ && stand === 'scharf';
+      const vorher = e.knopf.className;
+      e.knopf.classList.toggle('wort', istW);
+      e.knopf.classList.toggle('zeichen', istZ);
+      e.knopf.classList.toggle('scharf', scharf);
+      // Firefox prueft das Ziel eines Klicks gegen den zuletzt verarbeiteten Stil: ohne Stil-Auswertung gleich hier traefe ein Klick, der ohne Pause auf die
+      // Bewegung folgt, noch den alten `pointer-events`. Eine Stil-Auswertung (kein Layout) bringt den neuen Stand sofort in die Trefferpruefung.
+      if (e.knopf.className !== vorher) void getComputedStyle(e.knopf).pointerEvents;
+      // Das Zeichen sitzt um dieselbe Mitte wie das Wort.
+      const links = istZ ? e.x + (KNOPF_BREITE - ZEICHEN_KANTE) / 2 : e.x;
+      const oben = istZ ? e.y + (KNOPF_HOEHE - ZEICHEN_KANTE) / 2 : e.y;
+      const lage = `translate(${Math.round(links)}px, ${Math.round(oben)}px)`;
+      if (e.knopf.style.transform !== lage) e.knopf.style.transform = lage; // nur schreiben, wenn sich etwas aendert (Mausbewegungen rufen das oft)
+      if (istZ) zeigt = { id: e.el.id, art: 'zeichen', scharf, x: Math.round(links), y: Math.round(oben), w: ZEICHEN_KANTE, h: ZEICHEN_KANTE };
+      else if (istW) zeigt = { id: e.el.id, art: 'wort', scharf: false, x: e.x, y: e.y, w: KNOPF_BREITE, h: KNOPF_HOEHE };
+    }
+    this.schreibeAbbild(JSON.stringify({ knoepfe: this.abbildKnoepfe, offen: this.offen.size, zeigt }));
+  }
+
   private async klick(el: Element): Promise<void> {
     if (this.riegelOffen || !this.an) return;
     this.riegelOffen = true;
+    this.wortEl = null;
+    this.loescheZeichen();
+    this.zeigeZustand();
     this.plane();
     let erg: 'geloest' | 'pause' | 'abgebrochen' = 'abgebrochen';
     const abbruch = new AbortController();

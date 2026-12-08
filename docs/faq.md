@@ -7,10 +7,10 @@ The questions I hear most, with the quickest way out.
 
 That’s often me doing my job: I cover more than I need to. To let more through:
 
-- Move **Mia’s mood** in my popup toward **Relaxed**. Borderline pictures get through then.
+- Move **How strict I am** in my popup toward **Relaxed**. Borderline pictures get through then.
 - Switch off zones you don’t care about under **Zones**.
 - Some sites refuse when I load a picture a second time to check it. Those pictures stay covered, on purpose. In Firefox, some streamed videos stay blurred for the same reason.
-- **Strict** hides the whole page until I’ve checked it. Switch it off if pages feel slow.
+- **Hide pages until checked** hides the whole page until I’ve checked it. Switch it off if pages feel slow.
 
 ### A site looks broken
 
@@ -19,7 +19,7 @@ Open my popup on that site and tap **Leave this site alone**, then reload the pa
 ### Adding a site I should leave alone
 
 - **From the site:** my popup, **Leave this site alone**. Subdomains are included.
-- **By hand:** **All settings**, tab **What I cover**, **Sites I leave alone**, type the address, **Add**.
+- **By hand:** **All settings**, **Where I watch**, **Sites I leave alone**, type the address, **Add**.
 
 **Let Mia back on this site** in the popup, or **Remove** in the settings, undoes it. Banks, mail, payment pages and the like are on my fixed never-touch list already.
 
@@ -42,14 +42,14 @@ The entry hides until you unlock it: **Settings**, **About Firefox**, tap the Fi
 
 ### Switching off my ads
 
-**All settings**, **Mia’s control**, switch off **My ads**. Since version 0.9.0 they’re off until you answer **Yes, show them** when I ask “Show my ads?” in the **Mia Pack** section, at the top of **Set me up**, or in my popup.
+**All settings**, **Mia’s extras**, switch off **My ads**. Since version 0.9.0 they’re off until you answer **Yes, show them** when I ask “Show my ads?” in the **Mia Pack** section, at the top of **Set me up**, or in my popup.
 
 ### Deleting my data
 
-- **The pack:** **Pack and sound**, **Remove Mia Pack**.
+- **The pack:** **Mia Pack**, **Remove Mia Pack**.
 - **The counter:** **Mia’s Ledger**, **Clear my ledger**.
 - **Everything at once:** [uninstall me](uninstall.md). All I stored in your browser goes with me.
 
 ### Still stuck
 
-Come to my Discord: [discord.gg/2C8YAwDkat](https://discord.gg/2C8YAwDkat). Tell me your browser and its version, my version (**All settings**, tab **About**), the site, and what happened. Leave out anything private.
+Come to my Discord: [discord.gg/2C8YAwDkat](https://discord.gg/2C8YAwDkat). Tell me your browser and its version, my version (**All settings**, **About and help**), the site, and what happened. Leave out anything private.

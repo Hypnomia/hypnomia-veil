@@ -1,8 +1,25 @@
-// Einstellungsseite, Grundeinstellungen (Session 11, Auftrag S, Entscheidung 133): Status und Pause, Stimmung, Zonen, Stil und Strict.
-// Dieselben Einstellungen wie im Popup, derselbe Speicher (src/einstellungen.ts); beide Seiten zeigen nach einer Aenderung denselben Stand.
+// Einstellungsseite, Grundeinstellungen (Session 11, Auftrag S, Entscheidung 133; E9d): Zustand und Pause im einen klebenden Kopf, Stimmung, Zonen, Stil, "Hide pages until checked",
+// Eye bar und Videos. Dieselben Einstellungen wie im Popup, derselbe Speicher (src/einstellungen.ts); beide Seiten zeigen nach einer Aenderung denselben Stand.
 // Texte nur per textContent.
 import { STANDARD, beiEinstellungsAenderung, ladeEinstellungen, waehleCustom, waehlePreset, type Einstellungen, type VideoModus } from '../../src/einstellungen';
-import { HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_KEINE_WOERTER, HINWEIS_WORT_OHNE_PACK, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
+import {
+  EYE_BAR_TEXT,
+  EYE_BAR_TITEL,
+  HINWEIS_FACE_EIN,
+  HINWEIS_KEIN_GESICHT,
+  HINWEIS_KEINE_WOERTER,
+  HINWEIS_WORT_OHNE_PACK,
+  NAME_STRICT,
+  NAME_VIDEO,
+  VIDEO_WAHL_GANZ,
+  VIDEO_WAHL_ZONEN,
+  stimmungsWort,
+} from '../../src/oberflaeche/gemeinsam';
+import { baueAuswahl } from '../../src/oberflaeche/bausteine/bausteine';
+import { baueZeichen, baueZustand } from '../../src/oberflaeche/bausteine/rose';
+import { haengeSchalter } from './schalter-ort';
+import { TEXT as EINSTIEG_TEXT } from '../../src/einstieg/texte';
+import { PAUSE_KNOPF_AUS, PAUSE_KNOPF_AN, ZUSTAND_AN, ZUSTAND_PAUSE } from './uebersicht-texte';
 import { waehleStilHinweise, waehleZonenHinweis } from '../../src/oberflaeche/hinweise';
 import { beobachteGesichter, type GesichterStand } from '../../src/oberflaeche/gesichter-status';
 import { baueKarten } from '../../src/oberflaeche/presets-ansicht';
@@ -17,6 +34,7 @@ import { speichere } from './grund-speichern';
 import { haengeStufenwahl } from './bedienung-stufen';
 import { horcheAufVerworfen, zeichneZonenBedienung, zonenVerworfenSichtbar, zonenwahlHandle } from './bedienung-zonen';
 import { STIMMUNG_STUFEN, STIMMUNG_TEXTE } from './bedienung-texte';
+import { videoAusWahl } from './grund-regeln';
 import { PACK_SPEICHER_SCHLUESSEL, istFreigeschaltet, ladePackKurz, kurzAusRoh, type PackKurz } from '../../src/pack/vertrag';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -26,13 +44,44 @@ function el<T extends HTMLElement>(id: string): T {
 }
 
 const statusZeile = el<HTMLParagraphElement>('status');
+// E9d: EIN Pause-Knopf im klebenden Kopf (die zweite kleine Leiste mit #pause-leiste entfaellt) und der Zustand daneben (baueZustand).
 const pauseKnopf = el<HTMLButtonElement>('pause');
-// Fund 5 und 29: derselbe Knopf in der klebenden Leiste, gleicher Weg, gleiche Woerter.
-const pauseLeiste = el<HTMLButtonElement>('pause-leiste');
+const zustand = baueZustand({ stand: 'an', text: ZUSTAND_AN });
+el('zustand-ort').replaceChildren(zustand.wurzel);
 const stimmungWert = el<HTMLOutputElement>('stimmung-wert');
-const strict = el<HTMLInputElement>('strict');
-const videoSchalter = el<HTMLInputElement>('video-zonen');
-const augenbalkenSchalter = el<HTMLInputElement>('augenbalken');
+// Satzanfang gross wie in der Vorlage, sonst unveraenderte Hinweise der heutigen Schalter.
+const gross = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+// Die drei Bedienelemente des Grundstands: zwei Schalter (haengeSchalter, der Knopf traegt die Kennung des alten Kontrollkaestchens) und die Auswahl der Videos.
+// Der Schreibweg bleibt derselbe: jede Aenderung geht ueber `aendere` auf den frisch geladenen Stand.
+const strict = haengeSchalter('strict', {
+  titel: NAME_STRICT,
+  hinweis: gross(EINSTIEG_TEXT.strictText), // ein Satz fuer Interview, Popup und Seite (A88), hier nur mit grossem Anfang
+  beiAenderung: (an) => void aendere(() => ({ strict: an })),
+});
+// Eye bar (E4c): ein eigener Schalter unter dem Stilraster, kein Stil. Er aendert nur sich selbst; Stil und Zonen-Schalter bleiben, wie sie sind.
+const augenbalkenSchalter = haengeSchalter('augenbalken', {
+  titel: EYE_BAR_TITEL,
+  hinweis: gross(EYE_BAR_TEXT),
+  beiAenderung: (an) => void aendere(() => ({ augenbalken: an })),
+});
+// Videos (E9d): die Auswahl ersetzt den Schalter "Only the naughty bits in videos"; gespeichert wird wie heute `video: 'zonen' | 'ganz'`.
+export const VIDEO_HINWEIS = 'Only the spots covers just the naughty bits, in your Look (a bit more battery). The whole video covers all of it.';
+const videoWahl = baueAuswahl({
+  titel: NAME_VIDEO,
+  hinweis: VIDEO_HINWEIS,
+  optionen: [
+    { wert: 'zonen', text: VIDEO_WAHL_ZONEN },
+    { wert: 'ganz', text: VIDEO_WAHL_GANZ },
+  ],
+  wert: 'zonen',
+  beiAenderung: (wert) => {
+    // Sichere Seite wie beim alten Schalter: die Regel steht in grund-regeln.ts (alles, was nicht genau `zonen` ist, deckt das ganze Video).
+    const video: VideoModus = videoAusWahl(wert);
+    void aendere(() => ({ video }));
+  },
+});
+videoWahl.auswahl.id = 'video-zonen';
+el('video-zeile').replaceChildren(videoWahl.element);
 const stilHinweis = el<HTMLParagraphElement>('stil-hinweis');
 const packHinweisZeile = el<HTMLParagraphElement>('preset-pack-hinweis');
 const zonenHinweisZeile = el<HTMLParagraphElement>('zonen-hinweis');
@@ -48,6 +97,7 @@ const karten = baueKarten(el<HTMLDivElement>('preset-karten'), {
   labelId: 'stil-titel',
   // Wechsel auf ein Preset mit Mias Gesicht schaltet Face ein (waehlePreset); dann steht ein kurzer Hinweis da, bis ein anderes Preset gewaehlt wird.
   mitCustom: true,
+  demo: true,
   beiTipp: () => beendeSchau(),
   // Die Wahl einer freien Karte beendet die Schau (B8 d). Gesperrte Karten sind nicht waehlbar: ihr eigenes Bedienelement startet die Schau, gespeichert wird nichts.
   beiSchau: (preset, ausloeser) => {
@@ -199,7 +249,9 @@ function zeichnePreset(e: Einstellungen): void {
   faceHinweisZeile.textContent = ft;
   keinGesichtZeile.hidden = art !== 'kein-gesicht';
   keinGesichtZeile.textContent = art === 'kein-gesicht' ? HINWEIS_KEIN_GESICHT : '';
-  const packText = art === 'pack' ? sh.gewoehnlich!.text : '';
+  // R6: der Satz "You keep this style ..." steht genau einmal, unter der angehakten Karte (`karten.bleibtSatz`, nur mit `demo`); hier nur, wenn die Karten ihn nicht zeigen.
+  const packText0 = art === 'pack' ? sh.gewoehnlich!.text : '';
+  const packText = karten.bleibtSatz && !karten.bleibtSatz.hidden && packText0 === karten.bleibtSatz.textContent ? '' : packText0;
   packHinweisZeile.textContent = packText;
   packHinweisZeile.hidden = packText === '';
   zeichneZonenHinweis();
@@ -269,18 +321,23 @@ function zeichne(e: Einstellungen, erzwingen = false): void {
   // Nur bei geaendertem Text setzen, sonst sagt der Screenreader (aria-live) bei jedem Klick den Status neu an.
   const status = statusText(e);
   if (statusZeile.textContent !== status) statusZeile.textContent = status;
-  for (const knopf of [pauseKnopf, pauseLeiste]) {
-    knopf.textContent = e.pause ? 'Let Mia back in' : 'Pause Mia';
-    knopf.setAttribute('aria-pressed', String(e.pause));
-  }
+  // Zustand im Kopf und der eine Knopf (voll gefuellt, aria-pressed); der Text des Knopfs bleibt "Pause Mia" oder "Let Mia back in".
+  // Der Zustand ist ein Ansagefeld (role=status): nur bei einem Wechsel setzen, sonst sagt das Lesegeraet ihn bei jeder Aenderung neu an.
+  const zustandNeu = e.pause ? 'pause' : 'an';
+  if (zustand.wurzel.dataset.stand !== zustandNeu) zustand.setze(zustandNeu, e.pause ? ZUSTAND_PAUSE : ZUSTAND_AN);
+  const knopfText = document.createElement('span');
+  knopfText.className = 'v-knopf-text';
+  knopfText.textContent = e.pause ? PAUSE_KNOPF_AN : PAUSE_KNOPF_AUS;
+  pauseKnopf.replaceChildren(baueZeichen(e.pause ? 'spiel' : 'pause', true), knopfText);
+  pauseKnopf.setAttribute('aria-pressed', String(e.pause));
 
   stimmungWahl.zeichne(e, erzwingen);
   zeigeStimmung(e.schwelle);
 
   zeichnePreset(e);
-  videoSchalter.checked = e.video === 'zonen';
-  augenbalkenSchalter.checked = e.augenbalken;
-  strict.checked = e.strict;
+  videoWahl.setze(videoAusWahl(e.video));
+  augenbalkenSchalter.setze(e.augenbalken);
+  strict.setze(e.strict);
 
   // F1 und F2: Zonenwahl und Kleidungsfrage lesen denselben gespeicherten Stand; nach jedem Zeichnen werden beide neu gezeichnet.
   zeichneZonenBedienung(e, el('zonen-ort'), el('kleidung-ort'), zeichne);
@@ -304,93 +361,75 @@ function pausiere(): void {
   void browser.runtime.sendMessage({ ziel: 'hintergrund', typ: 'pause', an }).catch(() => aendere(() => ({ pause: an })));
 }
 pauseKnopf.addEventListener('click', pausiere);
-pauseLeiste.addEventListener('click', pausiere);
-
-videoSchalter.addEventListener('change', () => {
-  const video: VideoModus = videoSchalter.checked ? 'zonen' : 'ganz';
-  void aendere(() => ({ video }));
-});
-
-// Eye bar (E4c): ein eigener Schalter unter dem Stilraster, kein Stil. Er aendert nur sich selbst; Stil und Zonen-Schalter bleiben, wie sie sind.
-augenbalkenSchalter.addEventListener('change', () => {
-  const an = augenbalkenSchalter.checked;
-  void aendere(() => ({ augenbalken: an }));
-});
-
-strict.addEventListener('change', () => {
-  const an = strict.checked;
-  void aendere(() => ({ strict: an }));
-});
 
 // ---------- Start ----------
 
-// Fund 4 und 6: die klebende Leiste (auch mit Fehlersatz oder auf zwei Zeilen) verdeckt nichts, was angesprungen oder fokussiert wird.
-// E4f (F1): die Leiste hat keine Hoehe im Fluss, die Hoehe der Karte darin (0, solange sie verborgen ist) ist die Hoehe der klebenden Leiste.
-// J10: der Beobachter des grossen Pause-Knopfs (unten) wird neu angelegt, wenn sich die stabile Hoehe der Karte aendert.
-let beobachtePause: (abzug: number) => void = () => {};
-const leiste = document.querySelector<HTMLElement>('#leiste .leiste-karte');
-if (leiste && typeof ResizeObserver !== 'undefined') {
-  // E4d1: schmal klebt die Reiterzeile unter der Leiste; beide zusammen verdecken nichts, was angesprungen oder fokussiert wird.
+// Fund 4 und 6, E9d: der eine klebende Kopf (auch mit Fehlersatz oder auf zwei Zeilen) verdeckt nichts, was angesprungen oder fokussiert wird. Gemessen werden zwei CSS-Eigenschaften
+// an der Wurzel: `--kopf-hoehe` (Hoehe des klebenden Kopfbands #leiste in Pixeln; Reiterzeile und Vorschau kleben darunter) und `--polster-oben` (Kopf plus die klebende Reiterzeile
+// unter 700 px plus 8 Pixel). Das Seiten-CSS nimmt `--polster-oben` als `scroll-margin-top` der Elemente (nicht als `scroll-padding-top`: Firefox gilt ein Element, das noch im Fenster liegt,
+// sonst als sichtbar und scrollt nicht, auch wenn der Kopf darauf liegt). reiter.ts liest `--polster-oben` ebenfalls.
+const kopfBand = document.getElementById('leiste');
+if (kopfBand && typeof ResizeObserver !== 'undefined') {
   const reiterLeiste = document.getElementById('sprung');
-  // Die Karte erscheint erst, wenn die Seite gescrollt hat (Pause ausser Bild). Reiterzeile und Polster rechnen darum immer mit ihrer Hoehe: mindestens die
-  // Hoehe der Karte mit dem Pause-Knopf (Fingerziel, Polster, Rand, wie --leiste-hoehe in reiter.css), mehr, wenn sie mit Fehlersatz hoeher ist. So bewegt
-  // sich die Reiterzeile nicht, wenn die Karte erscheint, und ein Sprung zu einem Element scrollt nie so weit, dass die Karte danach etwas verdeckt.
-  const fingerziel = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--v-fingerziel')) || 44;
-  const karteGrund = fingerziel + 18;
   const setzePolster = (): void => {
-    // J1: steht ein Fehlersatz, ist die Karte ohne die kleine Pause nur so hoch wie der Satz (die leere Zeile entfaellt), mit ihr eine Zeile (Fingerziel plus 8 px Abstand) hoeher.
-    // Gerechnet wird immer mit der hoeheren Karte: die kleine Pause erscheint beim Scrollen, und Sprung, Fokus und Polster duerfen sich dabei nicht verschieben.
-    const meldung = document.getElementById('speicher-meldung');
-    const meldungDa = !!meldung && !meldung.hidden;
-    const zeile = leiste.querySelector<HTMLElement>('.leiste-zeile');
-    const zeileHoehe = pauseLeiste.hidden || !zeile ? fingerziel : zeile.getBoundingClientRect().height;
-    const extra = zeileHoehe + 8;
-    const jetzt = Math.ceil(leiste.getBoundingClientRect().height);
-    const voll = jetzt + (meldungDa && pauseLeiste.hidden ? extra : 0);
-    const karteHoehe = Math.max(voll, karteGrund);
-    document.documentElement.style.setProperty('--leiste-hoehe', `${karteHoehe}px`);
-    // J11: oben haelt die Seite nur so viel Platz frei, wie die Karte dort (ohne kleine Pause) hoch ist; waechst die Karte beim Scrollen, liegt sie nur ueber dem Inhalt, nichts springt.
-    const oben = meldungDa ? Math.max(0, jetzt - (pauseLeiste.hidden ? 0 : extra)) : 0;
-    document.documentElement.style.setProperty('--karte-platz', `${oben}px`);
-    // Ohne Fehlersatz liegt die Karte nur da, wenn der kleine Knopf sichtbar ist: dann ist der grosse nicht ganz im Bild, es gibt nichts abzuziehen.
-    beobachtePause(meldungDa ? karteHoehe : 0);
-    const reiterKlebt = !!reiterLeiste && getComputedStyle(reiterLeiste).position === 'sticky' && matchMedia('(max-width: 600px)').matches;
+    // Unter 700 px klebt nur die Zeile mit Zustand und Pause: das Kopfband hat dort einen negativen `top` (die Markenzeile rollt weg). Gezaehlt wird,
+    // was nach dem Rollen stehen bleibt: Hoehe plus dieser Versatz.
+    const oben = parseFloat(getComputedStyle(kopfBand).top);
+    const kopf = Math.ceil(kopfBand.getBoundingClientRect().height + (Number.isFinite(oben) && oben < 0 ? oben : 0));
+    const reiterKlebt = !!reiterLeiste && getComputedStyle(reiterLeiste).position === 'sticky' && matchMedia('(max-width: 699.98px)').matches;
     const reiterHoehe = reiterKlebt ? Math.ceil(reiterLeiste.getBoundingClientRect().height) : 0;
-    // E4f (F4, H-f): Sprungziele und Fokus rutschen nicht unter die klebenden Elemente. Als `scroll-margin-top` (style.css) statt als `scroll-padding-top` der Seite:
-    // Firefox gilt ein Element, das noch im Fenster liegt, sonst als sichtbar und scrollt nicht, auch wenn Karte oder Reiterzeile darauf liegt.
-    document.documentElement.style.setProperty('--polster-oben', `${karteHoehe + reiterHoehe + 8}px`);
+    document.documentElement.style.setProperty('--kopf-hoehe', `${kopf}px`);
+    document.documentElement.style.setProperty('--polster-oben', `${kopf + reiterHoehe + 8}px`);
   };
   const polsterBeobachter = new ResizeObserver(setzePolster);
-  polsterBeobachter.observe(leiste);
+  polsterBeobachter.observe(kopfBand);
   if (reiterLeiste) polsterBeobachter.observe(reiterLeiste);
   setzePolster();
 }
 
-// Runde 3, N6: der Pause-Knopf der Leiste nur, wenn der grosse Knopf oben nicht im Bild ist (zwei gleiche Knoepfe auf einmal verwirren).
-// (E4d1: die Markierung des Chips unter der Leiste entfaellt, der gewaehlte Reiter traegt aria-selected, reiter.ts.)
-if (typeof IntersectionObserver !== "undefined") {
-  // Lesung Runde 3, Nr. 2 und 6: verborgen nur, solange der grosse Knopf GANZ im Bild ist (sonst waere Pause in einem schmalen
-  // Scrollbereich kaum erreichbar); hat der kleine Knopf den Fokus, wandert er auf den grossen.
-  // J10: bei stehendem Fehlersatz heisst "im Bild" ganz unterhalb der festen Karte (stabile Hoehe `--leiste-hoehe`), nicht nur im Fenster; sonst gaebe es einen Scrollweg, auf dem der grosse
-  // Knopf unter der Karte liegt und die kleine Pause verborgen ist.
-  let pauseBeobachter: IntersectionObserver | null = null;
-  let beobachtetHoehe = -1;
-  beobachtePause = (abzug: number): void => {
-    if (abzug === beobachtetHoehe) return;
-    beobachtetHoehe = abzug;
-    pauseBeobachter?.disconnect();
-    pauseBeobachter = new IntersectionObserver(
-      (e) => {
-        const ganz = (e[e.length - 1]?.intersectionRatio ?? 1) >= 0.99;
-        if (ganz && document.activeElement === pauseLeiste) pauseKnopf.focus();
-        pauseLeiste.hidden = ganz;
-      },
-      { threshold: [0, 0.5, 0.99, 1], rootMargin: `-${abzug}px 0px 0px 0px` },
-    );
-    pauseBeobachter.observe(pauseKnopf);
-  };
-  beobachtePause(0);
-}
+// Fokus und klebende Leisten. Zwei Lagen holt der Browser nicht von selbst herein:
+// 1. Unter 700 px rollt die Markenzeile des Kopfs weg (negativer `top` des Kopfbands). Bekommt dort etwas den Fokus (Hilfe), waehrend die Seite weiter unten steht, laege der Fokus
+//    ausserhalb des Bildes: ein klebendes Element holt der Browser nicht herein. Die Seite rollt dann an den Anfang, wie bei einem Kopf, der nicht klebt.
+// 2. Ein Ziel, das mit der Tab-Taste den Fokus bekommt und noch im Fenster, aber teils unter dem klebenden Kopf oder der klebenden Reiterzeile liegt: Firefox haelt es fuer sichtbar und
+//    rollt nicht (`scroll-margin-top` wirkt nur, wenn gerollt wird). Die Seite rollt dann so weit, dass es mit dem Polster unter den Leisten steht. Das gilt nur fuer Schritte mit der
+//    Tab-Taste: setzt die Seite den Fokus selbst (`focus({ preventScroll: true })`, etwa auf den Titel der Pack-Karte), rollt hier nichts.
+// Geprueft wird sofort und noch einmal nach dem eigenen Rollen des Browsers (Firefox rollt erst nach den Fokus-Ereignissen und zentriert das Ziel), ausgeloest vom Fokuswechsel
+// und vom Loslassen der Tab-Taste. Fenster (dialog) liegen ueber der Seite und zaehlen nicht.
+const TAB_FRIST_MS = 400; // so lange nach dem Druck der Tab-Taste gilt ein Fokuswechsel als Schritt der Tastatur
+let tabGedrueckt = Number.NEGATIVE_INFINITY;
+const holeFokusHerein = (): void => {
+  const ziel = document.activeElement;
+  if (!kopfBand || !(ziel instanceof HTMLElement) || ziel === document.body || ziel.closest('dialog')) return;
+  const r = ziel.getBoundingClientRect();
+  if (kopfBand.contains(ziel)) {
+    // Schwelle ein Pixel: die Zeile mit Zustand und Pause klebt genau an der Fensterkante, ein Bruchteil eines Pixels dort ist kein Grund zu rollen.
+    if (r.top < -1) window.scrollTo(0, 0);
+    return;
+  }
+  const reiterLeiste = document.getElementById('sprung');
+  if (reiterLeiste?.contains(ziel) || performance.now() - tabGedrueckt > TAB_FRIST_MS) return;
+  // Ab 1200 px rollt die Vorschau-Spalte selbst (reiter.css): ein Ziel darin holt der Browser in der Spalte herein, die Seite bleibt stehen
+  const spalte = ziel.closest('.vorschau-spalte');
+  if (spalte && getComputedStyle(spalte).overflowY !== 'visible') return;
+  const reiterKlebt = !!reiterLeiste && getComputedStyle(reiterLeiste).position === 'sticky' && matchMedia('(max-width: 699.98px)').matches;
+  const unten = Math.max(kopfBand.getBoundingClientRect().bottom, reiterKlebt ? reiterLeiste.getBoundingClientRect().bottom : 0);
+  if (r.top >= unten - 0.5) return;
+  const polster = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--polster-oben'));
+  window.scrollBy(0, r.top - (Number.isFinite(polster) ? polster : unten + 8));
+};
+const pruefeFokusLage = (): void => {
+  holeFokusHerein();
+  requestAnimationFrame(holeFokusHerein);
+  setTimeout(holeFokusHerein, 0);
+};
+document.addEventListener('focusin', pruefeFokusLage);
+// Capture-Phase: auch wenn ein Teil der Seite die Taste selbst behandelt, zaehlt der Druck
+document.addEventListener('keydown', (ereignis) => {
+  if (ereignis.key === 'Tab') tabGedrueckt = performance.now();
+}, true);
+document.addEventListener('keyup', (ereignis) => {
+  if (ereignis.key === 'Tab') pruefeFokusLage();
+}, true);
 
 const abmelden = beiEinstellungsAenderung(zeichne);
 const horcher = (aenderungen: Record<string, { newValue?: unknown }>, bereich: string): void => {

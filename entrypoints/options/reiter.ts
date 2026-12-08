@@ -1,38 +1,81 @@
-// Einstellungsseite, Reiter (Phase 11 E4d1, Entscheidungen 245 und 279): baut die Reiterleiste (tablist mit sieben tab) ueber die Panels aus index.html
-// und haelt Reiter, Adresse und Sichtbarkeit zusammen. Alle Panels stehen beim Laden vollstaendig im Dokument, nicht gewaehlte sind nur mit
+// Einstellungsseite, Bereiche (Phase 11 E4d1, Entscheidungen 245 und 279; E9d): baut die Reiterleiste (tablist mit acht tab) mit `baueReiterleiste` aus den Bausteinen
+// der Gestalt Rose und haelt Reiter, Adresse und Sichtbarkeit zusammen. Alle Panels stehen beim Laden vollstaendig im Dokument, nicht gewaehlte sind nur mit
 // `hidden` ausgeblendet. Das Oeffnen der Seite und jeder Wechsel schreiben NICHTS in den Speicher (nur der Anker der Adresse aendert sich).
 // Pfeile, Pos1 und Ende bewegen nur den Fokus (wie in jeder Gruppe der Bausteine); gewaehlt wird mit Klick, Leertaste oder Eingabe.
+// Der Text jedes Reiters ist genau der Name des Bereichs; ein Unterwert (Ledger: "Today 12", About and help: die Version) steht als Geschwister `span.nav-wert` neben dem Knopf.
 import './reiter.css';
-import { REITER, STANDARD_REITER, ankerFuerReiter, type ReiterId } from './reiter-daten';
+import { baueReiterleiste } from '../../src/oberflaeche/bausteine/rose';
+import { NAV_FUSS, NAV_OBEN, REITER, STANDARD_REITER, ankerFuerReiter, type ReiterId } from './reiter-daten';
 
 const nav = document.getElementById('sprung');
-const liste = document.createElement('div');
+
+// Die Leiste in der Lage "seite" (Pfeil hoch und runter, Pos1, Ende macht der Baustein; Pfeil links und rechts kommen unten dazu, wie bisher).
+const leiste = baueReiterleiste({
+  etikett: 'Settings',
+  lage: 'seite',
+  reiter: REITER.map((r) => ({ kennung: r.id, text: r.name, zeichen: r.zeichen })),
+  gewaehlt: STANDARD_REITER,
+  beiWahl: (k) => waehle(k as ReiterId),
+});
+const liste = leiste.wurzel;
 liste.id = 'reiter-liste';
-liste.setAttribute('role', 'tablist');
-liste.setAttribute('aria-label', 'Settings');
 nav?.append(liste);
 
 const tabs = new Map<ReiterId, HTMLButtonElement>();
 const panels = new Map<ReiterId, HTMLElement>();
-for (const r of REITER) {
-  const tab = document.createElement('button');
-  tab.type = 'button';
+const knoepfe = [...liste.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+REITER.forEach((r, i) => {
+  const tab = knoepfe[i]!;
   tab.id = `reiter-${r.id}`;
-  tab.className = 'reiter-tab';
-  tab.setAttribute('role', 'tab');
   tab.setAttribute('aria-controls', `panel-${r.id}`);
-  tab.textContent = r.name;
   tab.dataset.reiter = r.id;
+  if (r.kurz) tab.dataset.kurz = r.kurz;
   tabs.set(r.id, tab);
   const panel = document.getElementById(`panel-${r.id}`);
   if (panel) panels.set(r.id, panel);
-  liste.append(tab);
+});
+
+// Unterwerte als Geschwister neben dem Knopf (nicht im Knopf, nicht role=tab); der Knopf verweist per aria-describedby darauf.
+function navWert(id: ReiterId, kennung: string, text: string): HTMLSpanElement {
+  const s = document.createElement('span');
+  s.className = 'nav-wert';
+  s.id = kennung;
+  s.textContent = text;
+  s.hidden = text === '';
+  tabs.get(id)?.setAttribute('aria-describedby', kennung);
+  return s;
 }
+const wertLedger = navWert('ledger', 'nav-wert-ledger', ''); // uebersicht.ts setzt "Today <n>"
+let version = '';
+try {
+  version = `v${browser.runtime.getManifest().version}`;
+} catch {
+  version = '';
+}
+const wertUeber = navWert('ueber', 'nav-wert-ueber', version);
+
+// Overview steht oben abgesetzt (ein Trenner danach), Ledger und About and help am Fuss der Navigation.
+const trenner = document.createElement('div');
+trenner.className = 'nav-trenner';
+trenner.setAttribute('role', 'presentation');
+trenner.setAttribute('aria-hidden', 'true');
+tabs.get(NAV_OBEN)?.after(trenner);
+const fuss = document.createElement('div');
+fuss.className = 'nav-fuss';
+// Fuer Lesegeraete ist der Rahmen durchsichtig: die Reiter darin bleiben Kinder der Reiterliste (der Wert daneben beschreibt seinen Reiter, siehe navWert).
+fuss.setAttribute('role', 'presentation');
+for (const id of NAV_FUSS) {
+  const tab = tabs.get(id);
+  if (tab) fuss.append(tab, id === 'ledger' ? wertLedger : wertUeber);
+}
+liste.append(fuss);
 
 let gewaehlt: ReiterId = STANDARD_REITER;
 
+// Unter 700 px ist die Leiste eine waagrecht schiebbare Zeile unter dem Kopf (Handy, E9d 2.7).
+const SCHMAL = '(max-width: 699.98px)'; // wie das CSS: schmal ist width < 700px, bei genau 700 gilt die Rechner-Lage
 function schmal(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(max-width: 600px)').matches;
+  return typeof matchMedia === 'function' && matchMedia(SCHMAL).matches;
 }
 
 // Schmal ist die Leiste eine waagrecht schiebbare Zeile: der gewaehlte Reiter wird hineingeholt, ohne die Seite zu bewegen.
@@ -42,7 +85,7 @@ function holeTabInsBild(tab: HTMLElement): void {
   liste.scrollLeft = Math.max(0, links);
 }
 
-// Liegen rechts noch Reiter ausserhalb der schiebbaren Zeile, steht data-weiter (der Verlauf am Rand, reiter.css).
+// Liegen rechts noch Reiter ausserhalb der schiebbaren Zeile, steht data-weiter (der Verlauf am Rand, im Seiten-CSS).
 function pruefeRand(): void {
   liste.dataset.weiter = liste.scrollLeft + liste.clientWidth < liste.scrollWidth - 1 ? '1' : '0';
 }
@@ -51,11 +94,7 @@ addEventListener('resize', pruefeRand);
 
 function zeige(id: ReiterId): void {
   gewaehlt = id;
-  for (const [k, tab] of tabs) {
-    const an = k === id;
-    tab.setAttribute('aria-selected', String(an));
-    tab.tabIndex = an ? 0 : -1;
-  }
+  leiste.waehle(id); // aria-selected und der eine Tab-Halt
   for (const [k, panel] of panels) panel.hidden = k !== id;
   const tab = tabs.get(id);
   if (tab) holeTabInsBild(tab);
@@ -95,38 +134,28 @@ function waehle(id: ReiterId): void {
     if (location.hash !== neu) history.pushState(null, '', neu);
     zeige(id);
   }
-  // Steht die Seite unterhalb des Anfangs der Reiter, geht sie an den Anfang des Inhalts, damit er nicht von oben abgeschnitten steht. "Unterhalb" heisst: weniger Platz
-  // als die klebende Karte braucht (`--polster-oben`, grund.ts), nicht erst ueber dem Fensterrand: nach dem Wechsel auf einen kuerzeren Reiter klemmt der Browser die
-  // Scrollstelle, und der Inhalt kann dann mit der Ueberschrift unter der Karte stehen (E5: die hoehere Vorschau macht die Seite hoeher und den Fall haeufiger).
+  // Steht die Seite unterhalb des Anfangs des Inhalts, geht sie an den Anfang des Inhalts, damit er nicht von oben abgeschnitten steht. "Unterhalb" heisst: weniger Platz
+  // als der klebende Kopf braucht (`--polster-oben`, grund.ts), nicht erst ueber dem Fensterrand: nach dem Wechsel auf einen kuerzeren Bereich klemmt der Browser die
+  // Scrollstelle, und der Inhalt kann dann mit der Ueberschrift unter dem Kopf stehen.
   const mitte = document.querySelector<HTMLElement>('.reiter-mitte');
   const polster = parseFloat(document.documentElement.style.getPropertyValue('--polster-oben')) || 0;
   if (mitte && mitte.getBoundingClientRect().top < polster) mitte.scrollIntoView({ block: 'start' });
 }
 
-for (const [id, tab] of tabs) tab.addEventListener('click', () => waehle(id));
-
+// Der Baustein bewegt den Fokus mit Pfeil hoch und runter; hier kommen Pfeil links und rechts dazu (wie bisher). Gewaehlt wird noch nichts.
 liste.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
   const reihe = [...tabs.values()];
   const jetzt = reihe.indexOf(document.activeElement as HTMLButtonElement);
   if (jetzt < 0) return;
-  let nach = -1;
-  if (e.key === 'ArrowDown' || e.key === 'ArrowRight') nach = (jetzt + 1) % reihe.length;
-  else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') nach = (jetzt - 1 + reihe.length) % reihe.length;
-  else if (e.key === 'Home') nach = 0;
-  else if (e.key === 'End') nach = reihe.length - 1;
-  if (nach < 0) return;
+  const nach = e.key === 'ArrowRight' ? (jetzt + 1) % reihe.length : (jetzt - 1 + reihe.length) % reihe.length;
   e.preventDefault();
-  // Der Fokus wandert; der Tab-Halt wandert mit (ein Tab-Druck verlaesst die Leiste an dieser Stelle), gewaehlt wird noch nichts.
   for (const t of reihe) t.tabIndex = t === reihe[nach] ? 0 : -1;
   reihe[nach]!.focus();
 });
-// Beim Verlassen der Leiste liegt der Tab-Halt wieder auf dem gewaehlten Reiter.
-liste.addEventListener('focusout', (e) => {
-  if (e.relatedTarget instanceof Node && liste.contains(e.relatedTarget)) return;
-  for (const [k, t] of tabs) t.tabIndex = k === gewaehlt ? 0 : -1;
-});
 
 addEventListener('hashchange', ausAnker);
-matchMedia?.('(max-width: 600px)').addEventListener?.('change', () => zeige(gewaehlt));
+matchMedia?.(SCHMAL).addEventListener?.('change', () => zeige(gewaehlt));
 
 ausAnker();

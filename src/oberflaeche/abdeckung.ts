@@ -5,7 +5,7 @@ import { ZONEN, type Einstellungen, type Zone } from '../einstellungen.ts';
 import { hebeStufe, istStrengeZeit } from '../kontrolle/streng.ts';
 import { istFreigeschaltet, presetDef } from '../preset-def.ts';
 import type { PackKurz } from '../pack/vertrag.ts';
-import { wirksameStufe, wirksameZonen, type SteigerungStand, type SteigerungStufe } from '../steigerung.ts';
+import { MAX_STUFE, wirksameStufe, wirksameZonen, type SteigerungStand, type SteigerungStufe } from '../steigerung.ts';
 
 type Quelle = Pick<Einstellungen, 'zonen' | 'augenbalken' | 'preset' | 'pause' | 'kontrolle'>;
 
@@ -15,6 +15,16 @@ export function popupStufe(e: Pick<Einstellungen, 'pause' | 'kontrolle'>, pack: 
   const streng = !e.pause && istFreigeschaltet(pack, 'kontrolle:zeitplan') && istStrengeZeit(e.kontrolle.zeiten, jetzt);
   const basis = wirksameStufe(stand, jetzt.getTime());
   return { basis, stufe: hebeStufe(basis, streng && hat) as SteigerungStufe, streng, hat };
+}
+
+// F2 (Antwort 7 der Inhaberin vom 7.12.2026): Stufe 4 von "my grip" bleibt und wird erklaert. Popup und Uebersicht der Einstellungen zeigen genau diesen einen Satz,
+// wenn die wirksame Stufe (wie der Schleier sie nimmt, `popupStufe`) die hoechste ist und nicht pausiert ist; sonst `null`. Reine Rechnung, am Verdecken aendert sie nichts.
+// Der Aufrufer ruft erst, wenn Einstellungen, Pack und Stand der Steigerung gelesen sind (ungelesen heisst: kein Satz). Der Satz ist ein Entwurf fuer den Texter.
+export const GRIFF_VOLL_SATZ = 'My grip is at level 4 of 4: every picture and video with a woman in it gets covered whole. It eases off by itself with time.';
+export function griffVollSatz(e: Pick<Einstellungen, 'pause' | 'kontrolle'>, pack: PackKurz | null | undefined, stand: SteigerungStand, jetzt: Date): string | null {
+  if (e.pause) return null;
+  const p = popupStufe(e, pack, stand, jetzt);
+  return p.hat && p.stufe >= MAX_STUFE ? GRIFF_VOLL_SATZ : null;
 }
 
 export interface AbdeckungStand {

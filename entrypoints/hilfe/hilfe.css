@@ -1,0 +1,54 @@
+/* Hilfe-Seite in der Gestalt Rose (E9d). Werte aus tokens-rose.css, Bausteine aus rose.css, hier nur die Seite: Kopf, Themenliste links, Lesespalte rechts.
+   Unter 1000 Breite steht die Themenliste ueber dem Inhalt. Kein waagerechtes Rollen bei 360 Breite (Spalten mit minmax(0, 1fr), lange Woerter brechen um). */
+
+/* Sprunglink: ausserhalb des Bildes, bei Fokus sichtbar (der Ring kommt aus rose.css) */
+.springen { position: absolute; left: var(--v-ab-16); top: var(--v-ab-8); z-index: 2; transform: translateY(-300%); }
+.springen:focus { transform: none; }
+
+/* Kopf */
+#kopf { min-height: var(--v-kopf-hoehe); border-bottom: var(--v-strich) solid var(--v-f-linie); }
+.kopf-innen { box-sizing: border-box; display: flex; align-items: center; justify-content: space-between; gap: var(--v-ab-16); min-height: var(--v-kopf-hoehe); max-width: calc(var(--v-ab-64) * 18); margin: 0 auto; padding: 0 var(--v-ab-32); }
+.marke { display: flex; align-items: center; gap: var(--v-ab-12); min-width: 0; }
+.marke-zeichen { display: block; flex: none; width: var(--v-zeichen-mass); height: var(--v-zeichen-mass); border-radius: var(--v-ecke-steuer); }
+.marke h1 { margin: 0; font-family: var(--v-fam-titel); font-size: var(--v-g-20); line-height: var(--v-z-20); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); color: var(--v-f-text); white-space: nowrap; }
+.unter { color: var(--v-f-text-leise); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-mittel); }
+
+/* Raster: Themenliste links, Lesespalte rechts */
+#seite { box-sizing: border-box; display: grid; grid-template-columns: calc(var(--v-ab-64) * 4) minmax(0, 1fr); align-items: start; gap: var(--v-luft-32) var(--v-ab-48); max-width: calc(var(--v-ab-64) * 18); margin: 0 auto; padding: var(--v-luft-32) var(--v-ab-32) var(--v-luft-64); }
+
+/* Themenliste */
+#themen { position: sticky; top: var(--v-ab-16); display: flex; flex-direction: column; gap: var(--v-luft-16); min-width: 0; max-height: calc(100vh - var(--v-ab-32)); overflow-y: auto; }
+#themen-liste { display: flex; flex-direction: column; gap: var(--v-ab-4); margin: 0; padding: 0; list-style: none; }
+#themen-liste a { box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; white-space: normal; min-height: var(--v-ziel); padding: 0 var(--v-ab-12); border-left: var(--v-strich-wahl) solid var(--v-f-grund); color: var(--v-f-text); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-text); text-decoration: none; overflow-wrap: anywhere; }
+#themen-liste a:hover { border-left-color: var(--v-f-puder-zart); background: var(--v-f-puder-zart); }
+#themen-liste a[aria-current='page'] { border-left-color: var(--v-f-akzent); font-weight: var(--v-gw-stark); }
+#themen-leer { margin: 0; }
+
+/* Lesespalte */
+#inhalt { min-width: 0; max-width: var(--v-prosa); color: var(--v-f-text); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-text); }
+#inhalt h2 { margin: 0 0 var(--v-luft-16); font-family: var(--v-fam-titel); font-size: var(--v-g-28); line-height: var(--v-z-28); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); overflow-wrap: anywhere; }
+#inhalt h3 { margin: var(--v-luft-32) 0 var(--v-luft-8); font-family: var(--v-fam-titel); font-size: var(--v-g-20); line-height: var(--v-z-20); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); overflow-wrap: anywhere; }
+#inhalt h4 { margin: var(--v-luft-16) 0 var(--v-luft-4); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-stark); overflow-wrap: anywhere; }
+#inhalt p { margin: 0 0 var(--v-luft-12); overflow-wrap: anywhere; }
+#inhalt ul, #inhalt ol { margin: 0 0 var(--v-luft-16); padding-left: var(--v-ab-24); }
+#inhalt li { margin: var(--v-ab-4) 0; overflow-wrap: anywhere; }
+#inhalt li::marker { color: var(--v-f-akzent-tief); font-weight: var(--v-gw-stark); }
+#inhalt strong { font-weight: var(--v-gw-stark); }
+#inhalt code { padding: 0 var(--v-ab-4); border: var(--v-strich) solid var(--v-f-linie); border-radius: var(--v-ecke-steuer); font-family: var(--v-fam-text); font-size: var(--v-g-14); font-weight: var(--v-gw-mittel); overflow-wrap: anywhere; }
+#inhalt a { color: var(--v-f-akzent-tief); font-weight: var(--v-gw-stark); text-decoration: underline; text-underline-offset: var(--v-ab-4); }
+#inhalt a.aussen::after { content: ' ↗'; font-weight: var(--v-gw-text); }
+
+/* Unter 1000 Breite: Themenliste ueber dem Inhalt, als umbrechende Reihe */
+@media (max-width: 999px) {
+  #seite { grid-template-columns: minmax(0, 1fr); }
+  #themen { position: static; max-height: none; overflow-y: visible; }
+  #themen-liste { flex-direction: row; flex-wrap: wrap; gap: var(--v-ab-8); }
+  #themen-liste a { border: var(--v-strich-wahl) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); }
+  #themen-liste a[aria-current='page'] { border-color: var(--v-f-akzent); }
+}
+
+/* Schmal: weniger Rand */
+@media (max-width: 699px) {
+  .kopf-innen { padding: 0 var(--v-ab-16); }
+  #seite { padding-left: var(--v-ab-16); padding-right: var(--v-ab-16); }
+}

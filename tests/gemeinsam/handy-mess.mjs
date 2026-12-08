@@ -17,12 +17,12 @@ export const AUFLAGEN_H_C = [
   ['header', '.spirale-gross svg'], // Popup: die grosse Spirale (Deckkraft 0,18) liegt gewollt hinter Titel und Status im Kopf
 ];
 
-// H-g (G2): hoechste erlaubte Oberkante der Reiterflaeche (des gewaehlten Bereichs) der Einstellungsseite, alle sieben Reiter.
+// H-g (G2): hoechste erlaubte Oberkante der Reiterflaeche (des gewaehlten Bereichs) der Einstellungsseite, alle acht Bereiche.
 export const GRENZE_REITERFLAECHE = { 360: 330, 320: 370 };
 // H-g: die erste Bedienung eines Reiters liegt nur dort im ersten Bildschirm, wo das erste Element eine Bedienung ist. Ausgenommen (eine Stelle, mit Grund):
 export const AUSNAHMEN_H_G = [
-  { reiter: 'Ledger', grund: 'der Reiter beginnt mit Einleitung und Zahlen; "Clear my ledger" steht bewusst unter der Liste (Reihenfolge wie am Stand 2c003a7, G2)' },
-  { reiter: 'Pack and sound', grund: 'ohne Pack beginnt der Reiter mit Einleitung und Bildstreifen, der Kaufblock steht danach (Reihenfolge wie am Stand 2c003a7, G2, Frage G5)' },
+  { reiter: 'Mia’s Ledger', grund: 'der Reiter beginnt mit Einleitung und Zahlen; "Clear my ledger" steht bewusst unter der Liste (Reihenfolge wie am Stand 2c003a7, G2)' },
+  { reiter: 'Mia Pack', grund: 'E9d: Sound steht in Mia’s extras, die Ausnahme gilt dem Bereich Mia Pack; ohne Pack beginnt der Reiter mit Einleitung und Bildstreifen, der Kaufblock steht danach (Reihenfolge wie am Stand 2c003a7, G2, Frage G5)' },
 ];
 // H-g: hoechste erlaubte Oberkante der ersten Bedienung (CSS-Pixel ab Seitenanfang).
 export const GRENZE_ERSTE_BEDIENUNG = {
@@ -378,7 +378,7 @@ function messeHandy(win, opt) {
 }
 `;
 
-// J1: Zustand der festen Karte der Einstellungsseite bei stehendem Fehlersatz (Aufruf: probeFehler(window)).
+// J1 (E9d: ein klebender Kopf #leiste mit dem einen Knopf #pause, der Fehlersatz #speicher-meldung steht darin): Zustand des Kopfs der Einstellungsseite bei stehendem Fehlersatz (Aufruf: probeFehler(window)).
 export const FEHLER_SKRIPT = String.raw`
 function probeFehler(win) {
   const d = win.document;
@@ -403,28 +403,37 @@ function probeFehler(win) {
     return true;
   };
   const meldung = d.getElementById('speicher-meldung');
-  const klein = d.getElementById('pause-leiste');
-  const gross = d.getElementById('pause');
-  const karte = d.querySelector('.leiste-karte');
-  const zeile = d.querySelector('.leiste-zeile');
-  const kleinSichtbar = rect(klein).width > 0;
+  const pause = d.getElementById('pause');
+  const kopf = d.getElementById('leiste');
+  // Kopfhoehe ohne den Fehlersatz: den Satz fuer die Messung kurz verbergen und sofort wiederherstellen (derselbe Takt, nichts wird gezeichnet).
+  const war = meldung.hidden;
+  const kopfMit = Math.round(rect(kopf).height);
+  meldung.hidden = true;
+  const kopfOhne = Math.round(rect(kopf).height);
+  const anzeigeVersteckt = win.getComputedStyle(meldung).display;
+  meldung.hidden = war;
   return {
     meldungSichtbar: !meldung.hidden && innen(meldung),
     meldungOben: Math.round(rect(meldung).top),
+    meldungVersteckt: war,
+    meldungAnzeigeVersteckt: anzeigeVersteckt,
     hilfeFrei: frei(d.getElementById('hilfe-link')),
     hilfeImBild: innen(d.getElementById('hilfe-link')),
-    grossFrei: frei(gross),
-    grossDeckt: win.__deckt || '',
-    grossImBild: innen(gross),
-    kleinSichtbar,
-    kleinFrei: kleinSichtbar ? frei(klein) : null,
-    kartenHoehe: Math.round(rect(karte).height),
+    pauseFrei: frei(pause),
+    pauseDeckt: win.__deckt || '',
+    pauseImBild: innen(pause),
+    pauseLeisteDa: d.getElementById('pause-leiste') !== null,
+    kopfOben: Math.round(rect(kopf).top),
+    kopfUnten: Math.round(rect(kopf).bottom),
+    kopfPosition: win.getComputedStyle(kopf).position,
+    schmal: win.innerWidth < 700,
+    pauseUnten: Math.round(rect(pause).bottom),
+    kopfHoehe: kopfMit,
+    kopfOhneHoehe: kopfOhne,
     meldungHoehe: Math.round(rect(meldung).height),
-    zeileAnzeige: win.getComputedStyle(zeile).display,
     scrollY: Math.round(win.scrollY),
     hoch: d.documentElement.scrollHeight,
-    grossDoc: Math.round(rect(gross).top + win.scrollY),
-    platz: Math.round(parseFloat(win.getComputedStyle(d.documentElement).paddingTop) || 0),
+    pauseOben: Math.round(rect(pause).top),
     panelTop: (() => { const p = d.querySelector('[role=tabpanel]:not([hidden])'); return p ? Math.round(rect(p).top + win.scrollY) : null; })(),
   };
 }
@@ -609,39 +618,53 @@ export function wertungMessung(m, { flaeche, zeiger, breite, hoehe, erste = fals
   return aus;
 }
 
-// J1: wertet probeFehler aus. `oben`: Seite ganz oben. Gibt Texte der Verstoesse zurueck.
+// J1: wertet probeFehler aus. `oben`: Seite ganz oben. Gibt Texte der Verstoesse zurueck. E9d: es gibt nur den einen Knopf #pause im klebenden Kopf, er ist IMMER im Bild und frei.
 export function wertungFehler(p, oben) {
   const b = [];
   if (!p.meldungSichtbar) b.push(`Fehlersatz nicht sichtbar (oben ${p.meldungOben})`);
-  if (p.grossImBild === p.kleinSichtbar) b.push(`kleine Pause ${p.kleinSichtbar ? 'sichtbar' : 'verborgen'}, grosser Knopf ${p.grossImBild ? 'im Bild' : 'nicht im Bild'}`);
+  if (p.pauseLeisteDa) b.push('#pause-leiste steht noch im Dokument');
+  if (!p.pauseImBild) b.push('#pause nicht im Bild');
   if (p.hilfeImBild && p.hilfeFrei === false) b.push('#hilfe-link verdeckt');
-  if (p.grossImBild && p.grossFrei === false) b.push('#pause verdeckt (' + p.grossDeckt + ')');
-  if (p.kleinSichtbar && p.kleinFrei === false) b.push('#pause-leiste verdeckt');
-  if (!p.kleinSichtbar && p.zeileAnzeige !== 'none') b.push('leere Zeile in der Karte');
-  if (!p.kleinSichtbar && p.kartenHoehe > p.meldungHoehe + 24) b.push(`Karte ${p.kartenHoehe} px hoch fuer einen Satz von ${p.meldungHoehe} px`);
-  if (oben && !p.grossImBild) b.push('Seite nicht ganz oben');
+  if (p.pauseImBild && p.pauseFrei === false) b.push('#pause verdeckt (' + p.pauseDeckt + ')');
+  // Festlegung 25: ab 700 px klebt der ganze Kopf bei top 0; darunter klebt nur die zweite Zeile (Zustand und Pause), die Markenzeile rollt weg: der Kopf darf nach oben
+  // aus dem Bild ragen (top <= 0), muss aber `sticky` sein, mit seiner Unterkante unter dem unteren Rand von #pause enden.
+  if (p.kopfPosition !== 'sticky') b.push(`Kopf ist nicht sticky (${p.kopfPosition})`);
+  if (!p.schmal && Math.abs(p.kopfOben) > 1) b.push(`Kopf klebt nicht am oberen Rand (oben ${p.kopfOben} px)`);
+  if (p.schmal && (p.kopfOben > 1 || p.kopfUnten < p.pauseUnten - 1)) b.push(`Kopf am Handy: oben ${p.kopfOben} px, unten ${p.kopfUnten} px, #pause unten ${p.pauseUnten} px (die zweite Zeile muss stehen bleiben)`);
+  if (p.kopfHoehe - p.kopfOhneHoehe > p.meldungHoehe + 1) b.push(`Kopf waechst um ${p.kopfHoehe - p.kopfOhneHoehe} px fuer einen Satz von ${p.meldungHoehe} px`);
+  if (oben && p.scrollY !== 0) b.push(`Seite nicht ganz oben (scrollY ${p.scrollY})`);
   return b;
 }
 
-// J10: an jeder Scrollstelle ist die Mitte des grossen Knopfs treffbar oder die kleine Pause sichtbar und treffbar, nie keines von beiden.
-export function wertungStelle(p) {
-  const gross = p.grossFrei === true && p.grossImBild;
-  const klein = p.kleinSichtbar && p.kleinFrei === true;
-  return gross || klein ? null : `weder der grosse Knopf (frei ${p.grossFrei} ${p.grossDeckt}, im Bild ${p.grossImBild}) noch die kleine Pause (sichtbar ${p.kleinSichtbar}, frei ${p.kleinFrei}) bedienbar bei scrollY ${p.scrollY}`;
+// J1 (Ersatz fuer "Platz oben gleich Karte"): der Kopf steht im Fluss und waechst genau um den Fehlersatz, es bleibt kein Platz frei (Seite ganz oben, Fehlersatz da).
+export function wertungKopfZuwachs(p) {
+  const zuwachs = p.kopfHoehe - p.kopfOhneHoehe;
+  return Math.abs(zuwachs - p.meldungHoehe) > 1 ? [`Kopf waechst um ${zuwachs} px, der Satz ist ${p.meldungHoehe} px hoch`] : [];
 }
 
-// J11: Reiterflaeche im Fehlerzustand: die Grenze von H-g plus die Hoehe der Karte oben (benannte Regel, ohne Fehlersatz gilt GRENZE_REITERFLAECHE unveraendert).
+// J10: an jeder Scrollstelle ist die Mitte des Knopfs #pause im Bild und treffbar (es gibt nur den einen Knopf), und ohne Fehlersatz haelt der Kopf keine Zeile dafuer frei.
+export function wertungStelle(p) {
+  const t = [];
+  if (!(p.pauseFrei === true && p.pauseImBild)) t.push(`#pause nicht bedienbar (frei ${p.pauseFrei} ${p.pauseDeckt}, im Bild ${p.pauseImBild}) bei scrollY ${p.scrollY}`);
+  if (p.meldungVersteckt && (p.meldungAnzeigeVersteckt !== 'none' || p.kopfHoehe !== p.kopfOhneHoehe)) t.push(`leere Zeile fuer den Fehlersatz im Kopf (Anzeige ${p.meldungAnzeigeVersteckt}, Kopf ${p.kopfHoehe} px)`);
+  return t.length ? t.join('; ') : null;
+}
+
+// J11: Reiterflaeche im Fehlerzustand: die Grenze von H-g plus der Zuwachs des Kopfs durch den Fehlersatz (benannte Regel, ohne Fehlersatz gilt GRENZE_REITERFLAECHE unveraendert).
 export function wertungFehlerHG(p, breite) {
   const g = GRENZE_REITERFLAECHE[breite];
   if (g === undefined) return [];
   if (p.panelTop === null) return ['Reiterflaeche nicht gefunden'];
-  return p.panelTop > g + p.kartenHoehe ? [`Reiterflaeche oben bei ${p.panelTop} px, Grenze ${g} plus Karte ${p.kartenHoehe}`] : [];
+  const zuwachs = p.kopfHoehe - p.kopfOhneHoehe;
+  return p.panelTop > g + zuwachs ? [`Reiterflaeche oben bei ${p.panelTop} px, Grenze ${g} plus Kopfzuwachs ${zuwachs}`] : [];
 }
 
 // J11: beim Scrollen springt nichts: Seitenhoehe und Lage des grossen Knopfs im Dokument sind an jeder Stelle gleich (`ref` ist die erste Probe).
 export function wertungSprung(p, ref) {
   const b = [];
   if (Math.abs(p.hoch - ref.hoch) > 1) b.push(`Seitenhoehe ${p.hoch} statt ${ref.hoch} bei scrollY ${p.scrollY}`);
-  if (Math.abs(p.grossDoc - ref.grossDoc) > 1) b.push(`grosser Knopf im Dokument bei ${p.grossDoc} statt ${ref.grossDoc} (scrollY ${p.scrollY})`);
+  // Festlegung 25: ab 700 px bleibt #pause an ihrer Stelle; am Handy rollt die Markenzeile weg, #pause rutscht dabei hoechstens um den Rollweg nach oben und nie nach unten.
+  if (!p.schmal && Math.abs(p.pauseOben - ref.pauseOben) > 1) b.push(`#pause im Bild bei ${p.pauseOben} statt ${ref.pauseOben} (scrollY ${p.scrollY}, der Kopf klebt)`);
+  if (p.schmal && (p.pauseOben > ref.pauseOben + 1 || p.pauseOben < ref.pauseOben - p.scrollY - 1)) b.push(`#pause am Handy bei ${p.pauseOben} statt hoechstens ${ref.pauseOben} und mindestens ${ref.pauseOben - p.scrollY} (scrollY ${p.scrollY})`);
   return b;
 }

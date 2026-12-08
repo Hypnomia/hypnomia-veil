@@ -8,8 +8,8 @@ New versions of me, and new versions of the Mia Pack. Your pack and your setting
 ### 0.9.1
 
 - New cover styles. With the Mia Pack, every face I cover becomes mine, and everything else gets black with my words, mosaic or blur. Without it: mosaic, blur, censor bars and a black bar over the eyes. Mosaic with words, the whole person in mosaic or blur and your own mix come with the pack. If you picked one of them already, you keep it until you switch.
-- My words come in topics from the Mia Pack. Pick one, a few, or all of them under **Cover style**.
-- Videos get my cover styles too, live while they play: I cover only the spots that need it and follow them frame by frame. When I can’t keep up, or the scene jumps, I cover the whole video for a moment. Prefer the whole video covered? Switch off **Only the naughty bits in videos** under **Cover style**.
+- My words come in topics from the Mia Pack. Pick one, a few, or all of them under **Look**.
+- Videos get my cover styles too, live while they play: I cover only the spots that need it and follow them frame by frame. When I can’t keep up, or the scene jumps, I cover the whole video for a moment. Prefer the whole video covered? Under **Look**, set **Videos** to **The whole video**.
 - On the adult sites I know, I now hide their ads completely while I swap the previews, and covered preview videos stay silent. Pause gives everything back at once.
 - Pictures inside SVG graphics go through my veil like any other picture.
 - My ad label and my ad links work with the Enter key too.
@@ -34,7 +34,7 @@ New versions of me, and new versions of the Mia Pack. Your pack and your setting
 
 ## Chrome and Edge
 
-Chrome and Edge don’t update hand-loaded extensions by themselves, so I tell you. When a new version is out, my popup says so under the Pause button, with **How to update**. The same note waits in **All settings**, tab **About**, with the steps. **Check now** asks again.
+Chrome and Edge don’t update hand-loaded extensions by themselves, so I tell you. When a new version is out, my popup says so under the Pause button, with **How to update**. The same note waits in **All settings**, **About and help**, with the steps. **Check now** asks again.
 
 To look, I ask GitHub at most once a day. No sign-in, and I send nothing about you.
 
@@ -49,7 +49,7 @@ To look, I ask GitHub at most once a day. No sign-in, and I send nothing about y
 
 Firefox keeps me up to date by itself. Nothing for you to do.
 
-Impatient? **All settings**, tab **About**, button **Check now**. On older Firefox versions that button isn’t there, and Firefox still updates me on its own schedule.
+Impatient? **All settings**, **About and help**, button **Check now**. On older Firefox versions that button isn’t there, and Firefox still updates me on its own schedule.
 
 ## New versions of the Mia Pack
 
@@ -58,6 +58,6 @@ When I make a new pack version, you replace the file. Your settings stay exactly
 - **Bought the pack once?** New pack versions are free for you. I swap the file in the same shop product you bought, so you download it from the same place again.
 - **Hypnotic Pet member?** I post the new file for the tier. Download it from that post.
 
-Then import it like the first time: **All settings**, tab **Pack and sound**, **Update or replace the pack**, **Choose the pack file**, **Accept and add**. I tell you which version you have and which one the file is. A newer one simply replaces the old.
+Then import it like the first time: **All settings**, **Mia Pack**, **Update or replace the pack**, **Choose the pack file**, **Accept and add**. I tell you which version you have and which one the file is. A newer one simply replaces the old.
 
 If a pack needs a newer HYPNOMIA VEIL, I say so. Update me first, then import the pack.

@@ -5,6 +5,7 @@ import type { Einstellungen } from '../einstellungen';
 import type { AntwortPruefe, AntwortPruefeOk, NachrichtErkennerPruefe, Quelle } from '../nachrichten';
 import type { WirksameZonen } from '../steigerung';
 import { baueErkennerEinstellungen } from '../pruef-einstellungen';
+import { PRUEF_WEISS } from './rose-farbe';
 
 // Steigerung der Zensur (Auftrag S): der Schleier setzt hier, welche Zonen der Erkenner bei der aktuellen Stufe bekommt (null = die
 // eingestellten). So bleiben alle Aufrufe von sendePruefe unveraendert.
@@ -108,7 +109,7 @@ export function lesePixel(
     const ctx = flaeche.getContext('2d');
     if (!ctx) return null;
     // JPEG kennt keine Transparenz: auf Weiss zeichnen statt auf Schwarz.
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = PRUEF_WEISS;
     ctx.fillRect(0, 0, b, h);
     ctx.drawImage(quelle, 0, 0, b, h);
     ctx.getImageData(0, 0, 1, 1); // Lesbarkeitsprobe: wirft bei verschmutztem Canvas

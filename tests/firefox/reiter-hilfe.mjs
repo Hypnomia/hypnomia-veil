@@ -5,10 +5,16 @@
 
 import { WebElementPromise } from 'selenium-webdriver';
 
+// Etappe 9 (E9d, Nacht 7.12.2026): die Bereiche haben neue Namen. Die alten Namen der sieben Reiter bleiben als Eingabe gueltig und meinen denselben Bereich
+// (die Kennung des Reiters, `data-reiter`), damit jeder Aufruf weiter den Reiter oeffnet, in dem sein Teil heute steht. "Pack and sound" meint den Bereich mit dem Pack;
+// wer den Ton meint, nimmt `oeffneReiterFuer(driver, '#ton')` oder den neuen Namen.
+export const ALTE_REITER_NAMEN = { 'Cover style': 'stil', 'Adult sites': 'erwachsen', 'Mia’s control': 'extras', 'Pack and sound': 'pack', Ledger: 'ledger', About: 'ueber' };
+
 export async function oeffneReiter(driver, name) {
   await driver.executeScript(
-    `const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.textContent === arguments[0]); if (t && t.getAttribute('aria-selected') !== 'true') t.click();`,
+    `const alt = arguments[1][arguments[0]]; const t = [...document.querySelectorAll('[role=tab]')].find((e) => (alt ? e.dataset.reiter === alt : e.textContent === arguments[0])); if (t && t.getAttribute('aria-selected') !== 'true') t.click();`,
     name,
+    ALTE_REITER_NAMEN,
   );
 }
 

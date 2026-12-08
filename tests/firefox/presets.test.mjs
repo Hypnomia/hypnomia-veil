@@ -16,6 +16,7 @@ import sharp from 'sharp';
 import { starteFixtureServer } from '../fixtures-server.mjs';
 import { baueDummyPack } from '../../scripts/pack/baue-pack.mjs';
 import { mitReitern, oeffneReiter, oeffneReiterFuer, chipKlick } from './reiter-hilfe.mjs';
+import { schalterAn, klickeKarte } from './schalter-hilfe.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 330 s ueberschritten');
@@ -61,6 +62,7 @@ function pruefe(bedingung, text) {
     console.error(`firefox: ROT  ${text}`);
   }
 }
+const gleich = (a, b, text) => pruefe(JSON.stringify(a) === JSON.stringify(b), `${text}: ${JSON.stringify(a)} statt ${JSON.stringify(b)}`);
 
 let driver;
 let server;
@@ -249,10 +251,15 @@ try {
   // 1. Oberflaeche ohne Pack
   const karten = await driver.findElements(By.css('#preset-karten input[name="preset"]'));
   pruefe(karten.length === 13, `zwoelf Preset-Karten und Custom (${karten.length})`); // E6b: die dreizehnte Karte
-  pruefe((await driver.findElements(By.css('#preset-karten .preset-gruppe'))).length === 5, 'vier Gruppen und Your own mix'); // E6b
-  const gruppenTitel = [];
-  for (const t of await driver.findElements(By.css('#preset-karten .preset-gruppe-titel'))) gruppenTitel.push(await t.getText());
-  pruefe(JSON.stringify(gruppenTitel.map((t) => t.toLowerCase())) === JSON.stringify(['with my face', 'with my stickers', 'classic', 'whole person', 'your own mix']), `Gruppen in der Reihenfolge mia, sticker, klassisch, person, custom (${gruppenTitel})`); // die Ueberschriften stehen in Grossbuchstaben (CSS)
+  // E9d (Demo C1): ohne Pack stehen die neun Karten der Gruppen mia, sticker, person und custom in einem Kasten "Needs the Mia Pack" (fuenf Untergruppen), die fuenf
+  // Gruppen der Karten bleiben im DOM (die vier ersten verborgen, `classic` haelt die drei freien Karten). Die Reihenfolge der fuenf Gruppen bleibt geprueft (textContent, da verborgene Titel kein getText haben).
+  pruefe((await driver.findElements(By.css('#preset-karten .preset-gruppe:not(.preset-gruppe-pack)'))).length === 5, 'vier Gruppen und Your own mix'); // E6b
+  const gruppenTitel = await driver.executeScript(`return [...document.querySelectorAll('#preset-karten .preset-gruppe:not(.preset-gruppe-pack) > .preset-gruppe-titel')].map((t) => t.textContent)`);
+  pruefe(JSON.stringify(gruppenTitel.map((t) => t.toLowerCase())) === JSON.stringify(['with my face', 'with my stickers', 'classic', 'whole person', 'your own mix']), `Gruppen in der Reihenfolge mia, sticker, klassisch, person, custom (${gruppenTitel})`);
+  const kastenTitel = await driver.executeScript(`return [...document.querySelectorAll('#preset-karten .preset-pack-kasten .preset-gruppe-pack > .preset-gruppe-titel')].map((t) => t.textContent)`);
+  pruefe(JSON.stringify(kastenTitel) === JSON.stringify(['Classic, with words', 'Your own mix', 'Whole person', 'With my face', 'With my stickers']), `Demo: der Kasten "Needs the Mia Pack" hat fuenf Untergruppen in dieser Reihenfolge (${kastenTitel})`);
+  pruefe((await driver.findElement(By.css('#preset-karten .preset-pack-kasten input[type=radio]:not(:disabled)'))
+    .then(() => false, () => true)), 'Demo: im Kasten ist jede Karte gesperrt');
   pruefe((await driver.findElements(By.css('#preset-karten .preset-bild svg'))).length === 13, 'zwoelf Vorschau-Figuren und die von Custom'); // E6b
   const gesperrt = [];
   for (const id of ['mia-wort', 'mia-mosaik', 'mia-mosaik-wort', 'mia-blur', 'mia-sticker', 'sticker']) gesperrt.push(await driver.findElement(By.css(`#preset-${id}`)).getAttribute('disabled'));
@@ -265,9 +272,13 @@ try {
   for (const id of ['mosaik', 'blur', 'zensurbalken']) frei.push(await driver.findElement(By.css(`#preset-${id}`)).getAttribute('disabled'));
   pruefe(frei.every((g) => g !== 'true'), 'ohne Pack bleiben Mosaic, Blur und Censor bars waehlbar');
   pruefe((await driver.findElement(By.css('#preset-mosaik')).isSelected()), 'Standard ohne Pack: Mosaik');
+  // Demo C1, wie tests/chromium/presets.spec.ts: die fuenf Gruppen der Karten stehen da, ohne Pack bis auf "Classic" verborgen; sichtbar sind Classic mit den drei freien Karten und der Kasten "Needs the Mia Pack" mit fuenf Untergruppen
+  gleich(await driver.executeScript(`return [...document.querySelectorAll('#preset-karten > .preset-gruppe > .preset-gruppe-titel')].map((e) => e.textContent)`), ['With my face', 'With my stickers', 'Classic', 'Whole person', 'Your own mix'], 'Karten ohne Pack: die fuenf Gruppen mit ihren Titeln');
+  gleich(await driver.executeScript(`return [...document.querySelectorAll('#preset-karten .preset-gruppe')].filter((g) => !g.hidden && !g.closest('[hidden]') && g.getClientRects().length > 0).map((g) => g.querySelector(':scope > .preset-gruppe-titel').textContent)`), ['Classic', 'Classic, with words', 'Your own mix', 'Whole person', 'With my face', 'With my stickers'], 'Karten ohne Pack: sichtbar sind Classic und die Untergruppen im Kasten');
+  gleich(await driver.executeScript(`return [...document.querySelectorAll('#preset-karten > .preset-gruppe:not([hidden]) input[name="preset"]')].map((f) => f.value)`), ['mosaik', 'blur', 'zensurbalken'], 'Karten ohne Pack: in Classic stehen die drei freien Karten');
   pruefe((await text('#preset-pack-hinweis')).includes('Mia Pack'), 'Hinweis nennt das Mia Pack');
   pruefe(!(await sichtbar('#wort-themen')), 'ohne Pack keine Chips');
-  await driver.findElement(By.css('label:has(#preset-zensurbalken)')).click();
+  await klickeKarte(driver, 'label:has(#preset-zensurbalken)');
   await bis('zensurbalken gespeichert', async () => (await speicher('einstellungen'))?.preset === 'zensurbalken');
   await bis('Zonen-Hinweis', () => sichtbar('#zonen-hinweis'));
   pruefe((await text('#zonen-hinweis')).includes('Censor bars'), 'Hinweis bei What I cover (Zensurbalken)');
@@ -277,13 +288,13 @@ try {
     await driver.navigate().refresh();
     await bis(`Migration ${alt}`, async () => (await driver.findElement(By.css(`#preset-${neu}`)).isSelected()));
     // E4c: der alte Stil Eye bar zeigt Mosaik und den Schalter an (Soll geaendert)
-    if (alt === 'augenbalken') await bis('Schalter Eye bar an', async () => (await driver.findElement(By.css('#augenbalken')).isSelected()));
+    if (alt === 'augenbalken') await bis('Schalter Eye bar an', async () => (await schalterAn(driver, '#augenbalken')));
   }
   pruefe(true, 'Migration: blur, augenbalken, mia-patch (ohne Pack Mosaik) angezeigt');
-  await driver.findElement(By.css('label:has(#preset-blur)')).click();
+  await klickeKarte(driver, 'label:has(#preset-blur)');
   await bis('preset geschrieben', async () => (await speicher('einstellungen'))?.preset === 'blur');
   pruefe(!('stil' in (await speicher('einstellungen'))), 'Speichern raeumt `stil` auf');
-  await driver.findElement(By.css('label:has(#preset-mosaik)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mosaik)');
   await bis('zurueck auf mosaik', async () => (await speicher('einstellungen'))?.preset === 'mosaik');
 
   // 2. Pack mit Gesichts-Patch importieren
@@ -316,38 +327,42 @@ try {
   await bis('Face aus', async () => (await speicher('einstellungen'))?.zonen?.face?.an === false);
   await driver.navigate().refresh();
   await bis('Face bleibt aus', async () => (await driver.executeScript(`return document.querySelector('#zonen-wahl .v-chip[data-zone="face"]')?.getAttribute('aria-pressed') ?? null`)) === 'false');
-  await driver.findElement(By.css('label:has(#preset-mia-blur)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mia-blur)');
   await bis('mia-blur', async () => (await speicher('einstellungen'))?.preset === 'mia-blur');
   pruefe((await speicher('einstellungen'))?.zonen?.face?.an === false && (await sichtbar('#preset-face-hinweis')) && !(await text('#preset-face-hinweis')).includes('I switched'), 'Mia zu Mia: Face bleibt aus, der Hinweis sagt, was dann gilt (nicht "eingeschaltet")');
-  await driver.findElement(By.css('label:has(#preset-mosaik)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mosaik)');
   await bis('mosaik', async () => (await speicher('einstellungen'))?.preset === 'mosaik');
   pruefe((await speicher('einstellungen'))?.zonen?.face?.an === false, 'Klassisches Preset schaltet nichts');
-  await driver.findElement(By.css('label:has(#preset-mia-mosaik)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mia-mosaik)');
   await bis('Face an', async () => (await speicher('einstellungen'))?.zonen?.face?.an === true);
   await bis('Hinweis', () => sichtbar('#preset-face-hinweis'));
   pruefe((await text('#preset-face-hinweis')).includes('I switched Face on'), 'Wechsel auf Mia-Preset schaltet Face ein, mit Hinweis');
   // Radiogruppe: eine fuer alle Karten, vier benannte Gruppen darin
   pruefe((await driver.findElement(By.css('#preset-karten')).getAttribute('role')) === 'radiogroup' && (await driver.findElement(By.css('#preset-karten')).getAttribute('aria-labelledby')) === 'stil-titel', 'Karten: eine Radiogruppe mit Ueberschrift');
-  pruefe((await driver.findElements(By.css('#preset-karten [role="group"]'))).length === 5 && (await driver.findElements(By.css('#preset-karten [role="radiogroup"]'))).length === 0, 'Karten: fuenf benannte Gruppen'); // E6b
+  // E9d (Demo C1), wie tests/chromium/presets.spec.ts: mit Pack bleibt der Kasten "Needs the Mia Pack" verborgen; seine Untergruppen sind weitere benannte Gruppen, darunter die fuenf Gruppen der Karten
+  const gruppen = (wurzel) => driver.executeScript(`return [...document.querySelectorAll(arguments[0])].map((e) => [e.getAttribute('aria-labelledby'), document.getElementById(e.getAttribute('aria-labelledby'))?.textContent])`, wurzel);
+  pruefe(!(await sichtbar('#preset-karten > .preset-pack-kasten')) && (await driver.findElements(By.css('#preset-karten [role="radiogroup"]'))).length === 0, 'Karten: mit Pack ist der Kasten "Needs the Mia Pack" verborgen, keine verschachtelte Radiogruppe'); // E6b
+  gleich(await gruppen('#preset-karten > .preset-pack-kasten [role="group"]'), [['preset-gruppe-pack-klassisch', 'Classic, with words'], ['preset-gruppe-pack-custom', 'Your own mix'], ['preset-gruppe-pack-person', 'Whole person'], ['preset-gruppe-pack-mia', 'With my face'], ['preset-gruppe-pack-sticker', 'With my stickers']], 'Karten: die fuenf Untergruppen im Kasten');
+  gleich(await gruppen('#preset-karten > [role="group"]'), [['preset-gruppe-mia', 'With my face'], ['preset-gruppe-sticker', 'With my stickers'], ['preset-gruppe-klassisch', 'Classic'], ['preset-gruppe-person', 'Whole person'], ['preset-gruppe-custom', 'Your own mix']], 'Karten: fuenf benannte Gruppen unter der Radiogruppe'); // E6b
   // unbekannte Wort-Themen (anderes Pack): alle Chips aus, Hinweis MIA
   await imSeitenkontext(`const a = (await api.storage.local.get('einstellungen')).einstellungen; await api.storage.local.set({ einstellungen: { ...a, woerterThemen: ['gibt-es-nicht'] } });`);
-  await driver.findElement(By.css('label:has(#preset-mia-wort)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mia-wort)');
   await bis('Hinweis MIA', async () => (await text('#wort-hinweis')).includes('MIA'));
   await imSeitenkontext(`const a = (await api.storage.local.get('einstellungen')).einstellungen; await api.storage.local.set({ einstellungen: { ...a, woerterThemen: null } });`);
   await bis('Chips', async () => (await driver.findElements(By.css('#wort-chips input[data-thema]'))).length === 2);
   pruefe((await driver.findElement(By.css('#wort-chips input[data-thema="alpha"]')).isSelected()) && (await driver.findElement(By.css('#wort-chips input[data-thema="beta"]')).isSelected()), 'Chips: alle Themen an');
-  await driver.findElement(By.css('#wort-chips label:has(input[data-thema="beta"])')).click();
+  await klickeKarte(driver, '#wort-chips label:has(input[data-thema="beta"])');
   await bis('nur alpha', async () => JSON.stringify((await speicher('einstellungen'))?.woerterThemen) === '["alpha"]');
-  await driver.findElement(By.css('#wort-chips label:has(input[data-thema="alpha"])')).click();
+  await klickeKarte(driver, '#wort-chips label:has(input[data-thema="alpha"])');
   await bis('keins', async () => JSON.stringify((await speicher('einstellungen'))?.woerterThemen) === '[]');
   pruefe((await text('#wort-hinweis')).includes('MIA'), 'ohne Thema steht MIA');
-  await driver.findElement(By.css('#wort-chips label:has(input[data-thema="alpha"])')).click();
-  await driver.findElement(By.css('#wort-chips label:has(input[data-thema="beta"])')).click();
+  await klickeKarte(driver, '#wort-chips label:has(input[data-thema="alpha"])');
+  await klickeKarte(driver, '#wort-chips label:has(input[data-thema="beta"])');
   await bis('alle', async () => (await speicher('einstellungen'))?.woerterThemen === null);
-  await driver.findElement(By.css('label:has(#preset-mia-blur)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mia-blur)');
   await bis('Chips weg', async () => !(await sichtbar('#wort-themen')));
   pruefe(true, 'Presets ohne Wort verstecken die Chips');
-  await driver.findElement(By.css('label:has(#preset-mia-wort)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mia-wort)');
   const scan = await imSeitenkontext(`return JSON.parse(JSON.stringify(await api.runtime.sendMessage({ ziel: 'erkenner', typ: 'gesichtsscan' })));`);
   console.log(`firefox: Gesichtsscan Dummy-Pack mit einem Testbild-Patch: ${JSON.stringify(scan)}`);
   pruefe(scan.gesamt === 7 && scan.mit === 1 && scan.fertig === true, `Gesichtsscan: 7 Patches, einer mit Gesicht, fertig (${JSON.stringify(scan)})`);
@@ -532,7 +547,7 @@ try {
   // Pack mit Stickern wieder rein, Sticker-Preset waehlen, Pack entfernen: Preset zurueck auf Mosaik
   await entfernePack();
   await importierePack(packPfad);
-  await driver.findElement(By.css('label:has(#preset-sticker)')).click();
+  await klickeKarte(driver, 'label:has(#preset-sticker)');
   await bis('sticker gespeichert', async () => (await speicher('einstellungen'))?.preset === 'sticker');
   pruefe((await text('#stil-hinweis')).includes('A pastel patch over everything I cover'), 'Sticker-Preset: Satz unter der Wahl');
   // Popup-Zeile: Name und Satz des Sticker-Presets, eine Vorschau
@@ -542,10 +557,10 @@ try {
   pruefe((await text('#pack-hinweis')).includes('A pastel patch over everything I cover') && (await driver.findElements(By.css('#preset-bild svg'))).length === 1, 'Popup: Zeile mit Sticker-Preset, Satz und Vorschau');
   await schliesse();
   await driver.switchTo().window(optionenTab);
-  await driver.findElement(By.css('label:has(#preset-mia-sticker)')).click();
+  await klickeKarte(driver, 'label:has(#preset-mia-sticker)');
   await bis('mia-sticker gespeichert', async () => (await speicher('einstellungen'))?.preset === 'mia-sticker');
   pruefe((await speicher('einstellungen'))?.zonen?.face?.an === true, 'mia-sticker schaltet Face ein');
-  await driver.findElement(By.css('label:has(#preset-sticker)')).click();
+  await klickeKarte(driver, 'label:has(#preset-sticker)');
   await bis('sticker wieder', async () => (await speicher('einstellungen'))?.preset === 'sticker');
   await entfernePack();
   await bis('Preset zurueck auf Mosaik', async () => (await speicher('einstellungen'))?.preset === 'mosaik');

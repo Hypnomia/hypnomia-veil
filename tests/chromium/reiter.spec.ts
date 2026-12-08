@@ -1,13 +1,13 @@
-// Chromium: Phase 11 E4d1, die Huelle der Einstellungsseite (Entscheidungen 245 und 279): sieben Reiter, alte Anker, Tastatur, Pause und Fehlersatz
-// in jedem Reiter, Reiterwechsel schreibt nichts, jede Einstellung genau einmal, ohne Pack drei zugeklappte Teile, 360 px ohne waagrechtes
-// Scrollen, Platz der festen Vorschau folgt dem gespeicherten Stil (D1 bis D10).
+// Chromium: Phase 11 E4d1, die Huelle der Einstellungsseite (Entscheidungen 245 und 279), seit E9d mit acht Bereichen: acht Reiter (Standard Overview), alte Anker,
+// Tastatur, Pause und Fehlersatz im klebenden Kopf in jedem Reiter, Reiterwechsel schreibt nichts, jede Einstellung genau einmal, ohne Pack drei zugeklappte Teile,
+// 360 px ohne waagrechtes Scrollen, Platz der festen Vorschau folgt dem gespeicherten Stil (D1 bis D10).
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SAMMLE_SKRIPT, vergleicheBedienelemente } from '../gemeinsam/einstellungen-soll.mjs';
-import { REITER as REITERDATEN } from '../../entrypoints/options/reiter-daten';
+import { REITER as REITERDATEN, ankerFuerReiter } from '../../entrypoints/options/reiter-daten';
 import { FEHLER_SPEICHERN } from '../../src/oberflaeche/gemeinsam';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +30,8 @@ const zuruecksetzen = (seite: Page) =>
 // Die Namen stehen nur in reiter-daten.ts (N11).
 const REITER = REITERDATEN.map((r) => r.name);
 const ID_REITER: Record<string, string> = Object.fromEntries(REITERDATEN.map((r) => [r.id, r.name]));
+// Die Adresse, die der Klick auf den Reiter mit dieser Kennung setzt (E9d: Where I watch hat den Anker `wo`, nicht mehr `erwachsen`).
+const ANKER_VON = (kennung: (typeof REITERDATEN)[number]['id']): string => `#${ankerFuerReiter(kennung)}`;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -65,11 +67,11 @@ async function frischeSeite(vorher: Record<string, unknown> = { einstieg: EINSTI
 
 const gewaehlt = (seite: Page) => seite.evaluate(() => [...document.querySelectorAll('[role=tab][aria-selected=true]')].map((t) => t.textContent));
 
-test('Aufbau: tablist mit sieben tab, jedes tab steuert ein tabpanel, genau eines ist offen, ohne Anker der Reiter Style', async () => {
+test('Aufbau: tablist mit acht tab, jedes tab steuert ein tabpanel, genau eines ist offen, ohne Anker der Reiter Overview', async () => {
   const seite = await frischeSeite();
   try {
     await expect(seite.locator('[role=tablist] [role=tab]')).toHaveText(REITER);
-    expect(await gewaehlt(seite)).toEqual(['Cover style']);
+    expect(await gewaehlt(seite)).toEqual([ID_REITER.uebersicht]);
     const bau = await seite.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('[role=tab]')].map((t) => {
         const p = document.getElementById(t.getAttribute('aria-controls')!)!;
@@ -78,16 +80,17 @@ test('Aufbau: tablist mit sieben tab, jedes tab steuert ein tabpanel, genau eine
     );
     expect(bau.every((b) => b.rolle === 'tabpanel' && b.benannt)).toBe(true);
     expect(bau.filter((b) => b.offen).length).toBe(1);
-    expect(bau.map((b) => b.tabindex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    expect(bau.map((b) => b.tabindex)).toEqual([0, -1, -1, -1, -1, -1, -1, -1]);
     // D4: alle Module laufen wie heute, auch in den verborgenen Reitern ist alles aufgebaut.
     const aufgebaut = await seite.evaluate(() => ({
       zonen: document.querySelectorAll('#panel-zonen #zonen-wahl .v-chip').length,
       karten: document.querySelectorAll('#panel-stil #preset-karten label.preset-karte').length,
       pack: !!document.querySelector('#panel-pack #stand h2'),
-      ueber: !!document.querySelector('#panel-ueber #ueber h2'),
+      // E9d: in About and help gibt es keinen h2 mehr, der Titel des Bereichs ist der h1.titel im Kopf des Panels
+      ueber: !!document.querySelector('#panel-ueber .tafel-kopf h1.titel'),
       verborgen: document.querySelectorAll('[role=tabpanel][hidden]').length,
     }));
-    expect(aufgebaut).toEqual({ zonen: 10, karten: 13, pack: true, ueber: true, verborgen: 6 });
+    expect(aufgebaut).toEqual({ zonen: 10, karten: 13, pack: true, ueber: true, verborgen: 7 });
   } finally {
     await seite.close();
   }
@@ -114,16 +117,18 @@ test('N7: jedes Panel hat nach dem Oeffnen ein sichtbares Kind mit Breite und Ho
 
 // D3: jeder alte Anker und der Reiter, den er oeffnet.
 const ANKER: [string, string][] = [
+  ['uebersicht', 'uebersicht'],
+  ['wo', 'erwachsen'],
   ['covering', 'zonen'],
   ['abschnitt-stil', 'stil'],
   ['abschnitt-zonen', 'zonen'],
   ['abschnitt-stimmung', 'zonen'],
-  ['abschnitt-ausnahmen', 'zonen'],
+  ['abschnitt-ausnahmen', 'erwachsen'],
   ['stand', 'pack'],
   ['neu', 'pack'],
   ['erwachsen', 'erwachsen'],
   ['kontrolle', 'extras'],
-  ['ton', 'pack'],
+  ['ton', 'extras'],
   ['ledger', 'ledger'],
   ['ueber', 'ueber'],
   ['abschnitt-interview', 'ueber'],
@@ -150,20 +155,20 @@ test('D3: auch bei einem Wechsel des Ankers auf der offenen Seite (Popup setzt n
       await expect.poll(() => gewaehlt(seite), { message: `Reiter fuer #${anker}` }).toEqual([ID_REITER[reiter]]);
       await expect(seite.locator(`#${anker}`), `Ziel #${anker} im Blick`).toBeInViewport();
     }
-    // Ein unbekannter Anker laesst den Reiter stehen, ein leerer geht zu Style.
+    // Ein unbekannter Anker laesst den Reiter stehen, ein leerer geht zu Overview (dem Standard).
     await seite.evaluate(() => (location.hash = '#gibt-es-nicht'));
-    expect(await gewaehlt(seite)).toEqual(['About']);
+    expect(await gewaehlt(seite)).toEqual([ID_REITER.ueber]);
     await seite.evaluate(() => history.pushState(null, '', location.pathname));
     await seite.evaluate(() => dispatchEvent(new HashChangeEvent('hashchange')));
-    await expect.poll(() => gewaehlt(seite)).toEqual(['Cover style']);
+    await expect.poll(() => gewaehlt(seite)).toEqual([ID_REITER.uebersicht]);
   } finally {
     await seite.close();
   }
 });
 
-// Nacharbeit N3: ein unbekannter Anker (zum Beispiel einer von hilfe.html) oeffnet beim Laden Style, laesst bei einem Wechsel den Reiter stehen,
+// Nacharbeit N3: ein unbekannter Anker (zum Beispiel einer von hilfe.html) oeffnet beim Laden Overview (den Standard), laesst bei einem Wechsel den Reiter stehen,
 // schreibt nichts und wirft keinen Fehler.
-test('N3 und Q4: unbekannte Anker oeffnen beim Laden Style, lassen beim Wechsel den Reiter stehen, schreiben nichts (dieselben Zaehler wie D9), kein Fehler', async () => {
+test('N3 und Q4: unbekannte Anker oeffnen beim Laden Overview, lassen beim Wechsel den Reiter stehen, schreiben nichts (dieselben Zaehler wie D9), kein Fehler', async () => {
   const quelle = await frischeSeite();
   await quelle.close();
   const horcher = await context.newPage();
@@ -188,19 +193,21 @@ test('N3 und Q4: unbekannte Anker oeffnen beim Laden Style, lassen beim Wechsel 
     await seite.goto(optionsUrl());
     await seite.evaluate(() => sessionStorage.removeItem('aufrufe'));
     const vorher = JSON.stringify(await lies(seite, null));
-    for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm', 'status']) {
+    // E9d: `status` steht jetzt im Panel Overview (Mias Blase) und ist darum kein unbekannter Anker mehr (die Pruefung waere leer, Overview ist der Standard);
+    // dafuer `leiste` (der klebende Kopf, ausserhalb der Panels) wie in Firefox. `hilfe-link` (Kopf, ausserhalb der Panels) bleibt der neue unbekannte Anker mit einem Element.
+    for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm', 'leiste', 'hilfe-link']) {
       await seite.goto(optionsUrl(`#${anker}`));
       await seite.reload();
       await seite.waitForFunction(() => document.body.getAttribute('data-veil-ordnung') === 'bereit');
-      expect(await gewaehlt(seite), `beim Laden #${anker}`).toEqual(['Cover style']);
+      expect(await gewaehlt(seite), `beim Laden #${anker}`).toEqual([ID_REITER.uebersicht]);
     }
     await seite.goto(optionsUrl('#ledger'));
     await seite.reload();
-    await expect.poll(() => gewaehlt(seite)).toEqual(['Ledger']);
-    for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm']) {
+    await expect.poll(() => gewaehlt(seite)).toEqual([ID_REITER.ledger]);
+    for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm', 'hilfe-link']) {
       await seite.evaluate((a) => (location.hash = `#${a}`), anker);
       await seite.waitForTimeout(150);
-      expect(await gewaehlt(seite), `beim Wechsel auf #${anker}`).toEqual(['Ledger']);
+      expect(await gewaehlt(seite), `beim Wechsel auf #${anker}`).toEqual([ID_REITER.ledger]);
     }
     expect(fehler).toEqual([]);
     expect(await seite.evaluate(() => sessionStorage.getItem('aufrufe') ?? ''), 'Schreibaufrufe der Einstellungsseite').toBe('');
@@ -215,14 +222,14 @@ test('N3 und Q4: unbekannte Anker oeffnen beim Laden Style, lassen beim Wechsel 
 test('D4: Klick setzt den Anker des Reiters in die Adresse, Zurueck im Browser wechselt den Reiter', async () => {
   const seite = await frischeSeite();
   try {
-    await seite.locator('[role=tab]', { hasText: 'Adult sites' }).click();
-    await seite.locator('[role=tab]', { hasText: 'Ledger' }).click();
-    expect(await seite.evaluate(() => location.hash)).toBe('#ledger');
+    await seite.locator('[role=tab]', { hasText: ID_REITER.erwachsen }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.ledger }).click();
+    expect(await seite.evaluate(() => location.hash)).toBe(ANKER_VON('ledger'));
     await seite.goBack();
-    await expect.poll(() => gewaehlt(seite)).toEqual(['Adult sites']);
-    expect(await seite.evaluate(() => location.hash)).toBe('#erwachsen');
+    await expect.poll(() => gewaehlt(seite)).toEqual([ID_REITER.erwachsen]);
+    expect(await seite.evaluate(() => location.hash)).toBe(ANKER_VON('erwachsen'));
     await seite.goForward();
-    await expect.poll(() => gewaehlt(seite)).toEqual(['Ledger']);
+    await expect.poll(() => gewaehlt(seite)).toEqual([ID_REITER.ledger]);
     await expect(seite.locator('#panel-ledger')).toBeVisible();
     await expect(seite.locator('#panel-erwachsen')).toBeHidden();
   } finally {
@@ -237,30 +244,30 @@ test('D4: Tastatur: Pfeile, Pos1 und Ende bewegen nur den Fokus, Eingabe und Lee
     await tabs.nth(0).focus();
     await seite.keyboard.press('ArrowDown');
     await expect(tabs.nth(1)).toBeFocused();
-    expect(await gewaehlt(seite), 'ein Pfeil waehlt nicht').toEqual(['Cover style']);
+    expect(await gewaehlt(seite), 'ein Pfeil waehlt nicht').toEqual([ID_REITER.uebersicht]);
     await seite.keyboard.press('ArrowRight');
     await expect(tabs.nth(2)).toBeFocused();
     await seite.keyboard.press('ArrowUp');
     await expect(tabs.nth(1)).toBeFocused();
     await seite.keyboard.press('End');
-    await expect(tabs.nth(6)).toBeFocused();
+    await expect(tabs.nth(7)).toBeFocused();
     await seite.keyboard.press('ArrowDown');
     await expect(tabs.nth(0), 'Umlauf vom Ende zum Anfang').toBeFocused();
     await seite.keyboard.press('ArrowLeft');
-    await expect(tabs.nth(6)).toBeFocused();
+    await expect(tabs.nth(7)).toBeFocused();
     await seite.keyboard.press('Home');
     await expect(tabs.nth(0)).toBeFocused();
-    expect(await gewaehlt(seite)).toEqual(['Cover style']);
+    expect(await gewaehlt(seite)).toEqual([ID_REITER.uebersicht]);
     await seite.keyboard.press('ArrowDown');
     await seite.keyboard.press('Enter');
-    expect(await gewaehlt(seite)).toEqual(['What I cover']);
+    expect(await gewaehlt(seite)).toEqual([ID_REITER.stil]);
     await seite.keyboard.press('ArrowDown');
     await seite.keyboard.press(' ');
-    expect(await gewaehlt(seite)).toEqual(['Adult sites']);
+    expect(await gewaehlt(seite)).toEqual([ID_REITER.zonen]);
     // Roving tabindex: nur der gewaehlte Reiter ist ein Tab-Halt; nach dem Verlassen der Leiste liegt er wieder dort.
     await seite.keyboard.press('End');
     await seite.locator('#pause').focus();
-    expect(await seite.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role=tab]')].map((t) => t.tabIndex))).toEqual([-1, -1, 0, -1, -1, -1, -1]);
+    expect(await seite.evaluate(() => [...document.querySelectorAll<HTMLElement>('[role=tab]')].map((t) => t.tabIndex))).toEqual([-1, -1, 0, -1, -1, -1, -1, -1]);
     // Sichtbarer Fokus.
     await tabs.nth(3).focus();
     const kontur = await tabs.nth(3).evaluate((e) => ({ w: parseFloat(getComputedStyle(e).outlineWidth), s: getComputedStyle(e).outlineStyle }));
@@ -271,18 +278,16 @@ test('D4: Tastatur: Pfeile, Pos1 und Ende bewegen nur den Fokus, Eingabe und Lee
   }
 });
 
-test('D5 und D9: Pause ist in jedem Reiter bedienbar, der Fehlersatz bleibt beim Wechsel in der Leiste, auch aus einem verborgenen Reiter', async () => {
+test('D5 und D9: Pause ist in jedem Reiter im klebenden Kopf bedienbar, der Fehlersatz bleibt beim Wechsel im Kopf, auch aus einem verborgenen Reiter', async () => {
   const seite = await frischeSeite();
   try {
     for (const name of REITER) {
       await seite.locator('[role=tab]', { hasText: name }).click();
       await seite.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await seite.waitForTimeout(400); // die kleine Pause der Leiste folgt dem Scrollen asynchron (IntersectionObserver)
-      // Entweder steht der grosse Knopf im Bild oder der kleine in der Leiste (er erscheint erst, wenn der grosse aus dem Bild ist): einer von beiden
-      // ist sichtbar und bedienbar. Nach jeder Handlung wird neu gewaehlt, weil sich die Seite dabei bewegen kann.
-      const knopf = async () => ((await seite.locator('#pause-leiste').isVisible()) ? seite.locator('#pause-leiste') : seite.locator('#pause'));
+      // E9d: es gibt nur noch den einen Knopf #pause im klebenden Kopf (#leiste); er ist nach dem Rollen ans Ende der Seite im Bild und bedienbar.
+      const knopf = async () => seite.locator('#leiste #pause');
       await expect(await knopf(), `Pause in ${name}`).toBeVisible();
-      // (der Wechsel des Status bewegt die Seite; wer gerade sichtbar ist, entscheidet jeder Versuch neu)
+      await expect(await knopf(), `Pause in ${name} im Bild nach dem Rollen`).toBeInViewport();
       await expect(async () => (await knopf()).click({ timeout: 1500 })).toPass({ timeout: 10_000 });
       await expect.poll(async () => (await lies(seite, 'einstellungen')).einstellungen?.pause, { message: `pausiert in ${name}` }).toBe(true);
       await expect(async () => (await knopf()).click({ timeout: 1500 })).toPass({ timeout: 10_000 });
@@ -294,8 +299,8 @@ test('D5 und D9: Pause ist in jedem Reiter bedienbar, der Fehlersatz bleibt beim
       sl.__echtSet ??= sl.set.bind(sl);
       sl.set = (o: Record<string, unknown>) => ('einstellungen' in o ? Promise.reject(new Error('Test: Speichern scheitert')) : sl.__echtSet(o));
     });
-    await seite.locator('[role=tab]', { hasText: 'What I cover' }).click();
-    await seite.locator('#abschnitt-zonen label.schalter').filter({ hasText: 'Strict' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.zonen }).click();
+    await seite.locator('#abschnitt-stimmung #strict').click();
     await expect(seite.locator('#speicher-meldung')).toHaveText(FEHLER_SPEICHERN);
     for (const name of REITER) {
       await seite.locator('[role=tab]', { hasText: name }).click();
@@ -310,7 +315,7 @@ test('D5 und D9: Pause ist in jedem Reiter bedienbar, der Fehlersatz bleibt beim
       m.textContent = '';
       m.hidden = true;
     });
-    await seite.locator('[role=tab]', { hasText: 'Ledger' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.ledger }).click();
     await seite.evaluate(() => document.getElementById('kon-leerlauf')!.click());
     await expect(seite.locator('#panel-extras')).toBeHidden();
     await expect(seite.locator('#speicher-meldung')).toBeVisible();
@@ -368,20 +373,23 @@ test('D9: Oeffnen der Seite und Wechsel jedes Reiters schreiben nichts in den Sp
   }
 });
 
-// Jede Einstellung genau einmal (F7 und D2, Nacharbeit N2): der Test liest ALLE Bedienelemente der sieben Panels und vergleicht ids und Zahl mit der
+// Jede Einstellung genau einmal (F7 und D2, Nacharbeit N2): der Test liest ALLE Bedienelemente der acht Panels und vergleicht ids und Zahl mit der
 // Soll-Liste aus dem Stand HEAD (tests/gemeinsam/einstellungen-soll.mjs, dort mit Herkunft und den ausgenommenen Behaeltern).
 test('Jede Einstellung genau einmal: alle Bedienelemente der Panels gegen die Soll-Liste aus HEAD, ohne und mit Pack', async () => {
   const seite = await frischeSeite();
   try {
-    const pruefe = async (zustand: string, eintraege: Record<string, number> = {}, erwachsenFrei = false) => {
+    // E9d: `packDa` sagt der Soll-Liste, ob ein Pack da ist (das Feld "Mia Pack" der Uebersicht gibt es nur ohne Pack, die Zeilen der Uebersicht zaehlen mit).
+    const pruefe = async (zustand: string, eintraege: Record<string, number> = {}, erwachsenFrei = false, packDa = false) => {
+      await expect(seite.locator('#pack-feld-kaufen'), `Feld Mia Pack ${zustand}`).toHaveCount(packDa ? 0 : 1);
+      await expect(seite.locator('#stand-liste [role=listitem]'), `Zeilen der Uebersicht ${zustand}`).toHaveCount(packDa ? 6 : 5);
       const ist = await seite.evaluate(`(() => { ${SAMMLE_SKRIPT} })()`);
-      expect(vergleicheBedienelemente(ist as never, eintraege, { erwachsenFrei }), `Bedienelemente ${zustand}`).toEqual([]);
+      expect(vergleicheBedienelemente(ist as never, eintraege, { erwachsenFrei, packDa }), `Bedienelemente ${zustand}`).toEqual([]);
       const doppelt = await seite.evaluate(() => {
         const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
         return [...new Set(ids.filter((i, n) => ids.indexOf(i) !== n))];
       });
       expect(doppelt, `doppelte ids ${zustand}`).toEqual([]);
-      // Kein Bedienelement liegt ausserhalb der Panels (ausser #pause im Kopf und #pause-leiste in der Leiste).
+      // Kein Bedienelement liegt ausserhalb der Panels (ausser #pause im Kopf; #pause-leiste gibt es nicht mehr).
       const ausserhalb = await seite.evaluate(() =>
         [...document.querySelectorAll('main :is(input, select, textarea, button, summary, a[role=button], [role=switch], [role=radio], [role=slider], [role=checkbox], [contenteditable])')]
           // E5: nur der Baustein der Live-Vorschau selbst (Kachel, Punkte, Dialog) ist ein eigenes Bedienteil ausserhalb der Panels, nicht die ganze Spalte; seine Bedienung prueft tests/chromium/vorschau.spec.ts.
@@ -391,15 +399,17 @@ test('Jede Einstellung genau einmal: alle Bedienelemente der Panels gegen die So
       expect(ausserhalb, `ausserhalb der Panels ${zustand}`).toEqual([]);
     };
     await pruefe('ohne Pack');
+    expect(await seite.locator('#pause-leiste').count(), 'es gibt nur den einen Pause-Knopf').toBe(0);
+    expect(await seite.locator('#pause').count()).toBe(1);
     await schreibe(seite, { pack: packMit(['stil:mia-patch', 'erwachsen:vorschau', 'zensur:sticker', 'kontrolle:blitz', 'ton']) });
     await expect(seite.locator('#erwachsen')).toHaveAttribute('data-zu', '0'); // das Pack ist gelesen, nichts mehr zugeklappt
     // G1: ein Pack ohne `erwachsen:vorschau` zeigt die Gruppe in der Form ohne Freischaltung (mit der Karte On)
     await schreibe(seite, { pack: packMit(['stil:mia-patch', 'erwachsen:quiz']) });
     await expect(seite.locator('#erwachsen')).toHaveAttribute('data-zu', '0');
-    await pruefe('mit Pack ohne erwachsen:vorschau', {}, false);
+    await pruefe('mit Pack ohne erwachsen:vorschau', {}, false, true);
     await schreibe(seite, { pack: packMit(['stil:mia-patch', 'erwachsen:vorschau', 'zensur:sticker', 'kontrolle:blitz', 'ton']) });
     await expect(seite.locator('#erw-stufe-wahl [role=radio]')).toHaveCount(4);
-    await pruefe('mit Pack', {}, true);
+    await pruefe('mit Pack', {}, true, true);
     // Nachtrag RN3: mit je einem gespeicherten Eintrag in den Listen (Ausnahmen, eigene Seiten, strenge Zeiten) steht ein Bedienelement je Zeile da
     await schreibe(seite, {
       einstellungen: {
@@ -411,20 +421,20 @@ test('Jede Einstellung genau einmal: alle Bedienelemente der Panels gegen die So
     await expect(seite.locator('#ausnahmen-liste button')).toHaveCount(1);
     await expect(seite.locator('#seiten-liste button')).toHaveCount(1);
     await expect(seite.locator('#kon-zeiten .zeit-zeile')).toHaveCount(1);
-    await pruefe('mit Pack und je einem Eintrag in den Listen', { '#ausnahmen-liste': 1, '#seiten-liste': 1, '#kon-zeiten': 1 }, true);
+    await pruefe('mit Pack und je einem Eintrag in den Listen', { '#ausnahmen-liste': 1, '#seiten-liste': 1, '#kon-zeiten': 1 }, true, true);
   } finally {
     await seite.close();
   }
 });
 
-test('D6: ohne Pack sind Adult sites, Mia’s control (Calm mode bleibt offen) und Sound zugeklappt, die Reiter selbst waehlbar', async () => {
+test('D6: ohne Pack sind Adult sites (in Where I watch), Mia’s extras (Calm mode bleibt offen) und Sound (auch in Mia’s extras) zugeklappt, die Reiter selbst waehlbar', async () => {
   const seite = await frischeSeite();
   try {
-    await seite.locator('[role=tab]', { hasText: 'Adult sites' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.erwachsen }).click();
     await expect(seite.locator('#erwachsen-zu-knopf')).toBeVisible();
     await expect(seite.locator('#erwachsen-zu-knopf')).toHaveText('Set them now');
     await expect(seite.locator('#erwachsen-block')).toBeHidden();
-    await seite.locator('[role=tab]', { hasText: 'Mia’s control' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.extras }).click();
     await expect(seite.locator('#kontrolle-zu-knopf')).toBeVisible();
     await expect(seite.locator('#kontrolle-block')).toBeHidden();
     await expect(seite.locator('#ruhig')).toBeVisible();
@@ -436,14 +446,13 @@ test('D6: ohne Pack sind Adult sites, Mia’s control (Calm mode bleibt offen) u
         return nr('#kon-titel') < nr('#ruhig') && nr('#ruhig') < nr('#kon-werbung') && nr('#ruhig') < nr('#kon-blitz');
       }),
     ).toBe(true);
-    await seite.locator('[role=tab]', { hasText: 'Pack and sound' }).click();
+    // E9d: Sound steht im selben Bereich Mia’s extras (nicht mehr bei der Pack-Karte), unter den Extras
     await expect(seite.locator('#ton-zu-knopf')).toBeVisible();
     await expect(seite.locator('#ton-block')).toBeHidden();
-    // Ohne Pack steht die Pack-Karte vor Sound, mit Pack danach.
-    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-pack > section')].map((s) => s.id))).toEqual(['stand', 'ton']);
-    await seite.locator('#kontrolle-zu-knopf').count();
+    // Die Regel "Pack-Karte vor oder nach Sound" entfaellt (eigene Bereiche): ohne Pack stehen im Bereich Mia’s extras die Extras vor Sound, im Bereich Mia Pack allein die Pack-Karte.
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-extras > section')].map((s) => s.id))).toEqual(['kontrolle', 'ton']);
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-pack > section')].map((s) => s.id))).toEqual(['stand']);
     // Der Knopf klappt auf (nichts wird geschrieben).
-    await seite.locator('[role=tab]', { hasText: 'Mia’s control' }).click();
     await seite.locator('#kontrolle-zu-knopf').click();
     await expect(seite.locator('#kontrolle-block')).toBeVisible();
   } finally {
@@ -451,16 +460,17 @@ test('D6: ohne Pack sind Adult sites, Mia’s control (Calm mode bleibt offen) u
   }
 });
 
-test('D6: mit Pack ist alles offen und die Pack-Karte steht nach Sound', async () => {
+test('D6: mit Pack ist alles offen, Sound steht unter den Extras und die Pack-Karte allein im Bereich Mia Pack', async () => {
   const seite = await frischeSeite();
   try {
     // Das Pack erst nach dem Laden schreiben: der Abgleich des Pack-Teils raeumt beim Start ein Pack ohne Bilder in der Datenbank weg.
     await schreibe(seite, { pack: packMit(['stil:mia-patch', 'erwachsen:vorschau']) });
-    await seite.locator('[role=tab]', { hasText: 'Adult sites' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.erwachsen }).click();
     await expect(seite.locator('#erwachsen-zu-knopf')).toBeHidden();
     await expect(seite.locator('#erwachsen-block')).toBeVisible();
-    await seite.locator('[role=tab]', { hasText: 'Pack and sound' }).click();
-    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-pack > section')].map((s) => s.id))).toEqual(['ton', 'stand']);
+    await seite.locator('[role=tab]', { hasText: ID_REITER.extras }).click();
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-extras > section')].map((s) => s.id))).toEqual(['kontrolle', 'ton']);
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-pack > section')].map((s) => s.id))).toEqual(['stand']);
   } finally {
     await seite.close();
   }
@@ -484,7 +494,7 @@ test('D10: 360 px ohne waagrechtes Scrollen in jedem Reiter, Reiter mindestens 4
         expect(k.b, `${k.n} bei ${breite} px Breite`).toBeGreaterThanOrEqual(43.5);
       }
       if (breite === 360) {
-        // Die Zeile der Reiter laesst sich schieben (sieben Reiter sind breiter als der Schirm); der gewaehlte Reiter liegt im Bild.
+        // Die Zeile der Reiter laesst sich schieben (acht Reiter sind breiter als der Schirm); der gewaehlte Reiter liegt im Bild.
         const z = await seite.evaluate(() => {
           const l = document.getElementById('reiter-liste')!;
           const t = document.querySelector('[role=tab][aria-selected=true]')!.getBoundingClientRect();
@@ -508,19 +518,20 @@ test('D10: 360 px, der gewaehlte Reiter liegt nach einem Anker im Bild der schie
   }
 });
 
-// Nacharbeit N9: der Verlauf am rechten Rand der Reiterzeile zeigt nur, solange dort noch Reiter ausserhalb liegen; am Ende ist der letzte lesbar.
-test('N9: bei 360 px verschwindet der Verlauf am Ende der Reiterzeile und der letzte Reiter ist voll lesbar', async () => {
+// Nacharbeit N9, E9d: statt des Verlaufs (Maske) steht am rechten Rand der Reiterzeile eine Linie (border-right), solange dort noch Reiter ausserhalb liegen;
+// am Ende verschwindet sie und der letzte Reiter ist lesbar.
+test('N9: bei 360 px verschwindet die Linie am Ende der Reiterzeile und der letzte Reiter ist voll lesbar', async () => {
   const seite = await frischeSeite({ einstieg: EINSTIEG_FERTIG }, 360);
   try {
     const maske = () => seite.evaluate(() => {
       const l = document.getElementById('reiter-liste')!;
       const cs = getComputedStyle(l);
-      return { weiter: l.dataset.weiter, maske: cs.maskImage !== 'none' || (cs as any).webkitMaskImage !== 'none' };
+      return { weiter: l.dataset.weiter, linie: parseFloat(cs.borderRightWidth) > 0 && cs.borderRightStyle !== 'none' };
     });
     await seite.evaluate(() => (document.getElementById('reiter-liste')!.scrollLeft = 0));
-    await expect.poll(maske).toEqual({ weiter: '1', maske: true });
+    await expect.poll(maske).toEqual({ weiter: '1', linie: true });
     await seite.evaluate(() => (document.getElementById('reiter-liste')!.scrollLeft = 10_000));
-    await expect.poll(maske).toEqual({ weiter: '0', maske: false });
+    await expect.poll(maske).toEqual({ weiter: '0', linie: false });
     const lage = await seite.evaluate(() => {
       const l = document.getElementById('reiter-liste')!.getBoundingClientRect();
       const t = document.getElementById('reiter-ueber')!.getBoundingClientRect();
@@ -549,12 +560,12 @@ test('D7: der Platz der Vorschau zeigt in jedem Reiter den gespeicherten Stil un
       await expect(etikett, name).toHaveText('Mosaic');
     }
     // Wechsel des Stils ueber die Karte.
-    await seite.locator('[role=tab]', { hasText: 'Cover style' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.stil }).click();
     await seite.locator('#preset-karten label.preset-karte').filter({ has: seite.locator('strong', { hasText: /^Blur$/ }) }).click();
     await expect(etikett).toHaveText('Blur');
     expect(await bild()).not.toBe(mosaik);
     expect((await lies(seite, 'einstellungen')).einstellungen.preset).toBe('blur');
-    await seite.locator('[role=tab]', { hasText: 'Ledger' }).click();
+    await seite.locator('[role=tab]', { hasText: ID_REITER.ledger }).click();
     await expect(etikett).toHaveText('Blur');
     // Wechsel von aussen (Popup, anderer Tab): der Platz folgt.
     await schreibe(seite, { einstellungen: { ...(await lies(seite, 'einstellungen')).einstellungen, preset: 'person-blur' } });

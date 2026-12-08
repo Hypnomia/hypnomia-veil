@@ -461,11 +461,11 @@ test('N7 Waechter: logik.ts ist rein (kein browser, document, fetch, chrome)', (
   }
 });
 
-test('Testhaken: Spur veil-pack-notiz steht in der Liste des Release-Baus, nicht in der des Testbaus', async () => {
+test('Testhaken: Spur veil-pack-notiz steht in der Liste des Release-Baus und, weil Popup und Einstellungsseite das Modul binden, in der des Testbaus', async () => {
   const { TESTHAKEN_SPUREN, SPUREN_IM_TESTBAU } = await import('../../scripts/testhaken-spuren.mjs');
   assert.ok(TESTHAKEN_SPUREN.includes('veil-pack-notiz'));
-  // das Modul steckt in dieser Runde in keinem Bau: die Gegenprobe des Testbaus verlangt die Spur noch nicht
-  assert.equal(SPUREN_IM_TESTBAU.includes('veil-pack-notiz'), false);
+  // das Modul steckt jetzt im Popup und auf der Einstellungsseite (Demo C1 und C2): der Testbau schreibt die Spur, die Gegenprobe verlangt sie dort (im Release fehlt sie)
+  assert.equal(SPUREN_IM_TESTBAU.includes('veil-pack-notiz'), true);
 });
 
 test('Testhaken: speicher.ts nennt veil-pack-notiz nur hinter der Testbau-Bedingung', () => {

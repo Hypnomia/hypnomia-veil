@@ -1,13 +1,16 @@
 // Einstellungsseite, Abschnitt "Adult sites": die Gruppe Off, Tease, Hot, Explicit und zwei Schalter, die es sonst nur im Popup (mit Pack) und im Interview gibt
 // (Session 11, Auftrag S, Entscheidung 133). Die Zeile "Off" ist auch ohne Pack waehlbar, die Stufen erst mit Pack (der Hinweis steht in main.ts).
-// "Full replacement" ist nur waehlbar, wenn die Gruppe nicht auf "Off" steht. Folgt Speicher-Aenderungen.
+// "Swap the whole site for my gallery" ist nur waehlbar, wenn die Gruppe nicht auf "Off" steht. Folgt Speicher-Aenderungen.
 import { beiEinstellungsAenderung, ladeEinstellungen, type Einstellungen } from '../../src/einstellungen';
 import { PACK_SPEICHER_SCHLUESSEL, istFreigeschaltet, ladePackKurz, type PackKurz } from '../../src/pack/vertrag';
 import { baueHinweis, baueWahlkarten, type WahlkartenHandle } from '../../src/oberflaeche/bausteine/bausteine';
 import { erwachsenGesperrt, erwachsenKarte, erwachsenKarten, erwachsenNachWahl } from '../../src/oberflaeche/bausteine/erwachsen-wahl';
 import { ERWACHSEN_TEXTE, ERWACHSEN_VERWORFEN } from './bedienung-texte';
 import { gesperrtText, waehleErwachsenHinweis } from '../../src/oberflaeche/hinweise';
+import { NAME_ERSATZ, NAME_ERW_INHALT } from '../../src/oberflaeche/gemeinsam';
+import { ersatzGesperrt } from './grund-regeln';
 import { speichere } from './grund-speichern';
+import { haengeSchalter } from './schalter-ort';
 
 function el<T extends HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -15,8 +18,10 @@ function el<T extends HTMLElement>(id: string): T {
   return e as T;
 }
 
-const ersatz = el<HTMLInputElement>('erw-ersatz');
-const inhalt = el<HTMLInputElement>('erw-inhalt');
+// E9d: beide Schalter mit dem Baustein `haengeSchalter` (Plaetze `erw-ersatz-zeile` und `erw-inhalt-zeile`). Titel und Hinweis sind die Texte von heute
+// (der Titel des Ersatzes ist der neue Name aus gemeinsam.ts, die Hinweise beginnen gross).
+const HINWEIS_ERSATZ = 'Careful: listed and your own sites show my gallery instead. Pause me, or put a site on my list of sites I leave alone, to see the real one.';
+const HINWEIS_INHALT = 'Only for quiz and reveal; no thumbnail swaps or gallery on pages I spot this way';
 
 // F4 (E4d2): eine Gruppe fuer `erwachsen.an` und `erwachsen.stufe`, Logik in src/oberflaeche/bausteine/erwachsen-wahl.ts. Ohne Freischaltung
 // `erwachsen:vorschau` bleibt `an` an UND aus schaltbar wie bei HEAD (Karten Off und On), die Stufe gesperrt mit dem Hinweis von heute.
@@ -102,20 +107,26 @@ function zeichnePack(pack: PackKurz | null): void {
 function zeichne(e: Einstellungen): void {
   letzteEinstellung = e;
   zeichneStufe();
-  ersatz.checked = e.erwachsen.komplettErsatz;
-  ersatz.disabled = !e.erwachsen.an;
-  ersatz.closest('label')?.classList.toggle('gesperrt', !e.erwachsen.an);
-  inhalt.checked = e.erwachsen.erkennenAmInhalt;
+  ersatz.setze(e.erwachsen.komplettErsatz);
+  ersatz.setzeGesperrt(ersatzGesperrt(e.erwachsen.an));
+  inhalt.setze(e.erwachsen.erkennenAmInhalt);
 }
 
-// Wert beim Ereignis festhalten (ein Zeichnen aus fremder Aenderung darf ihn nicht ueberschreiben).
-ersatz.addEventListener('change', () => {
-  const wert = ersatz.checked;
-  void speichere((alt) => ({ erwachsen: { ...alt.erwachsen, komplettErsatz: wert } }), zeichne);
+// Wert beim Ereignis festhalten (ein Zeichnen aus fremder Aenderung darf ihn nicht ueberschreiben). Der Baustein stellt den Schalter beim Druck selbst um,
+// bei einem Speicherfehler setzt `zeichne` ihn auf den gespeicherten Stand zurueck.
+const ersatz = haengeSchalter('erw-ersatz', {
+  titel: NAME_ERSATZ,
+  hinweis: HINWEIS_ERSATZ,
+  beiAenderung: (wert) => {
+    void speichere((alt) => ({ erwachsen: { ...alt.erwachsen, komplettErsatz: wert } }), zeichne);
+  },
 });
-inhalt.addEventListener('change', () => {
-  const wert = inhalt.checked;
-  void speichere((alt) => ({ erwachsen: { ...alt.erwachsen, erkennenAmInhalt: wert } }), zeichne);
+const inhalt = haengeSchalter('erw-inhalt', {
+  titel: NAME_ERW_INHALT,
+  hinweis: HINWEIS_INHALT,
+  beiAenderung: (wert) => {
+    void speichere((alt) => ({ erwachsen: { ...alt.erwachsen, erkennenAmInhalt: wert } }), zeichne);
+  },
 });
 
 const abmelden = beiEinstellungsAenderung(zeichne);

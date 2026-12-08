@@ -187,7 +187,7 @@ test('Lizenz jederzeit: ohne Pack verborgen, nach dem Import auf- und zuklappen,
     await reiterFuer(seite, '#lizenz-block');
     await expect(seite.locator('#lizenz-block')).toBeVisible();
     // Runde 3, N3: nach der Pruefung steht der Fokus auf "Before it goes in".
-    await expect(seite.locator('#lizenz-block h3')).toBeFocused();
+    await expect(seite.locator('#lizenz-block h2')).toBeFocused();
     // Erstes Pack: kein Hinweis zum Ersetzen, Knopf wie immer
     await reiterFuer(seite, '#ersetzen-hinweis');
     await expect(seite.locator('#ersetzen-hinweis')).toBeHidden();

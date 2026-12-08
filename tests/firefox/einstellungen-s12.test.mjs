@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { FEHLER_SPEICHERN, datumLang, stimmungsWort } from '../../src/oberflaeche/gemeinsam.ts';
 import { LEDGER_MEHR, LEDGER_MEHR_NEUER, stufeWert } from '../../src/ledger/texte.ts';
 import { TON_TEXTE } from '../../src/ton/texte.ts';
+import { klickeSchalter } from './schalter-hilfe.mjs';
 import { mitReitern, oeffneReiter, oeffneReiterFuer, oeffneAuf, stufeKlick, chipKlick, markierteKarte, reglerCss } from './reiter-hilfe.mjs';
 
 setTimeout(() => {
@@ -106,7 +107,7 @@ async function bis(beschreibung, fn, frist = 15_000) {
 const eigenschaft = (css, name) => driver.executeScript(`return document.querySelector(arguments[0])[arguments[1]]`, css, name);
 const text = async (css) => (await driver.executeScript(`return document.querySelector(arguments[0]).textContent.trim()`, css));
 
-// Phase 9 (Paket B, Fund 4): ohne Pack sind Adult sites, Mia’s control (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
+// Phase 9 (Paket B, Fund 4): ohne Pack sind Where I watch, Mia’s extras (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
 const oeffneZu = async () => {
   const frist = Date.now() + 15_000;
   for (;;) {
@@ -156,7 +157,7 @@ const wdKlick = async (by) => {
 const labelMit = (bereich, text) => By.xpath(`//*[@id='${bereich}']//label[contains(., '${text}')]`);
 const zone = (text) => wdKlick(labelMit('zonen', text));
 const stilWahl = (text) => wdKlick(By.xpath(`//div[contains(@class,'wahl')]//label[contains(., '${text}')]`));
-const strictKlick = () => wdKlick(By.xpath(`//label[.//input[@id='strict']]`));
+const strictKlick = () => klickeSchalter(driver, '#strict');
 const tasten = async (css, key, n) => {
   const e = await driver.findElement(By.css(css));
   await e.sendKeys(...Array(n).fill(key));
@@ -164,7 +165,7 @@ const tasten = async (css, key, n) => {
 const geklickt = (css) => driver.executeScript(`document.querySelector(arguments[0]).click()`, css);
 const gesperrt = (css) => driver.executeScript(`return document.querySelector(arguments[0]).disabled`, css);
 const wertVon = (css) => driver.executeScript(`return document.querySelector(arguments[0]).value`, css);
-const geprueft = (css) => driver.executeScript(`return document.querySelector(arguments[0]).checked`, css);
+const geprueft = (css) => driver.executeScript(`return document.querySelector(arguments[0]).getAttribute('aria-checked') === 'true'`, css);
 
 // Neue Seite beobachten: Griffe vor dem Klick merken, danach den neuen Griff, seine Adresse lesen, schliessen, zurueckwechseln.
 async function neueSeiteNach(aktion) {
@@ -210,7 +211,7 @@ const imRahmen = (skript) =>
   driver.executeAsyncScript(
     `const fertig = arguments[arguments.length - 1];
      const f = document.createElement('iframe');
-     f.style.cssText = 'width:360px;height:800px;position:fixed;left:0;top:0;border:0';
+     f.style.cssText = 'width:360px;height:640px;position:fixed;left:0;top:0;border:0';
      f.src = location.href;
      f.onload = () => setTimeout(() => { const d = f.contentDocument; ${skript} }, 700);
      document.body.append(f);`,
@@ -240,26 +241,28 @@ try {
   const lage = await driver.executeScript(`const r = document.getElementById('leiste').getBoundingClientRect(); return { oben: r.top, hoehe: r.height, scroll: window.scrollY };`);
   console.log(`firefox: Leiste nach Scroll ${Math.round(lage.scroll)} px: oben ${lage.oben}, Hoehe ${Math.round(lage.hoehe)}`);
   pruefe(Math.abs(lage.oben) <= 1, 'Fund 5: Leiste klebt oben nach dem Scrollen');
-  // J6: grosser Knopf Pause aus dem Bild: kleine Pause sichtbar am oberen Rand und bedienbar; ganz oben ist die Karte verborgen.
-  const kleinLageJ6 = () => driver.executeScript(`const g = document.getElementById('pause').getBoundingClientRect(); const p = document.getElementById('pause-leiste').getBoundingClientRect(); const e = p.width > 0 ? document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2) : null; return { grossAus: g.bottom <= 0 || g.top >= innerHeight, kleinBreit: p.width, kleinOben: p.top, trifft: !!e && e.id === 'pause-leiste', karte: getComputedStyle(document.querySelector('.leiste-karte')).display };`);
-  await bis('kleine Pause sichtbar', async () => (await kleinLageJ6()).kleinBreit > 0);
-  const unten = await kleinLageJ6();
-  pruefe(unten.grossAus && unten.kleinBreit > 0 && unten.kleinOben < 80 && unten.trifft, `J6: kleine Pause sichtbar, oben und bedienbar, wenn der grosse Knopf nicht im Bild ist ${JSON.stringify(unten)}`);
+  // E9d: es gibt nur noch EINEN Pause-Knopf, im klebenden Kopf (#leiste); die kleine zweite Leiste (#pause-leiste) entfaellt. Geprueft wird, was sie ersetzt:
+  // der eine Knopf ist nach dem Scrollen sichtbar, liegt oben, ist bedienbar (nichts liegt darueber), und ganz oben ebenso.
+  const kopfLage = () => driver.executeScript(`const l = document.getElementById('leiste').getBoundingClientRect(); const p = document.getElementById('pause').getBoundingClientRect(); const e = p.width > 0 ? document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2) : null; return { leisteOben: l.top, pauseBreit: p.width, pauseOben: p.top, trifft: !!e && !!e.closest('#pause'), anzahl: document.querySelectorAll('#pause').length, alt: document.querySelectorAll('#pause-leiste').length };`);
+  await bis('Pause im Kopf sichtbar', async () => (await kopfLage()).pauseBreit > 0);
+  const unten = await kopfLage();
+  pruefe(unten.pauseBreit > 0 && unten.pauseOben < 80 && unten.trifft && unten.anzahl === 1 && unten.alt === 0 && Math.abs(unten.leisteOben) <= 1, `J6: der eine Pause-Knopf im klebenden Kopf ist nach dem Scrollen sichtbar, oben und bedienbar ${JSON.stringify(unten)}`);
   await driver.executeScript(`window.scrollTo(0, 0)`);
-  await bis('Karte ganz oben verborgen', async () => (await kleinLageJ6()).karte === 'none');
-  pruefe(true, 'J6: ganz oben ist die Karte verborgen');
+  await bis('Pause ganz oben da', async () => (await kopfLage()).pauseBreit > 0);
+  const oben = await kopfLage();
+  pruefe(oben.trifft && Math.abs(oben.leisteOben) <= 1, `J6: ganz oben ist derselbe Pause-Knopf sichtbar und bedienbar ${JSON.stringify(oben)}`);
   await driver.executeScript(`window.scrollTo(0, document.documentElement.scrollHeight)`);
-  await bis('kleine Pause wieder da', async () => (await kleinLageJ6()).kleinBreit > 0);
-  pruefe((await text('#pause-leiste')) === 'Pause Mia', 'Fund 29: Pause-Knopf in der Leiste "Pause Mia"');
+  await bis('Pause unten wieder da', async () => (await kopfLage()).trifft);
+  pruefe((await text('#pause')) === 'Pause Mia', 'Fund 29: Pause-Knopf im Kopf "Pause Mia"');
   // Nr. 10: der Klick nimmt den Hintergrundweg (runtime.sendMessage typ "pause" mit Zielwert), nicht den Ersatzweg ueber den Speicher
   await driver.executeScript(`const rt = (window.wrappedJSObject && window.wrappedJSObject.browser || window.browser).runtime;
     window.__pause = []; const echt = rt.sendMessage.bind(rt);
     rt.sendMessage = (n, ...rest) => { if (n && n.typ === 'pause') window.__pause.push(n.an); return echt(n, ...rest); };`);
-  await wdKlick(By.id('pause-leiste'));
+  await wdKlick(By.id('pause'));
   await bis('pause an', async () => (await einst()).pause === true);
   pruefe(JSON.stringify(await driver.executeScript(`return window.__pause`)) === '[true]', 'Fund 29: Pause aus der Leiste geht ueber runtime.sendMessage "pause" an den Hintergrund');
-  pruefe((await text('#pause-leiste')) === 'Let Mia back in' && (await driver.executeScript(`return document.getElementById('pause-leiste').getAttribute('aria-pressed')`)) === 'true' && (await text('#pause')) === 'Let Mia back in', 'Fund 29: Pause aus der Leiste schreibt pause, beide Knoepfe zeigen "Let Mia back in", aria-pressed');
-  await wdKlick(By.id('pause-leiste'));
+  pruefe((await text('#pause')) === 'Let Mia back in' && (await driver.executeScript(`return document.getElementById('pause').getAttribute('aria-pressed')`)) === 'true', 'Fund 29: Pause aus der Leiste schreibt pause, beide Knoepfe zeigen "Let Mia back in", aria-pressed');
+  await wdKlick(By.id('pause'));
   await bis('pause aus', async () => (await einst()).pause === false);
 
   // ---- Fund 3 und 5: am Desktop keine Chips ausserhalb der Leiste ----
@@ -267,7 +270,7 @@ try {
   console.log(`firefox: Desktop Sprungleiste scrollWidth ${dk.sw}, clientWidth ${dk.cw}, Chips ausserhalb ${dk.aus}`);
   pruefe(dk.aus === 0 && dk.sw <= dk.cw, 'Fund 3: am Desktop liegt kein Reiter ausserhalb der Reiterleiste');
 
-  // ---- Fund 6: Stimmungswort (E4d2: Kopf der Seite und aria-valuetext des Reglers "Exact value", die Stufen tragen dieselben Woerter) ----
+  // ---- Fund 6: Stimmungswort (E4d2: Kopf der Seite und aria-valuetext des Reglers "Fine-tune", die Stufen tragen dieselben Woerter) ----
   const woerter = [];
   await oeffneAuf(driver, 'stimmung-wahl');
   await tasten(reglerCss('stimmung-wahl'), Key.HOME, 1);
@@ -291,21 +294,24 @@ try {
   const k = await driver.executeScript(`${kontrast}
     const cs = (e) => getComputedStyle(e);
     const knopf = document.getElementById('ausnahme-add');
-    const bahn = document.querySelector('#strict + .regler');
+    const bahn = document.querySelector('#strict .v-bahn');
     const feld = document.getElementById('ausnahme-feld');
-    const karte = cs(bahn.closest('section')).backgroundColor;
-    return { knopf: kr(cs(knopf).color, cs(knopf).backgroundColor), bahn: kr(cs(bahn).backgroundColor, karte), feld: kr(cs(feld).borderTopColor, karte), auswahl: kr(cs(document.getElementById('kon-blitz')).borderTopColor, karte) };`);
+    // E9d (Nachtrag): Knoepfe, Felder und Bahnen haben im Ruhezustand keinen eigenen Grund; der Kontrast gilt gegen den ersten Vorfahren mit deckender Farbe, sonst den Seitengrund (wie grundVon in tests/chromium/einstellungen-s12.spec.ts).
+    const grundVon = (e) => { let x = e; while (x) { const c = getComputedStyle(x).backgroundColor; const z = c.match(/[\\d.]+/g) || []; if (c !== 'transparent' && !(z.length === 4 && Number(z[3]) === 0)) return c; x = x.parentElement; } return getComputedStyle(document.body).backgroundColor; };
+    const blitz = document.getElementById('kon-blitz');
+    return { knopf: kr(cs(knopf).color, grundVon(knopf)), bahn: kr(cs(bahn).borderTopColor, grundVon(document.getElementById('strict'))), feld: kr(cs(feld).borderTopColor, grundVon(feld.parentElement)), auswahl: kr(cs(blitz).borderTopColor, grundVon(blitz.parentElement)) };`);
   console.log(`firefox: Kontraste Knopftext ${k.knopf.toFixed(2)}, Bahn aus ${k.bahn.toFixed(2)}, Textfeldrand ${k.feld.toFixed(2)}, Auswahlrand ${k.auswahl.toFixed(2)}`);
   // Die Seite steht oben: der grosse Pause-Knopf im Bild, die kleine Pause in der Leiste verborgen (die Bausteine weiter unten haben die Seite gescrollt).
   await driver.executeScript('window.scrollTo(0, 0)');
-  await bis('kleine Pause verborgen', async () => (await driver.executeScript("return document.getElementById('pause-leiste').hidden")) === true);
   const k2 = await driver.executeScript(`${kontrast}
+    // E9d (Nachtrag): Knoepfe, Felder und Bahnen haben im Ruhezustand keinen eigenen Grund; der Kontrast gilt gegen den ersten Vorfahren mit deckender Farbe, sonst den Seitengrund (wie grundVon in tests/chromium/einstellungen-s12.spec.ts).
+    const grundVon = (e) => { let x = e; while (x) { const c = getComputedStyle(x).backgroundColor; const z = c.match(/[\\d.]+/g) || []; if (c !== 'transparent' && !(z.length === 4 && Number(z[3]) === 0)) return c; x = x.parentElement; } return getComputedStyle(document.body).backgroundColor; };
     const bg = getComputedStyle(document.body).backgroundColor;
     // E4d1: sichtbar ist nur ein Reiter, darum je Reiter sammeln (Klick auf den Reiter).
     const knoepfe = [];
     for (const t of document.querySelectorAll('[role=tab]')) { t.click(); knoepfe.push(...[...document.querySelectorAll('button.klein')].filter((e) => e.getClientRects().length > 0)); }
     document.querySelector('[role=tab]').click();
-    return { n: knoepfe.length, min: Math.min(...knoepfe.map((e) => kr(getComputedStyle(e).color, getComputedStyle(e).backgroundColor))), bahn: kr(getComputedStyle(document.querySelector('#strict + .regler')).backgroundColor, bg), feld: kr(getComputedStyle(document.getElementById('ausnahme-feld')).borderTopColor, bg) };`);
+    return { n: knoepfe.length, min: Math.min(...knoepfe.map((e) => kr(getComputedStyle(e).color, grundVon(e)))), bahn: kr(getComputedStyle(document.querySelector('#strict .v-bahn')).borderTopColor, bg), feld: kr(getComputedStyle(document.getElementById('ausnahme-feld')).borderTopColor, bg) };`);
   console.log(`firefox: ${k2.n} sichtbare button.klein, kleinster Textkontrast ${k2.min.toFixed(2)}, Bahn gegen Seitengrund ${k2.bahn.toFixed(2)}, Feldrand gegen Seitengrund ${k2.feld.toFixed(2)}`);
   pruefe(k2.n > 2 && k2.min >= 4.5 && k2.bahn >= 3 && k2.feld >= 3, 'Fund 9 und 10: alle button.klein 4,5:1, Bahn und Feldrand auch gegen den Seitengrund 3:1');
   pruefe(k.knopf >= 4.5, 'Fund 9: Knopftext mindestens 4,5:1');
@@ -315,7 +321,7 @@ try {
   const g = await driver.executeScript(`const a = getComputedStyle(document.getElementById('erw-titel')); const b = getComputedStyle(document.querySelector('#erwachsen h3')); return { h2: parseFloat(a.fontSize), h3: parseFloat(b.fontSize), farbe: a.color === getComputedStyle(document.body).color, gross: a.textTransform };`);
   console.log(`firefox: h2 ${g.h2} px, h3 ${g.h3} px`);
   pruefe(g.h2 > g.h3 && g.h2 >= 17 && g.farbe && g.gross === 'none', 'Fund 15: h2 groesser als h3, Textfarbe, keine Grossbuchstaben');
-  pruefe((await driver.executeScript(`return document.getElementById('abschnitt-strict') === null && !!document.querySelector('#abschnitt-zonen #strict') && ![...document.querySelectorAll('#sprung [role=tab]')].some((a) => a.textContent === 'Strict')`)), 'Fund 16: Strict im Abschnitt "What I cover", kein eigener Abschnitt und Chip');
+  pruefe((await driver.executeScript(`return document.getElementById('abschnitt-strict') === null && !!document.querySelector('#panel-zonen #strict') && ![...document.querySelectorAll('#sprung [role=tab]')].some((a) => a.textContent === 'Strict')`)), 'Fund 16: Strict im Abschnitt "What I cover", kein eigener Abschnitt und Chip');
   await strictKlick();
   await bis('strict an', async () => (await einst()).strict === true);
   await strictKlick();
@@ -331,10 +337,10 @@ try {
   await bis('Stufe', async () => (await text('#ledger-stufe')) === stufeWert(3));
   // E4d1: sichtbar ist nur ein Reiter; der sichtbare Text ist der aller sieben Reiter, je Reiter mit einem Klick geoeffnet.
   const sicht = (await driver.executeScript(`let t = ''; for (const r of document.querySelectorAll('[role=tab]')) { r.click(); t += '\\n' + document.body.innerText; } document.querySelector('[role=tab]').click(); return t;`)).toLowerCase();
-  const h2 = await driver.executeScript(`return [...document.querySelectorAll('h2')].map((e) => e.textContent)`);
+  const h2 = await driver.executeScript(`return [...document.querySelectorAll('h1, h2')].map((e) => e.textContent)`);
   const chips = await driver.executeScript(`return [...document.querySelectorAll('#sprung [role=tab]')].map((e) => e.textContent)`);
   pruefe(!/\bskip/.test(sicht) && !/\bexception/.test(sicht) && !sicht.includes('your pack') && !sicht.includes('add a pack'), 'Fund 14: kein "skip", "exception", "your pack", "add a pack" im sichtbaren Text');
-  pruefe(h2.includes('Sites I leave alone') && h2.includes('Mia Pack') && chips.includes('Pack and sound') && chips.includes('What I cover') && chips.includes('About') && !chips.includes('Pack') && !chips.includes('Left alone'), 'Fund 14: Ueberschriften und Reiter nach dem Woerterbuch');
+  pruefe(h2.includes('Sites I leave alone') && h2.includes('Mia Pack') && chips.includes('Mia Pack') && chips.includes('What I cover') && chips.includes('About and help') && !chips.includes('Pack') && !chips.includes('Left alone'), 'Fund 14: Ueberschriften und Reiter nach dem Woerterbuch');
   pruefe(stufeWert(3) === 'Level 3 of 4', 'Fund 14: Stufe "Level 3 of 4"');
 
   // ---- Fund 28: Datum ----
@@ -437,16 +443,37 @@ try {
       for (const t of d.querySelectorAll('[role=tab]')) {
         t.click();
         breite = Math.max(breite, d.documentElement.scrollWidth);
-        const je = { chips: h('#sprung [role=tab]'), ausnahme: h('#ausnahmen-liste button'), seiten: h('#seiten-liste button'), zeit: h('#kon-zeiten .zeit-weg'), bausteine: h('.v-stufe, .v-wahl-karte, .v-chip, .v-frage, .v-auf-kopf'), tage: h('.zeit-tage label'), schalter: h('label.schalter'), knoepfe: h('button.klein') };
+        const je = { chips: h('#sprung [role=tab]'), ausnahme: h('#ausnahmen-liste button'), seiten: h('#seiten-liste button'), zeit: h('#kon-zeiten .zeit-weg'), bausteine: h('.v-stufe, .v-wahl-karte, .v-chip, .v-frage, .v-auf-kopf'), tage: h('.zeit-tage label'), schalter: h('button.v-schalter-knopf'), knoepfe: h('button.klein') };
         for (const [k, v] of Object.entries(je)) { const alt = hoehen[k] || { n: 0, min: 9999 }; hoehen[k] = { n: alt.n + v.n, min: Math.min(alt.min, v.min) }; }
       }
       const nav = d.getElementById('reiter-liste');
-      fertig({
-        breite, fenster: d.documentElement.clientWidth, navScroll: nav.scrollWidth, navBreit: nav.clientWidth, leiste: Math.round(d.getElementById('leiste').getBoundingClientRect().height), hoehen,
-      });
+      // Festlegung 25: am Handy klebt nur die zweite Zeile (Zustand und Pause), die Markenzeile rollt weg; gemessen wird, was nach dem Rollen stehen bleibt.
+      // gerollt wird im Dokument des Rahmens (f.contentWindow) in Look, dem hohen Bereich (Stilkarten); das Fenster des Rahmens ist 640 hoch, der Scrollweg also lang
+      const look = [...d.querySelectorAll('[role=tab]')].find((t) => t.dataset.reiter === 'stil');
+      look.click();
+      const rolle = (n) => {
+        f.contentWindow.scrollTo(0, 2000);
+        if (f.contentWindow.scrollY > 100 || n >= 40) setTimeout(messen, 300);
+        else setTimeout(() => rolle(n + 1), 75);
+      };
+      const messen = () => {
+        const w = f.contentWindow;
+        const pause = d.getElementById('pause');
+        const pq = pause.getBoundingClientRect();
+        const unten = Math.round(d.getElementById('leiste').getBoundingClientRect().bottom);
+        const mitte = d.elementFromPoint(pq.left + pq.width / 2, pq.top + pq.height / 2);
+        const sprungQ = d.getElementById('sprung').getBoundingClientRect();
+        const ersterQ = d.querySelector('#sprung [role=tab]').getBoundingClientRect();
+        fertig({
+          sprungAnKopf: Math.abs(sprungQ.top - d.getElementById('leiste').getBoundingClientRect().bottom) <= 1, ersterImBild: ersterQ.top >= d.getElementById('leiste').getBoundingClientRect().bottom - 1 && ersterQ.bottom <= w.innerHeight + 1,
+          breite, fenster: d.documentElement.clientWidth, navScroll: nav.scrollWidth, navBreit: nav.clientWidth, leiste: Math.round(d.getElementById('leiste').getBoundingClientRect().height), hoehen,
+          leisteUnten: unten, gerollt: Math.round(w.scrollY), pauseImBild: pause.getClientRects().length > 0 && pq.top >= 0 && pq.bottom <= w.innerHeight, pauseBedienbar: !!mitte && (mitte === pause || pause.contains(mitte)),
+        });
+      };
+      rolle(0);
     }, 400);`);
-  console.log(`firefox: 360 px Seite ${m.breite}/${m.fenster}, Sprungleiste ${m.navScroll}/${m.navBreit}, Leiste ${m.leiste} px, Hoehen ${JSON.stringify(m.hoehen)}`);
-  pruefe(m.breite <= m.fenster && m.navScroll > m.navBreit && m.leiste < 90, 'Fund 5: bei 360 px Reiterleiste waagrecht scrollbar, Seite ohne Ueberlauf');
+  console.log(`firefox: 360 px Seite ${m.breite}/${m.fenster}, Sprungleiste ${m.navScroll}/${m.navBreit}, Leiste ${m.leiste} px (nach dem Rollen unten ${m.leisteUnten}), Hoehen ${JSON.stringify(m.hoehen)}`);
+  pruefe(m.breite <= m.fenster && m.navScroll > m.navBreit && m.gerollt > 60 && m.leisteUnten < 90 && m.pauseImBild && m.pauseBedienbar && m.sprungAnKopf && m.ersterImBild, `Fund 5: bei 360 px Reiterleiste waagrecht scrollbar, Seite ohne Ueberlauf, nach dem Rollen (${m.gerollt}) steht unten an der Leiste ${m.leisteUnten} < 90, Pause im Bild und bedienbar ${JSON.stringify(m)}`);
   pruefe(Object.values(m.hoehen).every((v) => v.n > 0 && v.min >= 44), 'Fund 11: alle Fingerziele bei 360 px mindestens 44 px hoch');
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);

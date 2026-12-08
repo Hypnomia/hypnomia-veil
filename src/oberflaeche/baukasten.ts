@@ -80,4 +80,10 @@ export function gespeichertGesperrt(s: BaukastenStand, frei: BaukastenFrei): { f
   return { face: s.zonen.face.an && faceGesperrt(m.gesicht, frei), flaeche: flaecheGesperrt(m.flaeche, frei) };
 }
 
+// P4 (Demo): die drei Zeilen des Baukastens stehen nur, solange Custom die gespeicherte Wahl ist, mit und ohne Pack. Ohne Pack sind sie dann gesperrt (`alleAus` der Ansicht,
+// `faceSchreibteil` und Genossen schreiben nichts). Sichtbar heisst nie bedienbar: das entscheidet allein `frei.packDa`.
+export function customZeilenSichtbar(gespeichert: unknown): boolean {
+  return gespeichert === CUSTOM_ID;
+}
+
 export { CUSTOM_GESICHT };

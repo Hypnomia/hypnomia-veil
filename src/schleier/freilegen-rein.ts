@@ -8,6 +8,13 @@ export const FREILEGEN_MAX_KNOEPFE = 24;
 export const KNOPF_BREITE = 68;
 export const KNOPF_HOEHE = 28;
 export const KNOPF_RAND = 4;
+// Aufdecken in zwei Schritten (Vertrag F1): Kante des Zeichens fuer den Finger, so lange es nach dem ersten Tipp steht, wie lange es noch nicht
+// anklickbar ist, und die Grenzen eines Tipps (Weg in Pixeln, Dauer in Millisekunden).
+export const ZEICHEN_KANTE = 48;
+export const ZEIGE_MS = 4000;
+export const SCHARF_MS = 500;
+export const TIPP_WEG_MAX = 12;
+export const TIPP_DAUER_MAX_MS = 700;
 
 export interface FlaechenInfo {
   art: string;
@@ -48,13 +55,51 @@ export function beschneide(r: Rechteck, fensterBreite: number, fensterHoehe: num
   return rechts > links && unten > oben ? { links, oben, rechts, unten } : null;
 }
 
-// Position des Knopfs: obere rechte Ecke des sichtbaren Teils. null, wenn der sichtbare Teil den Knopf nicht fasst
-// (dann scrollt die Seite erst weiter, bevor ein Knopf erscheint).
-export function knopfPosition(sichtbar: Rechteck): { x: number; y: number } | null {
-  const breite = sichtbar.rechts - sichtbar.links;
-  const hoehe = sichtbar.unten - sichtbar.oben;
-  if (breite < KNOPF_BREITE + 2 * KNOPF_RAND || hoehe < KNOPF_HOEHE + 2 * KNOPF_RAND) return null;
-  return { x: sichtbar.rechts - KNOPF_BREITE - KNOPF_RAND, y: sichtbar.oben + KNOPF_RAND };
+// Position des Knopfs (linke obere Ecke): Mitte des sichtbaren Teils, waagerecht und senkrecht. null, wenn der sichtbare Teil den Knopf samt Rand
+// nicht fasst (dann scrollt die Seite erst weiter, bevor ein Knopf erscheint). Breite und Hoehe: Wort (Standard) oder Zeichen.
+export function knopfPosition(sichtbar: Rechteck, breite = KNOPF_BREITE, hoehe = KNOPF_HOEHE): { x: number; y: number } | null {
+  const b = sichtbar.rechts - sichtbar.links;
+  const h = sichtbar.unten - sichtbar.oben;
+  if (b < breite + 2 * KNOPF_RAND || h < hoehe + 2 * KNOPF_RAND) return null;
+  return { x: sichtbar.links + (b - breite) / 2, y: sichtbar.oben + (h - hoehe) / 2 };
+}
+
+// Liegt der Punkt im Rechteck? Links und oben gehoeren dazu, rechts und unten nicht.
+export function enthaelt(r: Rechteck, x: number, y: number): boolean {
+  return x >= r.links && x < r.rechts && y >= r.oben && y < r.unten;
+}
+
+// Eintraege, deren sichtbares Rechteck den Punkt enthaelt, die kleinste Flaeche zuerst (bei Gleichstand bleibt die Reihenfolge der Liste).
+export function unterZeiger<T>(liste: Anwaerter<T>[], x: number, y: number): Anwaerter<T>[] {
+  const flaeche = (r: Rechteck) => (r.rechts - r.links) * (r.unten - r.oben);
+  return liste
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) => enthaelt(a.rechteck, x, y))
+    .sort((p, q) => flaeche(p.a.rechteck) - flaeche(q.a.rechteck) || p.i - q.i)
+    .map(({ a }) => a);
+}
+
+export interface ZeigerPunkt {
+  id: number;
+  x: number;
+  y: number;
+  zeitMs: number;
+}
+
+// Ein Tipp: derselbe Zeiger, kurzer Weg, kurze Dauer. Rollen mit dem Finger oder langes Halten ist keiner.
+export function istTipp(ab: ZeigerPunkt, auf: ZeigerPunkt): boolean {
+  if (ab.id !== auf.id) return false;
+  const dauer = auf.zeitMs - ab.zeitMs;
+  if (!(dauer >= 0 && dauer <= TIPP_DAUER_MAX_MS)) return false;
+  return Math.hypot(auf.x - ab.x, auf.y - ab.y) <= TIPP_WEG_MAX;
+}
+
+// Zustand des Zeichens nach dem ersten Tipp: erst sichtbar, aber noch nicht anklickbar, dann scharf, danach weg. Eine Uhr, die rueckwaerts geht, heisst weg.
+export function tippStand(seitMs: number, jetztMs: number): 'weg' | 'sichtbar' | 'scharf' {
+  const d = jetztMs - seitMs;
+  if (!(d >= 0)) return 'weg';
+  if (d < SCHARF_MS) return 'sichtbar';
+  return d < ZEIGE_MS ? 'scharf' : 'weg';
 }
 
 // Auswahl der Knoepfe: nur Flaechen mit mindestens 80 px Kante (ganze Flaeche, nicht der sichtbare Teil), die grossen zuerst, hoechstens `max`.

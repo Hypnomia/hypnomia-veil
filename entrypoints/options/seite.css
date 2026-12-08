@@ -1,0 +1,165 @@
+/* Einstellungsseite in der Gestalt "Rose" (Etappe 9, E9d): das Geruest. Kopf, Raster, Navigation, Tafelkopf, Mia, Zustandsliste, Ledger-Zeile, Abschnitte, Fuss, Breiten.
+   Alles, was die Module bauen, steht in module.css; die Reiterleiste und die Plaetze der Vorschau in reiter.css. Die Bausteine (rose.css) werden hier nicht noch einmal gestaltet.
+   Regeln: nur Werte aus tokens-rose.css (Farben --v-f-*, Schrift --v-g-* und --v-z-*, Abstaende --v-ab-* und --v-luft-*, Ecken --v-ecke-*, Ziele --v-ziel*), keine Farbe, kein Verlauf,
+   keine freie Laenge, keine freie Zeit, zwei Rundungen, Linie statt Schatten. Breiten entstehen aus Abstandswerten (oertliche Hilfsgroessen --b-*). Dunkel folgt allein den Variablen.
+   Grenzen: 1200 (Vorschau rechts), 1000 (schmalere Navigation), 700 (Handy, eine Spalte, Ziele 48). Tests (optik, handy, reiter) siehe Meldedatei von Strom A. */
+@import '../../src/oberflaeche/design/tokens-rose.css';
+@import '../../src/oberflaeche/bausteine/rose.css';
+@import '../../src/oberflaeche/design/presets-rose.css';
+@import './module.css';
+@import './demo.css';
+
+:root {
+  --b-seite: calc(var(--v-ab-64) * 22 + var(--v-ab-32));
+  --b-nav: calc(var(--v-ab-64) * 3 + var(--v-ab-8));
+  --b-vorschau: calc(var(--v-ab-64) * 5 + var(--v-ab-16));
+  --b-liste: calc(var(--v-ab-64) * 12 + var(--v-ab-32));
+  --b-mia: calc(var(--v-ab-64) * 2);
+  --b-mia-gross: calc(var(--v-ab-64) * 2 + var(--v-ab-32));
+  --b-etikett: calc(var(--v-ab-64) * 2);
+  --b-zeichen: var(--v-ab-32);
+  --b-fenster: 100dvh;
+  --b-mia-handy: var(--v-ab-48);
+  --b-kopf-weg: calc(var(--v-ab-8) + var(--v-ziel) + var(--v-ab-4));
+}
+
+/* ---------- Grund ---------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--v-f-grund); color-scheme: var(--v-schema); }
+img { display: block; max-width: 100%; }
+p { margin: 0; text-wrap: pretty; }
+h1, h2 { margin: 0; text-wrap: balance; }
+ul, ol { margin: 0; padding: 0; list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+a { color: var(--v-f-text); text-decoration-color: var(--v-f-linie-steuer); text-underline-offset: var(--v-ab-4); }
+a:hover { color: var(--v-f-akzent-tief); text-decoration-color: var(--v-f-akzent); }
+:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+::selection { background: var(--v-f-puder); color: var(--v-f-text); }
+[hidden] { display: none !important; }
+/* Sprungziele landen unter dem klebenden Kopf (und, am Handy, unter der Reiterzeile); reiter.ts und grund.ts melden die genaue Hoehe als --polster-oben */
+:not(#leiste *):not(#sprung *) { scroll-margin-top: var(--polster-oben, calc(var(--v-kopf-hoehe) + var(--v-ab-16))); }
+
+/* ---------- Kopf: klebt oben ---------- */
+.kopf-band { position: sticky; top: 0; z-index: 10; background: var(--v-f-grund); border-bottom: var(--v-strich) solid var(--v-f-linie); transition: background-color var(--v-dauer) var(--v-kurve); }
+.kopf-band:has(#pause[aria-pressed='true']) { background: var(--v-f-puder); }
+.kopf { display: grid; grid-template-columns: var(--b-nav) minmax(0, 1fr) auto; column-gap: var(--v-luft-48); align-items: center; max-width: var(--b-seite); min-height: var(--v-kopf-hoehe); margin: 0 auto; padding: 0 var(--v-luft-48); }
+.zustand-ort { justify-self: start; min-width: 0; }
+.marke { display: flex; align-items: center; gap: var(--v-ab-12); min-width: 0; }
+.marke img { flex: none; width: var(--b-zeichen); height: var(--b-zeichen); border-radius: var(--v-ecke-steuer); }
+.marke span { min-width: 0; font-family: var(--v-fam-titel); font-size: var(--v-g-20); line-height: var(--v-z-20); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); white-space: nowrap; }
+.kopf-rechts { display: flex; align-items: center; justify-content: flex-end; gap: var(--v-ab-8); min-width: 0; }
+.hilfe-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--v-ziel); min-height: var(--v-ziel); padding: 0 var(--v-ab-8); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-mittel); }
+#speicher-meldung { max-width: var(--b-seite); margin: 0 auto; padding: var(--v-luft-8) var(--v-luft-48); color: var(--v-f-fehler); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-mittel); }
+#speicher-meldung.neu { animation: meldung-neu calc(var(--v-dauer) * 4) var(--v-kurve); }
+@keyframes meldung-neu { from { background-color: var(--v-f-puder); } to { background-color: transparent; } }
+
+/* ---------- Raster: Navigation, Inhalt, Vorschau ---------- */
+.raster { display: grid; grid-template-columns: var(--b-nav) minmax(0, 1fr) var(--b-vorschau); grid-template-areas: 'nav inhalt vorschau'; column-gap: var(--v-luft-48); align-items: start; max-width: var(--b-seite); margin: 0 auto; padding: 0 var(--v-luft-48); }
+.nav { grid-area: nav; position: sticky; top: var(--kopf-hoehe, var(--v-kopf-hoehe)); display: grid; align-content: start; gap: var(--v-ab-4); min-width: 0; max-height: calc(var(--b-fenster) - var(--kopf-hoehe, var(--v-kopf-hoehe))); padding: var(--v-luft-32) var(--v-ab-8); overflow-y: auto; overscroll-behavior: contain; }
+.inhalt { grid-area: inhalt; min-width: 0; padding: var(--v-luft-32) 0 var(--v-luft-48); }
+.nav-trenner { height: var(--v-strich); margin: var(--v-luft-12) var(--v-ab-12); background: var(--v-f-linie); }
+.nav-fuss { display: grid; gap: 0; margin-top: var(--v-luft-24); padding-top: var(--v-luft-16); border-top: var(--v-strich) solid var(--v-f-linie); }
+.nav-wert { display: block; margin-bottom: var(--v-ab-8); padding-inline-start: calc(var(--v-ab-12) * 2 + var(--v-ikon-mass) + var(--v-strich)); color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+
+/* ---------- Tafelkopf: Titel und Mia ---------- */
+.tafel-kopf { display: grid; grid-template-columns: auto minmax(calc(var(--b-mia) * 2), 1fr); column-gap: var(--v-luft-32); align-items: end; margin-bottom: var(--v-luft-24); }
+.titel { font-family: var(--v-fam-titel); font-size: var(--v-g-40); line-height: var(--v-z-40); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.tafel-kopf > .mia { justify-self: end; }
+
+/* ---------- Mia: Figur mit Sprechblase, die Figur ist Zierde ---------- */
+.mia { display: grid; grid-template-columns: minmax(0, 1fr) var(--b-mia); column-gap: var(--v-ab-8); align-items: end; max-width: calc(var(--b-mia) * 3); }
+.mia img { width: var(--b-mia); height: auto; filter: var(--v-schatten-figur); }
+.mia-gross { max-width: calc(var(--b-mia) * 4); grid-template-columns: minmax(0, 1fr) var(--b-mia-gross); }
+.mia-gross img { width: var(--b-mia-gross); }
+.blase { position: relative; margin-bottom: var(--v-luft-24); padding: var(--v-luft-12) var(--v-ab-16); border: var(--v-strich) solid var(--v-f-blase-rand); border-radius: var(--v-ecke-flaeche); background: var(--v-f-blase); color: var(--v-f-text); }
+.blase::after { content: ''; position: absolute; right: calc(var(--v-ab-8) * -1); bottom: var(--v-ab-16); border-left: var(--v-ab-12) solid var(--v-f-blase); border-top: var(--v-ab-8) solid transparent; border-bottom: var(--v-ab-8) solid transparent; }
+.blase .hinweis { margin-top: var(--v-ab-4); color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); font-style: normal; }
+.blase .wer { color: var(--v-f-akzent-tief); font-family: var(--v-fam-titel); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+.stimme { color: var(--v-f-text); font-family: var(--v-fam-stimme); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-mittel); font-style: italic; }
+.mia-gross .stimme { font-size: var(--v-g-20); line-height: var(--v-z-20); }
+.mia-bereich .stimme { font-size: var(--v-g-16); }
+.mia:has(.mia-bild[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.mia:has(.mia-bild[hidden]) .blase { margin-bottom: 0; }
+.mia:has(.mia-bild[hidden]) .blase::after { display: none; }
+
+/* ---------- Zustandsliste (Overview): Zeichen, Was, Wert, Change ---------- */
+.stand-liste { border-top: var(--v-strich) solid var(--v-f-linie); }
+.stand-zeile { display: grid; grid-template-columns: var(--v-ikon-mass) var(--b-etikett) minmax(0, 1fr) auto; column-gap: var(--v-ab-16); align-items: center; min-height: calc(var(--v-ziel) + var(--v-ab-16)); padding: var(--v-luft-8) 0 var(--v-luft-8) var(--v-ab-8); border-bottom: var(--v-strich) solid var(--v-f-linie); }
+.stand-zeile > .v-ikon { color: var(--v-f-text-leise); }
+.stand-was { color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-mittel); }
+.stand-teil { display: block; color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); }
+.zahl { font-variant-numeric: tabular-nums; }
+.stand-wert { min-width: 0; font-weight: var(--v-gw-stark); overflow-wrap: anywhere; }
+.stand-wert .haupt { font-weight: var(--v-gw-stark); }
+.stand-wert .neben { display: block; color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+.weiter { display: inline-flex; align-items: center; gap: var(--v-ab-4); min-height: var(--v-ziel); padding: 0 var(--v-ab-8) 0 var(--v-ab-12); border: var(--v-strich) solid transparent; border-radius: var(--v-ecke-steuer); background: transparent; color: var(--v-f-akzent); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); cursor: pointer; transition: background-color var(--v-dauer) var(--v-kurve), color var(--v-dauer) var(--v-kurve); }
+.weiter:hover { background: var(--v-f-puder-zart); color: var(--v-f-akzent-tief); }
+.weiter-wort { min-width: 0; }
+
+/* ---------- Ledger-Zeile (Overview): Mias Buch ---------- */
+.buch { margin-top: var(--v-luft-24); border-radius: var(--v-ecke-flaeche); background: var(--v-f-puder); color: var(--v-f-text); }
+.buch-kopf { display: grid; grid-template-columns: var(--v-ikon-mass) minmax(0, 1fr) auto; column-gap: var(--v-ab-16); align-items: center; min-height: calc(var(--v-ziel) + var(--v-ab-24)); padding: var(--v-luft-8) var(--v-ab-8) var(--v-luft-8) var(--v-ab-16); }
+.buch-kopf > .v-ikon { color: var(--v-f-akzent-tief); }
+.buch-kopf strong { font-weight: var(--v-gw-stark); }
+.buch .weiter { color: var(--v-f-akzent-tief); }
+.buch .stand-wert .neben { color: var(--v-f-text); }
+.buch .weiter:hover { background: var(--v-f-flaeche); }
+
+/* ---------- Abschnitte ---------- */
+.abschnitt { margin-top: var(--v-luft-32); min-width: 0; }
+.abschnitt > .regel:first-child { margin-top: 0; }
+.tafel-kopf + .abschnitt { margin-top: 0; }
+.abschnitt-titel { padding-bottom: var(--v-luft-12); border-bottom: var(--v-strich) solid var(--v-f-linie); font-family: var(--v-fam-titel); font-size: var(--v-g-28); line-height: var(--v-z-28); font-weight: var(--v-gw-text); letter-spacing: var(--v-titel-laufweite); }
+.abschnitt:empty { display: none; }
+
+/* ---------- Fuss ---------- */
+/* Der Fuss steht am Ende der Inhaltsspalte (im Raster), damit die klebende Navigation am Seitenende nicht vom Ende des Rasters unter den Kopf geschoben wird. Abstaende wie vorher: 64 plus 48 darueber, 48 darunter (das traegt .inhalt). */
+.fuss { margin: calc(var(--v-luft-64) + var(--v-luft-48)) 0 0; color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); }
+
+/* ---------- Breiten ---------- */
+/* 1000 bis 1199: Navigation schmaler, die Vorschau ruecht als Streifen ueber den Inhalt (Platz und Kachel baut vorschau-platz.ts, Regeln in reiter.css) */
+@media (width < 1200px) {
+  .kopf { grid-template-columns: calc(var(--b-nav) - var(--v-ab-24)) minmax(0, 1fr) auto; column-gap: var(--v-luft-32); }
+  .raster { grid-template-columns: calc(var(--b-nav) - var(--v-ab-24)) minmax(0, 1fr); grid-template-areas: 'nav vorschau' 'nav inhalt'; column-gap: var(--v-luft-32); }
+}
+/* unter 1000: Mia unter dem Titel, die Zustandszeile ohne Etikettenspalte */
+@media (width < 1000px) {
+  .kopf, .raster { padding-inline: var(--v-luft-24); }
+  .tafel-kopf { grid-template-columns: minmax(0, 1fr); row-gap: var(--v-luft-16); }
+  .mia, .mia-gross { max-width: none; }
+  .stand-zeile { grid-template-columns: var(--v-ikon-mass) minmax(0, 1fr) auto; row-gap: var(--v-ab-4); }
+  .stand-zeile > .v-ikon { grid-row: 1 / span 2; }
+  .stand-zeile > .stand-was { grid-column: 2; }
+  .stand-zeile > .stand-wert { grid-column: 2; grid-row: 2; }
+  .stand-zeile > .weiter { grid-column: 3; grid-row: 1 / span 2; }
+  }
+/* unter 700: Handy, eine Spalte, Ziele 48 (die Werte tauscht :root[data-handy='1']), der Kopf klebt, die Reiterzeile klebt darunter */
+@media (width < 700px) {
+  .fuss { margin-top: calc(var(--v-luft-48) * 2); }
+  .kopf-band { top: calc(var(--b-kopf-weg) * -1); }
+  .kopf { grid-template-rows: var(--v-ziel); grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--v-ab-8); row-gap: var(--v-ab-4); min-height: var(--v-kopf-hoehe); padding: var(--v-ab-8) var(--v-ab-16); }
+  .kopf-rechts { display: contents; }
+  .marke { grid-column: 1 / 3; grid-row: 1; }
+  .hilfe-link { grid-column: 3; grid-row: 1; justify-self: end; }
+  .zustand-ort { grid-column: 1; grid-row: 2; }
+  .kopf #pause { grid-column: 2 / 4; grid-row: 2; justify-self: end; }
+  #speicher-meldung { padding: var(--v-luft-8) var(--v-ab-16); }
+  .raster { display: flex; flex-direction: column; align-items: stretch; gap: var(--v-luft-8); padding: 0 var(--v-ab-16); }
+  .nav { order: 1; position: sticky; top: var(--kopf-hoehe, var(--v-kopf-hoehe)); z-index: 5; max-height: none; padding: 0; overflow: visible; background: var(--v-f-grund); }
+  .inhalt { order: 3; padding: 0 0 var(--v-luft-48); }
+  .titel { font-size: var(--v-g-28); line-height: var(--v-z-28); }
+  .abschnitt { margin-top: var(--v-luft-24); }
+  .tafel-kopf { row-gap: var(--v-luft-8); margin-bottom: var(--v-luft-12); }
+  .mia, .mia-gross { grid-template-columns: minmax(0, 1fr) var(--b-mia-handy); }
+  .mia img, .mia-gross img { width: var(--b-mia-handy); }
+  .mia .blase { margin-bottom: 0; padding: var(--v-luft-8) var(--v-ab-12); }
+  .blase .wer { display: none; }
+  .mia-bereich .stimme, .mia-gross .stimme { font-size: var(--v-g-16); line-height: var(--v-z-14); }
+  .abschnitt-titel { padding-bottom: var(--v-luft-8); }
+  .weiter-wort { display: none; }
+  .weiter { justify-content: center; min-width: var(--v-ziel); padding: 0 var(--v-ab-8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kopf-band, .weiter { transition-property: opacity; }
+  #speicher-meldung.neu { animation: none; }
+}

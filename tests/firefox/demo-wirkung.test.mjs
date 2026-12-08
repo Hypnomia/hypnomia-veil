@@ -490,10 +490,10 @@ try {
       } else if (bleibt) {
         pruefe(e?.preset === einst.preset && e?.zonen?.face?.an === faceAn, `${label}: die Wahl bleibt, Face unberuehrt (${e?.preset}, ${e?.zonen?.face?.an})`);
         if (name === 'custom') pruefe(gleich(e.custom, einst.custom), `${label}: die Mischung bleibt`);
-        pruefe(!meldung.includes('Your cover style is now') && !meldung.includes('Face is on'), `${label}: die Meldung sagt nichts von einem neuen Stil oder Face (${meldung})`);
+        pruefe(!meldung.includes('Your style is now') && !meldung.includes('Face is on'), `${label}: die Meldung sagt nichts von einem neuen Stil oder Face (${meldung})`);
       } else {
         pruefe(e?.preset === 'mia-wort' && e?.zonen?.face?.an === true, `${label}: mia-wort mit Face an (${e?.preset}, ${e?.zonen?.face?.an})`);
-        pruefe(meldung.includes('Your cover style is now') && meldung.includes('Face is on under'), `${label}: die Meldung nennt Stil und Face (${meldung})`);
+        pruefe(meldung.includes('Your style is now') && meldung.includes('Face is on under'), `${label}: die Meldung nennt Stil und Face (${meldung})`);
       }
       await entfernePack();
     }

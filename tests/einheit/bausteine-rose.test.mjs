@@ -653,7 +653,8 @@ function saetze(quelle) {
 }
 
 test('rose.ts und zeichen.ts enthalten keine Saetze der Oberflaeche (alle Texte kommen vom Aufrufer), mit Gegenprobe des Suchers', () => {
-  for (const d of ['rose.ts', 'zeichen.ts']) {
+  // E9d: die Zeichen liegen in design/zeichen.ts, bausteine/zeichen.ts reicht nur weiter; beide Dateien werden geprueft.
+  for (const d of ['rose.ts', 'zeichen.ts', '../design/zeichen.ts']) {
     const q = readFileSync(new URL(`src/oberflaeche/bausteine/${d}`, wurzel), 'utf8');
     assert.deepEqual(saetze(q), [], `${d} enthaelt Saetze`);
     assert.doesNotMatch(q.replace(/\/\/.*$/gm, ''), /innerHTML|insertAdjacentHTML|outerHTML|\b(browser|chrome)\.(storage|runtime|tabs)/, d);

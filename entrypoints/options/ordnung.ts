@@ -1,9 +1,10 @@
-// Einstellungsseite, Ordnung (Phase 9, Session 17, Paket B; UX-Funde 4, 8, 14): ordnet die Gruppen, klappt ohne Pack Adult sites, Mia’s control und
-// Sound zu, hängt die runden "?"-Knoepfe der Hilfe an und zeigt den Hinweis zu "weniger Bewegung". Laeuft nach den Modulen, die ihre Abschnitte fuellen
-// (main.ts importiert dieses Modul zuletzt). Alle Texte nur per textContent.
+// Einstellungsseite, Ordnung (Phase 9, Session 17, Paket B; UX-Funde 4, 8, 14; E9d): klappt ohne Pack Adult sites (Bereich Where I watch), Mia’s extras und
+// Sound (auch in Mia’s extras) zu, haengt die runden "?"-Knoepfe der Hilfe an und zeigt den Hinweis zu "weniger Bewegung". Die Regel "Pack-Karte vor oder nach
+// Sound" entfaellt (die beiden stehen in verschiedenen Bereichen). Laeuft nach den Modulen, die ihre Abschnitte fuellen (main.ts importiert dieses Modul zuletzt).
+// Alle Texte nur per textContent.
 import { hilfeAdresse, type HilfeAnker } from '../../src/hilfe/anker';
 import { TESTHAKEN } from '../../src/schleier/konstanten';
-import { NAME_HITZE, NAME_STIL, NAME_STRENG } from '../../src/oberflaeche/gemeinsam';
+import { NAME_ERSATZ, NAME_ERWACHSEN, NAME_ERW_INHALT, NAME_HITZE, NAME_STIL, NAME_STRENG } from '../../src/oberflaeche/gemeinsam';
 import { ZU_TEXTE } from './ordnung-texte';
 import { PACK_SPEICHER_SCHLUESSEL, kurzAusRoh, ladePackKurz, type PackKurz } from '../../src/pack/vertrag';
 
@@ -49,6 +50,7 @@ function zeichneZu(z: Zu): void {
 
 for (const { id, behalten } of ZU) {
   const abschnitt = document.getElementById(id);
+  // Der Kopf bleibt offen: die Ueberschrift des Abschnitts (erwachsen, ton) oder der Tafelkopf des Bereichs mit Titel und Mia (kontrolle).
   const kopf = abschnitt?.firstElementChild;
   if (!abschnitt || !kopf) continue;
   const block = neu('div', 'zu-block');
@@ -71,47 +73,13 @@ for (const { id, behalten } of ZU) {
     const ziel = [...block.querySelectorAll<HTMLElement>('input:not([disabled]), select, button:not([disabled])')].find((e) => e.getClientRects().length > 0);
     if (ziel) ziel.focus();
     else if (kopf instanceof HTMLElement) {
-      if (!kopf.hasAttribute('tabindex')) kopf.tabIndex = -1;
-      kopf.focus();
+      const ueberschrift = kopf.matches('h1, h2, h3') ? kopf : (kopf.querySelector<HTMLElement>('h1, h2, h3') ?? kopf);
+      if (!ueberschrift.hasAttribute('tabindex')) ueberschrift.tabIndex = -1;
+      ueberschrift.focus();
     }
   });
   zus.push(z);
   zeichneZu(z);
-}
-
-// ---------- Reihenfolge (Fund 4) ----------
-
-// Im Reiter "Pack and sound" steht die Pack-Karte ohne Pack vor "Sound" (der wichtigste naechste Schritt), mit Pack nach "Sound".
-function ordne(): boolean {
-  const stand = document.getElementById('stand');
-  const ton = document.getElementById('ton');
-  // Nacht N5 (Wackler pack.test "Fokus liegt bei der Frage", Beleg: Mitschnitt unter Last): Ein Knoten, der im Baum verschoben wird, wird
-  // entfernt und neu eingesetzt, und der Fokus in ihm fiele auf body. Kam das Pack-Ereignis erst nach dem Fokus auf die Frage "Show my ads?"
-  // (Pack-Import, spaetes storage-Ereignis), ging der Fokus verloren. Darum den Fokus nach dem Verschieben zurueckgeben.
-  const aktiv = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-  const bewegt = !!stand && !!aktiv && stand.contains(aktiv);
-  if (stand && ton) {
-    if (mitPack && stand.previousElementSibling !== ton) ton.after(stand);
-    else if (!mitPack && stand.nextElementSibling !== ton) ton.before(stand);
-  }
-  if (bewegt && aktiv && aktiv.isConnected && document.activeElement !== aktiv) {
-    aktiv.focus({ preventScroll: true });
-    let ziel: HTMLElement = aktiv;
-    // Pruefung Nacharbeit, Nr. 6: liegt das Element jetzt in einem zugeklappten Teil, nimmt es keinen Fokus; dann die Kartenueberschrift.
-    if (document.activeElement !== aktiv) {
-      const kopf = aktiv.closest('section')?.querySelector<HTMLElement>('h2, h3');
-      if (kopf) {
-        if (!kopf.hasAttribute('tabindex')) kopf.tabIndex = -1;
-        kopf.focus({ preventScroll: true });
-        ziel = kopf;
-      }
-    }
-    // Pruefung N5, Nr. 1: liegt das Ziel nach dem Verschieben ausserhalb des Blicks, holen wir es so knapp wie moeglich herein.
-    const r = ziel.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > innerHeight) ziel.scrollIntoView({ block: 'nearest' });
-    return true;
-  }
-  return false;
 }
 
 // Sprung beim Oeffnen (Popup oeffnet "#stand" oder "#neu"): der Browser springt sofort, die Reihenfolge der Karten steht aber erst, wenn das
@@ -148,8 +116,7 @@ function setzePack(pack: PackKurz | null): void {
   packBekannt = true;
   mitPack = pack !== null;
   for (const z of zus) zeichneZu(z);
-  // Gab ordne() einen Fokus zurueck, rollt der Anker ihn nicht wieder weg (Pruefung Nacharbeit, Nr. 6).
-  if (!ordne()) halteAnker();
+  halteAnker();
   // Testhaken (nur Testbau, ohne Wirkung): die Seite hat gelesen, ob ein Pack da ist, Zuklappen und Reihenfolge stehen.
   if (TESTHAKEN) document.body.setAttribute('data-veil-ordnung', 'bereit');
 }
@@ -162,11 +129,11 @@ browser.storage.onChanged.addListener((aenderungen: Record<string, { newValue?: 
 // ---------- Hilfe-Knoepfe (Fund 14) ----------
 
 // Runder "?"-Knopf neben dem Element, oeffnet die Hilfe am Anker in neuem Tab. Das Element und der Knopf stehen in einer Zeile.
-const HILFEN: readonly { wo: string; kurz: HilfeAnker; name: string; label?: boolean }[] = [
-  { wo: '#erw-titel', kurz: 'adult', name: 'Adult sites' },
+const HILFEN: readonly { wo: string; kurz: HilfeAnker; name: string }[] = [
+  { wo: '#erw-titel', kurz: 'adult', name: NAME_ERWACHSEN },
   { wo: '#erw-stufe-ort', kurz: 'adult', name: NAME_HITZE },
-  { wo: '#erw-ersatz-zeile', kurz: 'full-replacement', name: 'Full replacement' },
-  { wo: '#erw-inhalt', kurz: 'adult', name: 'Spot adult pages by content', label: true },
+  { wo: '#erw-ersatz-zeile', kurz: 'full-replacement', name: NAME_ERSATZ },
+  { wo: '#erw-inhalt-zeile', kurz: 'adult', name: NAME_ERW_INHALT },
   { wo: '#quiz-titel', kurz: 'quiz', name: 'Quiz' },
   { wo: '#stil-titel', kurz: 'styles', name: NAME_STIL },
   { wo: '#ruhig-zeile', kurz: 'calm', name: 'Calm mode' },
@@ -186,8 +153,7 @@ export function hilfeKnopf(kurz: HilfeAnker, name: string): HTMLAnchorElement {
 }
 
 for (const h of HILFEN) {
-  let ziel = document.querySelector<HTMLElement>(h.wo);
-  if (h.label) ziel = ziel?.closest<HTMLElement>('label') ?? null;
+  const ziel = document.querySelector<HTMLElement>(h.wo);
   if (!ziel || !ziel.parentElement) continue;
   const zeile = neu('div', 'mit-hilfe');
   ziel.before(zeile);

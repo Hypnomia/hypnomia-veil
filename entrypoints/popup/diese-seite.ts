@@ -47,6 +47,7 @@ export function zeichneDieseSeite(e: Einstellungen, seite: URL | null): void {
   }
   name.hidden = false;
   name.textContent = muster;
+  name.title = muster;
   knopf.hidden = false;
   if (passtAusnahme(seite, standardMuster)) {
     knopf.textContent = 'On the never-touch list';

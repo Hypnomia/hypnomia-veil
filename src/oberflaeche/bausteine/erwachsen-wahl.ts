@@ -3,7 +3,7 @@
 // schreibt `an: true` und die Stufe.
 // Ohne Freischaltung (kein Pack, oder ein Pack ohne `erwachsen:vorschau`): Off und On, beide waehlbar wie bei HEAD (`an` ist auch ohne Pack schaltbar und
 // deckt dort mehr), darunter Tease, Hot, Explicit gesperrt und NIE markiert. On schreibt nur `an: true`, Off nur `an: false`, die Stufe bleibt in beiden
-// Faellen unberuehrt. Alles andere im Block `erwachsen` (Full replacement, Erkennen am Inhalt, eigene Seiten) bleibt unberuehrt.
+// Faellen unberuehrt. Alles andere im Block `erwachsen` (Swap the whole site for my gallery, Erkennen am Inhalt, eigene Seiten) bleibt unberuehrt.
 import { STUFEN_WAHL, type ErwachsenEinstellung, type StufeWahl } from '../../einstellungen.ts';
 
 export const ERWACHSEN_KARTEN_FREI = ['off', ...STUFEN_WAHL] as const;

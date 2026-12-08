@@ -15,7 +15,7 @@ import { rahmenBreite } from '../../src/erkenner/stile';
 import { stickerRechteck } from '../../src/sticker';
 import { presetDef } from '../../src/preset-def';
 import { PRESET_IDS, wahlAusDef } from '../../src/presets';
-import { mitReitern } from './einstellungen-ordnung';
+import { mitReitern, reiter } from './einstellungen-ordnung';
 import { VORSCHAU_ALT_OFFEN, VORSCHAU_HINWEIS, VORSCHAU_KACHEL, VORSCHAU_NICHTS, VORSCHAU_PUNKTE_LABEL, VORSCHAU_PUNKT_NAMEN, vorschauAlt } from '../../src/oberflaeche/gemeinsam';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -779,6 +779,8 @@ test('V11 schmal: bei 320, 360 und 412 px ist die Kachel 64 px hoch, die Punkte 
       await seite.setViewportSize({ width: breite, height: 700 });
       await seite.goto(optionsUrl());
       await expect.poll(async () => (await haken(seite))?.anzahl).toBeGreaterThanOrEqual(1);
+      // E9d (Festlegung 24 von Strom A): unter 700 px steht die Vorschau nur in Look und What I cover, die Startansicht Overview zeigt sie dort nicht. Gemessen wird in Look.
+      await reiter(seite, 'Look');
       const kachel = seite.locator('.vorschau-spalte .v-vorschau-kachel');
       const k = (await kachel.boundingBox())!;
       expect(Math.round((await seite.locator('.vorschau-spalte .v-vorschau-rahmen').boundingBox())!.height), `${breite} px: Hoehe des Rahmens (wie heute)`).toBe(64);
@@ -925,7 +927,10 @@ test('N1 bis N4: bei null Flaechen steht das Beispielbild unverdeckt als data-Bi
     // Das offene Bild ist das Beispielbild (nur JPEG-Kodierung weicht ab) und kommt als data-Adresse, nie als Pfad der Erweiterung
     expect(await mittlereAbweichung((await kachelBild(seite).getAttribute('src'))!, 'portraet')).toBeLessThan(4);
     // Schmal: Hinweis in Spalte ausgeblendet, im Dialog da
+    // E9d (Festlegung 24 von Strom A): unter 700 px steht die Vorschau nur in Look und What I cover; darum zuerst Look oeffnen, sonst waere die ganze Spalte verborgen
+    await reiter(seite, 'Look');
     await seite.setViewportSize({ width: 360, height: 700 });
+    await expect(seite.locator('.vorschau-spalte .v-vorschau-kachel')).toBeVisible();
     expect(await hinweisSpalte.isVisible()).toBe(false);
     await seite.locator('.vorschau-spalte .v-vorschau-kachel').click();
     await expect(hinweisDialog).toBeVisible();
@@ -1037,6 +1042,8 @@ test('Fokus beim Rueckfall auf die Strichzeichnung: lag er in der Vorschau, blei
     expect(await fokus()).toBe('punkt:vorn');
     // 2b. schmal stehen die Punkte nur im Dialog: das Gegenstueck ist verborgen, der Behaelter nimmt den Fokus
     await frisch();
+    // E9d (Festlegung 24 von Strom A): unter 700 px steht die Vorschau nur in Look und What I cover; darum zuerst Look oeffnen
+    await reiter(seite, 'Look');
     await seite.setViewportSize({ width: 360, height: 700 });
     await seite.locator('.vorschau-spalte .v-vorschau-kachel').click();
     await expect(seite.locator('.vorschau-spalte dialog[open]')).toHaveCount(1);

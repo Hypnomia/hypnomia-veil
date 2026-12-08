@@ -286,16 +286,16 @@ test('g) Popup: Pause, Regler, Strict und Zonen schreiben in storage.local', asy
   await expect.poll(async () => (await lese()).schwelle).toBe(0.25);
   await expect(popup.locator('#stimmung-wert')).toHaveText(stimmungsWort(0.25));
   // Strict
-  await popup.locator('#strict').check({ force: true });
+  await popup.locator('#strict').check();
   await expect.poll(async () => (await lese()).strict).toBe(true);
   // Zone Augen an, Brust "also covered" an
-  await popup.locator('input[data-zone="eyes"]').check({ force: true });
+  await popup.locator('button[data-zone="eyes"]').check();
   await expect.poll(async () => (await lese()).zonen?.eyes?.an).toBe(true);
-  await popup.locator('input[data-bedeckt="breast"]').check({ force: true });
+  await popup.locator('button[data-bedeckt="breast"]').check();
   await expect.poll(async () => (await lese()).zonen?.breast?.bedeckt).toBe(true);
   // Zehn Zonen, "also covered" nur bei den sechs bedeckbaren
-  expect(await popup.locator('input[data-zone]').count()).toBe(10);
-  expect(await popup.locator('input[data-bedeckt]').count()).toBe(6);
+  expect(await popup.locator('button[data-zone]').count()).toBe(10);
+  expect(await popup.locator('button[data-bedeckt]').count()).toBe(6);
   expect(await popup.evaluate(() => document.body.getBoundingClientRect().width)).toBe(320);
   await popup.close();
 });

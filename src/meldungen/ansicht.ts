@@ -2,8 +2,8 @@
 // in der obersten Ebene per Popover (die Seite kann ihn nicht ueberdecken). Mini-Chibi links (nur wenn ein Bild da ist), Satz rechts, Knopf zum
 // Schliessen. Texte nur per textContent. Die Meldung nimmt nie den Fokus (kein focus()-Aufruf, Popover ohne autofocus).
 import { HOST_MARKE, ZEIT_MARKE } from './testspur';
-import { SEITEN_TOKENS } from '../oberflaeche/design/tokens';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
+import { ROSE_WURZEL, roseFest } from '../schleier/rose-wurzel';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
 import { eigeneWurzel } from '../schleier/eigene';
 
 export const SCHLIESSEN_LABEL = 'Close note';
@@ -13,31 +13,27 @@ const BREITE = 360;
 const RAND = 16;
 const EINBLEND_MS = 250;
 
-const CSS = `
+const CSS = roseFest(`
 :host { all: initial; }
-${SEITEN_TOKENS}
+${ROSE_WURZEL}
 * { box-sizing: border-box; }
-/* Phase 8b ("Sakura Glas"): Glas-Toast mit Chibi und rundem Schliessen-Knopf (44 px). Nur Deckkraft blendet ein. */
-.karte { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 10px 10px 12px; background: var(--v-glas-stark);
-  color: var(--v-text); border: 1px solid var(--v-glas-kante); border-radius: var(--v-r-m); box-shadow: 0 0 0 1px rgba(255, 179, 211, 0.35), var(--v-schatten); opacity: 0;
-  font: 700 14.5px/1.45 var(--v-schrift-text); }
-@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .karte { background: rgba(255, 255, 255, 0.92); -webkit-backdrop-filter: var(--v-glas-unschaerfe); backdrop-filter: var(--v-glas-unschaerfe); }
-}
-.karte::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: var(--v-r-m) 0 0 var(--v-r-m); background: var(--v-verlauf-akzent); }
+/* Gestalt "Rose" (E9e): schwebende Karte mit Mini-Chibi und quadratischem Schliessen-Knopf. Nur Deckkraft blendet ein. */
+.karte { position: relative; display: flex; align-items: center; gap: var(--v-ab-12); width: 100%; padding: var(--v-ab-8) var(--v-ab-8) var(--v-ab-8) var(--v-ab-12);
+  background: var(--v-f-flaeche); color: var(--v-f-text); border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-flaeche);
+  box-shadow: var(--v-schatten-vorschau); opacity: 0; font: var(--v-gw-text) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); }
+.karte::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: var(--v-ecke-flaeche) 0 0 var(--v-ecke-flaeche); background: var(--v-f-akzent); }
 .karte.sanft { transition: opacity ${EINBLEND_MS}ms ease-out; }
-.chibi { flex: none; width: 56px; height: 56px; object-fit: contain; display: block; filter: drop-shadow(0 4px 8px rgba(168, 50, 111, 0.25)); }
+.chibi { flex: none; width: 56px; height: 56px; object-fit: contain; display: block; }
 .chibi[hidden] { display: none; }
-.satz { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--v-rosa-800); }
-button { flex: none; align-self: center; font: 800 20px/1 var(--v-schrift-text); color: var(--v-rosa-800); background: var(--v-weiss); border: 1px solid var(--v-rand);
-  border-radius: 50%; width: 44px; height: 44px; padding: 0; cursor: pointer; box-shadow: var(--v-schatten-klein); }
-button:hover { background: var(--v-rosa-50); }
-.spalte { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.weniger { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 700 13px/1.3 var(--v-schrift-text); color: var(--v-leise); }
-.weniger button { width: auto; height: auto; min-height: 32px; padding: 4px 12px; border-radius: var(--v-r-voll); font: 800 13px/1.2 var(--v-schrift-text); }
-@media (pointer: coarse) { .weniger button { min-height: 44px; } }
-button:focus-visible { outline: 3px solid var(--v-lav-500); outline-offset: 2px; }
-`;
+.satz { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--v-f-text); font-style: italic; font-weight: var(--v-gw-mittel); }
+button { flex: none; align-self: center; font: var(--v-gw-text) var(--v-g-20)/1 var(--v-fam-text); color: var(--v-f-text); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-linie-steuer);
+  border-radius: var(--v-ecke-steuer); width: var(--v-ziel); height: var(--v-ziel); padding: 0; cursor: pointer; transition: background var(--v-dauer) var(--v-kurve); }
+button:hover { background: var(--v-f-puder-zart); }
+.spalte { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--v-ab-8); }
+.weniger { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-8); font: var(--v-gw-text) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); color: var(--v-f-text-leise); }
+.weniger button { width: auto; height: auto; min-height: var(--v-ziel); padding: 0 var(--v-ab-12); font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); }
+button:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+`);
 
 export class MeldungAnsicht {
   readonly host: HTMLDivElement;
@@ -50,7 +46,7 @@ export class MeldungAnsicht {
 
   constructor(satz: string, anlass: string, ruhig: boolean) {
     this.satz = satz;
-    void ladeSeitenSchriften();
+    void ladeSchichtSchriften();
     const host = document.createElement('div');
     host.setAttribute('popover', 'manual');
     if (HOST_MARKE) host.setAttribute(HOST_MARKE, anlass);

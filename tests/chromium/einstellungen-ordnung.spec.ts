@@ -1,11 +1,13 @@
 // Chromium: Phase 9, Session 17, Paket B (Einstellungsseite Ordnung; UX-Funde 4, 8, 10, 11, 14, 22, 28). Echte Klicks und Messzahlen:
-// Chips und Gruppen, Zuklappen ohne Pack, Reihenfolge der Pack-Karte, Calm mode als erster Schalter, Hilfe-Knoepfe, Adressfelder, About and help.
+// Chips und Gruppen, Zuklappen ohne Pack, Reihenfolge der Abschnitte (seit E9d ohne die Regel "Pack-Karte vor oder nach Sound"), Calm mode als erster Schalter,
+// Hilfe-Knoepfe, Adressfelder, About and help.
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ZU_TEXTE } from '../../entrypoints/options/ordnung-texte';
+import { NAME_EIGENE_SEITEN, NAME_ERSATZ, NAME_KONTROLLE, NAME_LEDGER, NAME_PACK, NAME_STIL, NAME_UEBER } from '../../src/oberflaeche/gemeinsam';
 import { oeffneZugeklapptes, mitReitern, reiter, REITER_NAMEN, stufenKnopf } from './einstellungen-ordnung';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -56,7 +58,7 @@ async function frischeSeite(breite = 1280, hoehe = 800): Promise<Page> {
   return seite;
 }
 
-test('Fund 4 und E4d1: sieben Reiter, Help in der Leiste oeffnet die Hilfe in neuem Tab, der Untertitel hat keinen Link mehr', async () => {
+test('Fund 4 und E4d1: acht Reiter, Help in der Leiste oeffnet die Hilfe in neuem Tab, der Untertitel hat keinen Link mehr', async () => {
   const seite = await frischeSeite();
   try {
     expect(await seite.locator('#sprung [role=tab]').allTextContents()).toEqual(REITER_NAMEN);
@@ -65,11 +67,11 @@ test('Fund 4 und E4d1: sieben Reiter, Help in der Leiste oeffnet die Hilfe in ne
     await expect(seite.locator('#hilfe-link')).toHaveAttribute('target', '_blank');
     await expect(seite.locator('#hilfe-link')).toHaveAttribute('rel', /noopener/);
     await expect(seite.locator('header .unter a')).toHaveCount(0);
-    // Calm mode hat weder Karte noch Reiter; "Mia’s mood" bis "Sites I leave alone" stehen in der Gruppe Covering (der Stil wohnt im Reiter Style, D2).
+    // Calm mode hat weder Karte noch Reiter; E9d: in der Gruppe Covering stehen "Zones" und "How strict I am" ("Sites I leave alone" wohnt in Where I watch, der Stil im Reiter Look).
     await expect(seite.locator('#abschnitt-ruhig')).toHaveCount(0);
-    expect(await seite.locator('#covering h2').allTextContents()).toEqual(['Mia’s mood', 'Zones', 'Sites I leave alone']);
+    expect(await seite.locator('#covering h2').allTextContents()).toEqual(['Zones', 'How strict I am']);
     // Der Reiter oeffnet sein Panel und setzt seinen Anker in die Adresse; Pause bleibt in jedem Reiter erreichbar.
-    await seite.locator('#sprung [role=tab]', { hasText: 'Ledger' }).click();
+    await seite.locator('#sprung [role=tab]', { hasText: NAME_LEDGER }).click();
     await expect(seite).toHaveURL(/#ledger$/);
     await expect(seite.locator('#panel-ledger')).toBeVisible();
     await expect(seite.locator('#pause')).toBeVisible();
@@ -78,7 +80,7 @@ test('Fund 4 und E4d1: sieben Reiter, Help in der Leiste oeffnet die Hilfe in ne
   }
 });
 
-test('Fund 4: ohne Pack sind Adult sites, Mia’s control und Sound zugeklappt (Calm mode offen), "Set them now" klappt auf', async () => {
+test('Fund 4: ohne Pack sind Adult sites, Mia’s extras und Sound zugeklappt (Calm mode offen), "Set them now" klappt auf', async () => {
   const seite = await frischeSeite();
   try {
     const karten = [
@@ -94,11 +96,11 @@ test('Fund 4: ohne Pack sind Adult sites, Mia’s control und Sound zugeklappt (
       await expect(seite.locator(k.drin)).toBeHidden();
     }
     // Calm mode bleibt offen und wirkt ohne Aufklappen.
-    await reiter(seite, 'Mia’s control');
+    await reiter(seite, NAME_KONTROLLE);
     await expect(seite.locator('#ruhig')).toBeVisible();
-    await seite.locator('#ruhig-zeile').click();
+    await seite.locator('#ruhig').click();
     await expect.poll(async () => (await einst(seite)).ruhig).toBe(true);
-    await seite.locator('#ruhig-zeile').click();
+    await seite.locator('#ruhig').click();
     await expect.poll(async () => (await einst(seite)).ruhig).toBe(false);
     // Aufklappen per Tastatur: der Fokus landet im aufgeklappten Block, der Knopf verschwindet.
     await seite.locator('#kontrolle-zu-knopf').focus();
@@ -132,8 +134,9 @@ test('Fund 4: ohne Pack sind Adult sites, Mia’s control und Sound zugeklappt (
     await expect(seite.locator('#erw-stufe-wahl')).toBeVisible();
     await stufenKnopf(seite, 'erw-stufe-wahl', 'Off').click();
     await expect.poll(async () => (await einst(seite)).erwachsen?.an).toBe(false);
-    // Nacht N5 (Ursache des Firefox-Wacklers "Fokus liegt bei der Frage"): kommt das Pack, wandert die Pack-Karte; ein Fokus darin bleibt erhalten.
-    await reiter(seite, 'Pack and sound');
+    // Nacht N5 (Ursache des Firefox-Wacklers "Fokus liegt bei der Frage"): kommt das Pack, wird die Pack-Karte neu gezeichnet; ein Fokus darin bleibt erhalten.
+    // E9d: die Karte wandert nicht mehr (Sound steht in Mia’s extras), der Fokus muss trotzdem bleiben.
+    await reiter(seite, NAME_PACK);
     const fokusZiel = await seite.evaluate(() => {
       const z = [...document.querySelectorAll<HTMLElement>('#stand button, #stand input, #stand a[href], #stand [tabindex]')].find((e) => e.getClientRects().length > 0);
       if (!z) return null;
@@ -143,18 +146,50 @@ test('Fund 4: ohne Pack sind Adult sites, Mia’s control und Sound zugeklappt (
     });
     expect(fokusZiel, 'fokussierbares Element in der Pack-Karte').not.toBeNull();
     await schreibe(seite, { pack: packMit(['kontrolle:blitz', 'ton']) });
-    await expect.poll(() => seite.evaluate(() => document.getElementById('stand')!.previousElementSibling?.id)).toBe('ton');
-    expect(await seite.evaluate(() => document.activeElement?.id), 'Fokus nach dem Verschieben').toBe(fokusZiel);
+    await expect(seite.locator('#ton')).toHaveAttribute('data-zu', '0'); // das Pack ist gelesen
+    // Neuzeichnen abwarten: `zeichneStand` (pack.ts) schreibt Bilderzahl und Titel des Packs nur beim Zeichnen mit Pack; erst danach zaehlt der Fokus.
+    await expect(seite.locator('#pack-bilder')).toHaveText('7');
+    await expect(seite.locator('#pack-titel')).toHaveText('T');
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#panel-pack > section')].map((s) => s.id)), 'die Pack-Karte steht allein im Bereich').toEqual(['stand']);
+    // E9d: der Titel der Karte (`#stand-titel`, frueher erstes Kind von `#stand` und damit das alte Fokusziel) steht im Kopf des Bereichs. Das erste bedienbare Element
+    // der Karte ist jetzt der Kauf-Link, den es nur ohne Pack gibt: verschwindet das fokussierte Element mit dem Zustand, geht der Fokus auf den Titel der Karte, nie auf body.
+    const nachPack = await seite.evaluate((id) => ({ aktiv: document.activeElement?.id ?? '', zielSichtbar: (document.getElementById(id!)?.getClientRects().length ?? 0) > 0 }), fokusZiel);
+    expect(nachPack.aktiv, 'Fokus nach dem Verschieben').toBe(nachPack.zielSichtbar ? fokusZiel : 'stand-titel');
+    expect(nachPack.zielSichtbar, 'das Fokusziel ohne Pack (Kauf-Link) gibt es mit Pack nicht').toBe(false);
+    expect(nachPack.aktiv, 'der Fokus liegt auf dem Titel der Karte').toBe('stand-titel');
+    // Wie vor E9d: liegt der Fokus auf dem Titel der Karte, bleibt er beim Neuzeichnen dort (hier: das Pack geht wieder).
     await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
+    await expect(seite.locator('#kauf-patreon')).toBeVisible();
+    expect(await seite.evaluate(() => document.activeElement?.id), 'Fokus auf dem Titel bleibt beim Neuzeichnen').toBe('stand-titel');
+    // und in die andere Richtung: ein Element, das es nur mit Pack gibt, hat den Fokus, das Pack geht, der Fokus geht auf den Titel
+    await schreibe(seite, { pack: packMit(['kontrolle:blitz', 'ton']) });
+    await expect(seite.locator('#lizenz-zeigen')).toBeVisible();
+    await seite.locator('#lizenz-zeigen').focus();
+    await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
+    await expect(seite.locator('#kauf-patreon')).toBeVisible();
+    expect(await seite.evaluate(() => document.activeElement?.id), 'Fokus nach dem Weggang des Packs').toBe('stand-titel');
+    // Nachtrag (Pruefer-Mutation M12, Gegenstueck): bleibt das fokussierte Element beim Wechsel des Pack-Stands stehen, bleibt der Fokus dort und springt nicht auf den Titel.
+    // `#pack-hilfe` (Link "Help" am Fuss der Karte) steht in beiden Staenden; pack.ts `zeichneStand` darf nur bei verlorenem Fokus (`fokusVerloren`) auf `#stand-titel` setzen.
+    await seite.locator('#pack-hilfe').focus();
+    expect(await seite.evaluate(() => document.activeElement?.id), 'Fokus mit Pack auf #pack-hilfe').toBe('pack-hilfe');
+    await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
+    await expect(seite.locator('#kauf-patreon')).toBeVisible();
+    await expect(seite.locator('#pack-bilder')).toBeHidden();
+    expect(await seite.evaluate(() => document.activeElement?.id), 'das Pack geht: der Fokus bleibt auf #pack-hilfe, nicht auf dem Titel').toBe('pack-hilfe');
+    await seite.locator('#pack-hilfe').focus();
+    await schreibe(seite, { pack: packMit(['kontrolle:blitz', 'ton']) });
+    await expect(seite.locator('#lizenz-zeigen')).toBeVisible();
+    await expect(seite.locator('#pack-bilder')).toHaveText('7');
+    expect(await seite.evaluate(() => document.activeElement?.id), 'das Pack kommt: der Fokus bleibt auf #pack-hilfe, nicht auf dem Titel').toBe('pack-hilfe');
     // Mit Pack ist alles offen, ohne Knopf; weg mit dem Pack: die Karten, die man nicht selbst aufgeklappt hat, schliessen sich wieder.
     await schreibe(seite, { pack: packMit(['kontrolle:blitz', 'ton']) });
+    await reiter(seite, NAME_KONTROLLE); // E9d: Sound steht im Bereich Mia’s extras
     await expect(seite.locator('#ton-an')).toBeVisible();
     await expect(seite.locator('.zu-knopf:visible')).toHaveCount(0);
     await expect(seite.locator('#ton')).toHaveAttribute('data-zu', '0');
     await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
     await expect(seite.locator('#ton-zu-knopf')).toBeVisible();
     await expect(seite.locator('#ton')).toHaveAttribute('data-zu', '1');
-    await reiter(seite, 'Mia’s control');
     await expect(seite.locator('#kon-blitz')).toBeVisible();
   } finally {
     await zuruecksetzen(seite).catch(() => undefined);
@@ -162,15 +197,20 @@ test('Fund 4: ohne Pack sind Adult sites, Mia’s control und Sound zugeklappt (
   }
 });
 
-test('Fund 4 und E4d1: die Pack-Karte steht im Reiter Pack and sound ohne Pack vor Sound, mit Pack nach Sound', async () => {
+// E9d: die Regel "Pack-Karte vor oder nach Sound" entfaellt (Sound steht in Mia’s extras, die Pack-Karte allein in Mia Pack). Ersatz: die Reihenfolge der Abschnitte in den
+// Bereichen ist fest und mit und ohne Pack gleich (Zonen und Hilfen `#wo` zaehlen jetzt mit).
+test('Fund 4 und E9d: die Abschnitte der Bereiche stehen in fester Reihenfolge, Sound in Mia’s extras, die Pack-Karte allein in Mia Pack, mit und ohne Pack gleich', async () => {
   const seite = await frischeSeite();
   try {
-    const reihe = () => seite.evaluate(() => [...document.querySelectorAll('main [role=tabpanel] > section, main [role=tabpanel] > .gruppe')].map((s) => s.id));
-    expect(await reihe()).toEqual(['abschnitt-stil', 'covering', 'erwachsen', 'kontrolle', 'stand', 'ton', 'ledger', 'ueber']);
+    const reihe = () => seite.evaluate(() => [...document.querySelectorAll('main [role=tabpanel] > section, main [role=tabpanel] > .gruppe, main [role=tabpanel] > #wo')].map((s) => s.id));
+    const soll = ['uebersicht', 'abschnitt-stil', 'covering', 'wo', 'kontrolle', 'ton', 'stand', 'ledger', 'ueber'];
+    expect(await reihe()).toEqual(soll);
     await schreibe(seite, { pack: packMit(['kontrolle:blitz']) });
-    await expect.poll(reihe).toEqual(['abschnitt-stil', 'covering', 'erwachsen', 'kontrolle', 'ton', 'stand', 'ledger', 'ueber']);
+    await expect(seite.locator('#ton')).toHaveAttribute('data-zu', '0'); // das Pack ist gelesen
+    expect(await reihe()).toEqual(soll);
     await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
-    await expect.poll(reihe).toEqual(['abschnitt-stil', 'covering', 'erwachsen', 'kontrolle', 'stand', 'ton', 'ledger', 'ueber']);
+    await expect(seite.locator('#ton')).toHaveAttribute('data-zu', '1');
+    expect(await reihe()).toEqual(soll);
   } finally {
     await zuruecksetzen(seite).catch(() => undefined);
     await seite.close();
@@ -188,14 +228,14 @@ const SCHIRM_1280 = 900;
 const GRENZE_800 = 3.9;
 const GRENZE_900 = 3.45;
 // E4d1: es ist immer nur ein Reiter sichtbar, die Seitenhoehe ist die des gewaehlten Reiters. Die Grenzen bleiben unveraendert und gelten fuer
-// jeden der sieben Reiter (der hoechste zaehlt); gemessen wird je Reiter mit einem echten Klick auf den Reiter.
+// jeden der acht Reiter (der hoechste zaehlt); gemessen wird je Reiter mit einem echten Klick auf den Reiter.
 async function hoeheJeReiter(seite: Page): Promise<Record<string, number>> {
   const aus: Record<string, number> = {};
   for (const name of REITER_NAMEN) {
     await reiter(seite, name);
     aus[name] = await seite.evaluate(() => document.documentElement.scrollHeight);
   }
-  await reiter(seite, 'Cover style');
+  await reiter(seite, NAME_STIL);
   return aus;
 }
 const hoechste = (h: Record<string, number>): number => Math.max(...Object.values(h));
@@ -204,14 +244,14 @@ test('Messziel Fund 4: ohne Pack hoechstens 3 Bildschirme bei 1280, mit der Pack
   const seite = await frischeSeite(1280, SCHIRM_1280);
   try {
     // Erst messen, wenn die Kern-Bilder der Pack-Karte stehen (sie kommen spaeter als der Status).
-    await reiter(seite, 'Pack and sound');
+    await reiter(seite, NAME_PACK);
     await expect(seite.locator('#kern-streifen'), 'Kern-Bilder im Testbau noetig (../02 Assets Mia/kern)').toBeVisible({ timeout: 5000 });
     await seite.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('#kern-bilder img')].every((i) => i.complete && i.naturalWidth > 0));
     const jeReiter = await hoeheJeReiter(seite);
     console.log(`einstellungen-ordnung: Hoehe je Reiter ohne Pack bei 1280: ${JSON.stringify(jeReiter)}`);
     const hoehe = hoechste(jeReiter);
     // Frische Seite ohne Einstieg, also mit der Sperre "Meet me first" (laengster Fall).
-    await reiter(seite, 'Pack and sound');
+    await reiter(seite, NAME_PACK);
     const stand = await seite.evaluate(() => Math.ceil(document.getElementById('stand')!.getBoundingClientRect().height));
     console.log(
       `einstellungen-ordnung: ohne Pack ${hoehe} px = ${(hoehe / SCHIRM_1280).toFixed(2)} Bildschirme zu ${SCHIRM_1280} px, ${(hoehe / 800).toFixed(2)} zu 800 px bei 1280 Breite, davon Pack-Karte ${stand} px`,
@@ -224,14 +264,15 @@ test('Messziel Fund 4: ohne Pack hoechstens 3 Bildschirme bei 1280, mit der Pack
     const nachEinstieg = hoechste(await hoeheJeReiter(seite));
     console.log(`einstellungen-ordnung: ohne Pack nach dem Einstieg ${nachEinstieg} px = ${(nachEinstieg / SCHIRM_1280).toFixed(2)} Bildschirme zu ${SCHIRM_1280} px, ${(nachEinstieg / 800).toFixed(2)} zu 800 px`);
     expect(nachEinstieg / SCHIRM_1280).toBeLessThanOrEqual(GRENZE_900);
-    // Pruefer N2 Fund 8: ab 600 px steht der grosse Pause-Knopf rechts neben dem Status, in denselben Zeilen.
+    // Pruefer N2 Fund 8, E9d: der Pause-Knopf steht im klebenden Kopf rechts neben dem Zustand ("Mia is on"), in derselben Zeile. (`#status` ist jetzt Mias Satz in der
+    // Blase der Uebersicht und in anderen Bereichen unsichtbar, darum misst der Test den Zustand im Kopf.)
     const lage = await seite.evaluate(() => {
       const p = document.getElementById('pause')!.getBoundingClientRect();
-      const st = document.getElementById('status')!.getBoundingClientRect();
+      const st = document.querySelector('#zustand-ort > .v-zustand')!.getBoundingClientRect();
       return { pLinks: p.left, stRechts: st.right, pOben: p.top, pUnten: p.bottom, stOben: st.top, stUnten: st.bottom };
     });
-    expect(lage.pLinks, 'Pause rechts vom Status').toBeGreaterThan(lage.stRechts);
-    expect(lage.pOben < lage.stUnten && lage.pUnten > lage.stOben, `Pause in der Zeile des Status ${JSON.stringify(lage)}`).toBe(true);
+    expect(lage.pLinks, 'Pause rechts vom Zustand').toBeGreaterThan(lage.stRechts);
+    expect(lage.pOben < lage.stUnten && lage.pUnten > lage.stOben, `Pause in der Zeile des Zustands ${JSON.stringify(lage)}`).toBe(true);
     await schreibe(seite, { pack: packMit(['kontrolle:blitz', 'ton', 'erwachsen:vorschau']) });
     await expect(seite.locator('.zu-knopf:visible')).toHaveCount(0);
     const mit = hoechste(await hoeheJeReiter(seite));
@@ -242,10 +283,11 @@ test('Messziel Fund 4: ohne Pack hoechstens 3 Bildschirme bei 1280, mit der Pack
   }
 });
 
-test('Fund 8 und 10: Calm mode ist der erste Schalter in Mia’s control, bei "weniger Bewegung" steht die Zusatzzeile; How hot steht zuerst in Adult sites', async () => {
+test('Fund 8 und 10: Calm mode ist der erste Schalter in Mia’s extras, bei "weniger Bewegung" steht die Zusatzzeile; How hot steht zuerst in Adult sites', async () => {
   const seite = await frischeSeite();
   try {
-    // Reihenfolge in Mia’s control: Titel, Calm mode, erst dann Pack-Hinweis und die anderen Schalter.
+    // Reihenfolge in Mia’s extras: Titel, Calm mode, erst dann die anderen Schalter. E9d: Mias Satz (`#kon-pack-hinweis`) steht jetzt in der Blase im Kopf des Bereichs, direkt
+    // nach dem Titel und vor Calm mode.
     const ordnung = await seite.evaluate(() => {
       const nr = (css: string) => {
         const e = document.querySelector(css)!;
@@ -253,18 +295,19 @@ test('Fund 8 und 10: Calm mode ist der erste Schalter in Mia’s control, bei "w
       };
       return { calm: nr('#ruhig'), titel: nr('#kon-titel'), hinweis: nr('#kon-pack-hinweis'), werbung: nr('#kon-werbung'), blitz: nr('#kon-blitz') };
     });
-    expect(ordnung.titel).toBeLessThan(ordnung.calm);
-    expect(ordnung.calm).toBeLessThan(ordnung.hinweis);
+    expect(ordnung.titel).toBeLessThan(ordnung.hinweis);
+    expect(ordnung.hinweis).toBeLessThan(ordnung.calm);
     expect(ordnung.calm).toBeLessThan(ordnung.werbung);
-    await reiter(seite, 'Mia’s control');
-    await expect(seite.locator('#ruhig-zeile strong')).toHaveText('Calm mode');
+    expect(ordnung.calm).toBeLessThan(ordnung.blitz);
+    await reiter(seite, NAME_KONTROLLE);
+    await expect(seite.locator('#ruhig-zeile .v-titeltext')).toHaveText('Calm mode');
     await expect(seite.locator('#ruhig-system')).toBeHidden();
     await seite.emulateMedia({ reducedMotion: 'reduce' });
     await expect(seite.locator('#ruhig-system')).toBeVisible();
     await expect(seite.locator('#ruhig-system')).toHaveText('Your system asks for less motion, so Calm mode works either way, switch on or off.');
     // Der Schalter bleibt bedienbar und zeigt den gespeicherten Wert (aus), die Wirkung ist unveraendert.
     await expect(seite.locator('#ruhig')).not.toBeChecked();
-    await seite.locator('#ruhig-zeile').click();
+    await seite.locator('#ruhig').click();
     await expect.poll(async () => (await einst(seite)).ruhig).toBe(true);
     await seite.emulateMedia({ reducedMotion: 'no-preference' });
     await expect(seite.locator('#ruhig-system')).toBeHidden();
@@ -273,7 +316,7 @@ test('Fund 8 und 10: Calm mode ist der erste Schalter in Mia’s control, bei "w
     const reihe = await seite.evaluate(() => {
       const nr = (css: string) => [...document.querySelectorAll('#erwachsen *')].indexOf(document.querySelector(css)!);
       const stil = getComputedStyle(document.querySelector('#erw-stufe-wahl .v-titeltext')!);
-      const regel = getComputedStyle(document.querySelector('#erw-ersatz ~ .text strong, #erw-ersatz + .regler + .text strong')!);
+      const regel = getComputedStyle(document.querySelector('#erw-ersatz-zeile .v-titeltext')!);
       return { stufe: nr('#erw-stufe-wahl'), schalter: nr('#erw-ersatz'), eigene: nr('#seite-form'), gross: stil.textTransform, groesse: parseFloat(stil.fontSize), regel: parseFloat(regel.fontSize) };
     });
     expect(reihe.stufe).toBeLessThan(reihe.schalter);
@@ -308,7 +351,7 @@ test('Fund 11: zwei Adresszeilen mit klaren Knoepfen und Platzhaltern, Erfolgssa
     await expect(seite.locator('#seite-meldung')).toHaveText('mybank.com is on my list of sites I leave alone. Remove it there first, then I can treat it as an adult site.');
     await seite.fill('#ausnahme-feld', 'example.com');
     await seite.click('#ausnahme-add');
-    await expect(seite.locator('#ausnahme-meldung')).toHaveText('example.com is one of your own adult sites. Remove it under Your own sites first, then I can leave it alone.');
+    await expect(seite.locator('#ausnahme-meldung')).toHaveText(`example.com is one of your own adult sites. Remove it under ${NAME_EIGENE_SEITEN} first, then I can leave it alone.`);
     await seite.waitForTimeout(300);
     const e = await einst(seite);
     expect(e.ausnahmen).toEqual(['mybank.com']);
@@ -332,10 +375,10 @@ test('Fund 14: runde Hilfe-Knoepfe an den schwierigen Stellen, 24 px am Desktop,
     const soll: Record<string, string> = {
       'Help: Adult sites': 'adult',
       'Help: How hot I get': 'adult',
-      'Help: Full replacement': 'full-replacement',
+      [`Help: ${NAME_ERSATZ}`]: 'full-replacement',
       'Help: Spot adult pages by content': 'adult',
       'Help: Quiz': 'quiz',
-      'Help: Cover style': 'styles',
+      [`Help: ${NAME_STIL}`]: 'styles',
       'Help: Calm mode': 'calm',
       'Help: My ads': 'ads',
       'Help: Tight hours': 'strict-times',
@@ -365,7 +408,7 @@ test('Fund 14: runde Hilfe-Knoepfe an den schwierigen Stellen, 24 px am Desktop,
       expect(Math.round(k.h)).toBe(24);
     }
     // Der Knopf steht rechts neben dem Titel, der Titel bleibt als Ueberschrift lesbar.
-    await reiter(seite, 'Mia’s control');
+    await reiter(seite, NAME_KONTROLLE);
     await expect(seite.getByRole('heading', { name: 'Tight hours' })).toBeVisible();
     const neu = context.waitForEvent('page');
     await seite.locator('a.hilfe-rund[aria-label="Help: Tight hours"]').click();
@@ -387,8 +430,8 @@ test('Fund 14: runde Hilfe-Knoepfe an den schwierigen Stellen, 24 px am Desktop,
 test('Fund 22: About and help fuehrt zu Hilfe-Seite und Themen; das Interview ist der letzte Punkt', async () => {
   const seite = await frischeSeite();
   try {
-    await reiter(seite, 'About');
-    await expect(seite.locator('#ueber-titel')).toHaveText('About and help');
+    await reiter(seite, NAME_UEBER);
+    await expect(seite.locator('#ueber-titel')).toHaveText(NAME_UEBER);
     const links = await seite.locator('#ue-hilfe a').evaluateAll((as) => as.map((a) => ({ text: a.textContent, href: a.getAttribute('href'), ziel: a.getAttribute('target'), rel: a.getAttribute('rel') })));
     expect(links).toEqual([
       { text: 'All help pages', href: 'hilfe.html', ziel: '_blank', rel: 'noopener noreferrer' },

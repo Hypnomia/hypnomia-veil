@@ -12,14 +12,14 @@ export interface StufenListe {
   readonly einheit: number; // Groesse einer Einheit im Speichermass: 0.01 (Hundertstel) oder 1000 (ganze Sekunden in Millisekunden)
   readonly min: number; // heutige Grenzen aus src/einstellungen.ts
   readonly max: number;
-  readonly schritt: number; // Schritt des Reglers "Exact value"
+  readonly schritt: number; // Schritt des Reglers "Fine-tune"
   readonly standard: number; // heutiger Standardwert, ist immer eine Stufe
   readonly stufen: readonly Stufe[];
 }
 
 export interface StufenAnsicht {
   readonly markiert: number | null; // Index der markierten Stufe oder null
-  readonly zwischenwert: boolean; // true, wenn keine Stufe passt: dann ist der Aufklapper "Exact value" offen
+  readonly zwischenwert: boolean; // true, wenn keine Stufe passt: dann ist der Aufklapper "Fine-tune" offen
 }
 
 // Wert in Einheiten (nur fuer die Pruefung der Listen und die Gleichheit; es wird nicht gerundet).

@@ -11,7 +11,7 @@ import sharp from 'sharp';
 import { PRESETS, PRESET_IDS } from '../../src/presets';
 import { PERSON_GRENZE } from '../../src/presets';
 import { HINWEIS_FACE_AUS, HINWEIS_FACE_EIN, HINWEIS_KEIN_GESICHT, HINWEIS_KEINE_WOERTER, EYE_BAR_TEXT, EYE_BAR_TITEL, HINWEIS_MIA_PACK_FEHLT, HINWEIS_PACK_STILE, HINWEIS_PACK_OHNE_STICKER, HINWEIS_WORT_OHNE_PACK, HINWEIS_ZONEN_MIA, HINWEIS_ZONEN_ZENSURBALKEN } from '../../src/oberflaeche/gemeinsam';
-import { PACK_HINWEIS_BIS_DAHIN } from '../../entrypoints/popup/texte';
+import { AENDERN_STIL_LABEL, PACK_HINWEIS_BIS_DAHIN } from '../../entrypoints/popup/texte';
 import { baueTestPackNurDa, TEST_PACK_TITEL } from '../gemeinsam/test-pack.mjs';
 import { importiere as importiereDatei } from './demo-hilfen';
 import { mitReitern, reiter, zonenChip } from './einstellungen-ordnung';
@@ -263,37 +263,52 @@ test('Einstellungsseite ohne Pack: zwoelf Karten (Eye bar ist keine Karte mehr, 
   const seite = mitReitern(await context.newPage());
   try {
     await seite.goto(optionsUrl());
+    await reiter(seite, 'Look'); // E9d: die Seite startet in Overview, die Karten stehen in Look
     const karten = seite.locator('#preset-karten input[name="preset"]');
     await expect(karten).toHaveCount(13); // E6b: dazu die Karte Custom
-    expect(await karten.evaluateAll((l) => l.map((f) => (f as HTMLInputElement).value))).toEqual([...PRESET_IDS, 'custom']);
-    await expect(seite.locator('#preset-karten .preset-gruppe')).toHaveCount(5); // E6b: dazu "Your own mix"
-    expect(await seite.locator('#preset-karten .preset-gruppe-titel').allTextContents()).toEqual(['With my face', 'With my stickers', 'Classic', 'Whole person', 'Your own mix']);
+    // E9d (Demo C1): ohne Pack stehen die Karten anders. Die drei freien (Mosaic, Blur, Censor bars) bleiben in "Classic", die zehn Stile mit Pack stehen unter "Needs the Mia Pack"
+    // in eigenen Gruppen. Die Reihenfolge im Dokument (alt: PRESET_IDS und dann custom) ist die neue (Fund: altes Soll [...PRESET_IDS, 'custom']).
+    const reihenfolgeOhnePack = ['mosaik', 'blur', 'zensurbalken', 'mosaik-wort', 'custom', 'person-mosaik', 'person-blur', 'mia-wort', 'mia-mosaik', 'mia-mosaik-wort', 'mia-blur', 'mia-sticker', 'sticker'];
+    const werte = await karten.evaluateAll((l) => l.map((f) => (f as HTMLInputElement).value));
+    expect(werte).toEqual(reihenfolgeOhnePack);
+    expect([...werte].sort(), 'keine Karte geht verloren').toEqual([...PRESET_IDS, 'custom'].sort());
+    // die fuenf Gruppen der Karten (E6b: dazu "Your own mix") stehen unveraendert da, ohne Pack bis auf "Classic" verborgen; die Titel wie bisher
+    await expect(seite.locator('#preset-karten > .preset-gruppe')).toHaveCount(5);
+    expect(await seite.locator('#preset-karten > .preset-gruppe > .preset-gruppe-titel').allTextContents()).toEqual(['With my face', 'With my stickers', 'Classic', 'Whole person', 'Your own mix']);
+    // Demo C1: sichtbar ist "Classic" mit den drei freien Karten, darunter der Kasten "Needs the Mia Pack" mit den zehn gesperrten in fuenf Untergruppen
+    expect(await seite.locator('#preset-karten .preset-gruppe:visible > .preset-gruppe-titel').allTextContents()).toEqual(['Classic', 'Classic, with words', 'Your own mix', 'Whole person', 'With my face', 'With my stickers']);
+    await expect(seite.locator('#preset-karten > .preset-pack-kasten')).toBeVisible();
+    await expect(seite.locator('#preset-karten > .preset-pack-kasten > .preset-pack-titel')).toContainText('Needs the Mia Pack');
+    expect(await seite.locator('#preset-karten > .preset-gruppe:visible input[name="preset"]').evaluateAll((l) => l.map((f) => (f as HTMLInputElement).value))).toEqual(['mosaik', 'blur', 'zensurbalken']);
+    await expect(seite.locator('.preset-pack-kasten input[name="preset"]')).toHaveCount(10);
+    await expect(seite.locator('.preset-pack-kasten input[name="preset"]:not([disabled])')).toHaveCount(0); // alle zehn gesperrt
     // jede Karte hat eine Vorschau (SVG) und einen Namen
     await expect(seite.locator('#preset-karten .preset-bild svg')).toHaveCount(13); // E6b
-    // Der Schalter Eye bar steht direkt unter dem Raster, ist aus und hat ein Fingerziel von mindestens 44 px Hoehe
+    // Der Schalter Eye bar steht unter dem Raster, ist aus und hat ein Fingerziel von mindestens 44 px Hoehe
     await expect(seite.locator('#augenbalken')).not.toBeChecked();
-    await expect(seite.locator('#augenbalken-zeile strong')).toHaveText(EYE_BAR_TITEL);
-    await expect(seite.locator('#augenbalken-zeile small')).toHaveText(EYE_BAR_TEXT);
-    // Fingerziel (N1): im Desktop-Fenster hat der Schalter keine 44 px (die bestehenden Schalter auch nicht: gleiche Klasse `schalter`, gleiche CSS-Regel). Die Regel
-    // `@media (max-width: 480px) { .schalter { min-height: 44px } }` in entrypoints/options/style.css gibt dort 44 px; gemessen bei 360 px Breite weiter unten.
-    await expect(seite.locator('#augenbalken-zeile')).toHaveClass('schalter');
-    await expect(seite.locator('label.schalter:has(#strict)')).toHaveClass('schalter');
-    const hDesktop = (await seite.locator('#augenbalken-zeile').boundingBox())!.height;
-    // E4d1: Strict steht im Reiter What I cover, Eye bar im Reiter Style: je Reiter messen.
+    // E9d: Titel und Hinweis stehen im Schalter-Baustein (alt `#augenbalken-zeile strong` und `small`); der Hinweis beginnt gross (Vertrag 3)
+    await expect(seite.locator('#augenbalken-zeile .v-titeltext')).toHaveText(EYE_BAR_TITEL);
+    await expect(seite.locator('#augenbalken-zeile .v-hinweis')).toHaveText(EYE_BAR_TEXT.charAt(0).toUpperCase() + EYE_BAR_TEXT.slice(1));
+    // Fingerziel (N1): der eine Schalter-Baustein (`button.v-schalter-knopf`, alt `label.schalter`) hat in jeder Breite mindestens 44 px (`--v-ziel`), Eye bar und Strict gleich.
+    await expect(seite.locator('#augenbalken')).toHaveClass(/\bv-schalter-knopf\b/);
+    await expect(seite.locator('#strict')).toHaveClass(/\bv-schalter-knopf\b/);
+    const hDesktop = (await seite.locator('#augenbalken').boundingBox())!.height;
+    expect(hDesktop).toBeGreaterThanOrEqual(44);
+    // E4d1: Strict steht im Reiter What I cover, Eye bar im Reiter Look: je Reiter messen.
     await reiter(seite, 'What I cover');
-    const hStrict = (await seite.locator('label.schalter:has(#strict)').boundingBox())!.height;
-    await reiter(seite, 'Cover style');
+    const hStrict = (await seite.locator('#strict').boundingBox())!.height;
+    await reiter(seite, 'Look');
     console.log(`chromium: Hoehe Schalter Eye bar im Desktop-Fenster ${hDesktop.toFixed(1)} px, Strict ${hStrict.toFixed(1)} px`);
-    expect(await seite.locator('#augenbalken-zeile').evaluate((e) => getComputedStyle(e).minHeight)).toBe(await seite.locator('label.schalter:has(#strict)').evaluate((e) => getComputedStyle(e).minHeight));
+    expect(await seite.locator('#augenbalken').evaluate((e) => getComputedStyle(e).minHeight)).toBe(await seite.locator('#strict').evaluate((e) => getComputedStyle(e).minHeight));
     await seite.setViewportSize({ width: 360, height: 800 });
-    const hHandy = (await seite.locator('#augenbalken-zeile').boundingBox())!.height;
+    const hHandy = (await seite.locator('#augenbalken').boundingBox())!.height;
     console.log(`chromium: Hoehe Schalter Eye bar bei 360 px Breite ${hHandy.toFixed(1)} px`);
     expect(hHandy).toBeGreaterThanOrEqual(44);
     await seite.setViewportSize({ width: 1280, height: 720 });
-    await seite.locator('#augenbalken-zeile').click();
+    await seite.locator('#augenbalken').click();
     await expect.poll(async () => (await speicher(seite, 'einstellungen')).augenbalken).toBe(true);
     await expect(seite.locator('#preset-mosaik')).toBeChecked(); // der Stil bleibt
-    await seite.locator('#augenbalken-zeile').click();
+    await seite.locator('#augenbalken').click();
     await expect.poll(async () => (await speicher(seite, 'einstellungen')).augenbalken).toBe(false);
     for (const id of PRESET_IDS) {
       await expect(seite.locator(`#preset-${id}`).locator('xpath=..').locator('strong')).toHaveText(PRESETS[id].name);
@@ -308,7 +323,7 @@ test('Einstellungsseite ohne Pack: zwoelf Karten (Eye bar ist keine Karte mehr, 
     await expect(seite.locator('#wort-themen')).toBeHidden(); // ohne Pack keine Chips, Wort-Presets schreiben "MIA"
     // Test-Pack importieren (Pack da, nichts freigeschaltet): jetzt gilt die alte Liste der Sperren (nur die Karten mit `braucht`)
     await importiereDatei(seite, ordner, await baueTestPackNurDa(), 'test-nur-da.miapack', TEST_PACK_TITEL);
-    await reiter(seite, 'Cover style');
+    await reiter(seite, 'Look');
     for (const id of PRESET_IDS) {
       const gesperrt = PRESETS[id].braucht !== null;
       if (gesperrt) await expect(seite.locator(`#preset-${id}`)).toBeDisabled();
@@ -410,17 +425,18 @@ test('Popup ohne Pack: Zeile mit Vorschau, Name und Change style (zur Einstellun
     await seite.goto(popupUrl());
     await expect(seite.locator('#status')).not.toBeEmpty();
     await expect(seite.locator('#preset-name')).toHaveText(PRESETS.mosaik.name);
-    // E4t W9: "Change cover style" passt bei 360 px in eine Zeile, auch neben dem laengsten Stilnamen ohne Pack.
+    // E4t W9: der Knopf "Change" (Name: "Change Look") passt bei 360 px in eine Zeile, auch neben dem laengsten Stilnamen ohne Pack.
     for (const p of ['mosaik', 'person-mosaik', 'mosaik-wort']) {
       await setzeEinst(seite, { preset: p });
       const m = await seite.evaluate(() => {
         const b = document.getElementById('preset-aendern')!;
         const r = document.createRange();
         r.selectNodeContents(b);
-        return { zeilen: r.getClientRects().length, rechts: Math.round(b.getBoundingClientRect().right), text: b.textContent };
+        return { zeilen: r.getClientRects().length, rechts: Math.round(b.getBoundingClientRect().right), text: b.textContent, label: b.getAttribute('aria-label') };
       });
       console.log(`chromium: W9 Messung ${p}: ${m.zeilen} Zeile, rechts ${m.rechts} px bei 360 px Fensterbreite`);
-      expect(m, p).toMatchObject({ text: 'Change cover style', zeilen: 1 });
+      // E9d (Popup Rose, wie in popup.test.mjs W9): der Knopf heisst "Change", sein Name fuer Hilfstechnik "Change Look" (alt: Text "Change cover style")
+      expect(m, p).toMatchObject({ text: 'Change', label: AENDERN_STIL_LABEL, zeilen: 1 });
       expect(m.rechts, p).toBeLessThanOrEqual(360);
     }
     await setzeEinst(seite, { preset: 'mosaik' });
@@ -510,11 +526,12 @@ test('Mit Pack ohne Gesicht in den Patches: Mia-Presets waehlbar, Chips der Wort
   const { bytes } = await baueDummy();
   const meldung = await importiere(bytes, 'dummy-ohne-gesicht.miapack');
   // Der Import sagt, dass Face an ist (Teil A) und dass man es abschalten kann
-  expect(meldung).toContain('Your cover style is now “My face, black, words”');
+  expect(meldung).toContain('Your style is now “My face, black, words”'); // E9d: alt "Your cover style is now"
   expect(meldung).toContain('Face is on under Zones');
   const seite = mitReitern(await context.newPage());
   try {
     await seite.goto(optionsUrl());
+    await reiter(seite, 'Look'); // E9d: die Seite startet in Overview; die Pruefungen "verborgen" unten gelten nur im sichtbaren Bereich Look
     // erster Import mit Freischaltung: das Preset steht auf mia-wort (Standard mit Pack)
     expect((await speicher(seite, 'einstellungen')).preset).toBe('mia-wort');
     for (const id of PRESET_IDS) await expect(seite.locator(`#preset-${id}`)).toBeEnabled();
@@ -554,6 +571,7 @@ test('Mit Pack ohne Gesicht in den Patches: Mia-Presets waehlbar, Chips der Wort
   const seiteA = mitReitern(await context.newPage());
   try {
     await seiteA.goto(optionsUrl());
+    await reiter(seiteA, 'Look'); // E9d: Startbereich ist Overview
     expect((await speicher(seiteA, 'einstellungen')).zonen.face.an).toBe(true);
     await expect(await zonenChip(seiteA, 'face')).toHaveAttribute('aria-pressed', 'true');
     await (await zonenChip(seiteA, 'face')).click();
@@ -597,10 +615,20 @@ test('Mit Pack ohne Gesicht in den Patches: Mia-Presets waehlbar, Chips der Wort
   const seiteB = mitReitern(await context.newPage());
   try {
     await seiteB.goto(optionsUrl());
+    await reiter(seiteB, 'Look'); // E9d: Startbereich ist Overview
     await expect(seiteB.locator('#preset-karten')).toHaveAttribute('role', 'radiogroup');
     await expect(seiteB.locator('#preset-karten')).toHaveAttribute('aria-labelledby', 'stil-titel');
     expect(await seiteB.locator('#preset-karten [role="radiogroup"]').count()).toBe(0);
-    expect(await seiteB.locator('#preset-karten [role="group"]').evaluateAll((l) => l.map((e) => [e.getAttribute('aria-labelledby'), document.getElementById(e.getAttribute('aria-labelledby')!)?.textContent]))).toEqual([
+    // E9d (Demo C1): die Untergruppen im verborgenen Kasten "Needs the Mia Pack" sind weitere benannte Gruppen; mit Pack bleibt der Kasten verborgen (alt: genau die fuenf Gruppen darunter)
+    await expect(seiteB.locator('#preset-karten > .preset-pack-kasten')).toBeHidden();
+    expect(await seiteB.locator('#preset-karten > .preset-pack-kasten [role="group"]').evaluateAll((l) => l.map((e) => [e.getAttribute('aria-labelledby'), document.getElementById(e.getAttribute('aria-labelledby')!)?.textContent]))).toEqual([
+      ['preset-gruppe-pack-klassisch', 'Classic, with words'],
+      ['preset-gruppe-pack-custom', 'Your own mix'],
+      ['preset-gruppe-pack-person', 'Whole person'],
+      ['preset-gruppe-pack-mia', 'With my face'],
+      ['preset-gruppe-pack-sticker', 'With my stickers'],
+    ]);
+    expect(await seiteB.locator('#preset-karten > [role="group"]').evaluateAll((l) => l.map((e) => [e.getAttribute('aria-labelledby'), document.getElementById(e.getAttribute('aria-labelledby')!)?.textContent]))).toEqual([
       ['preset-gruppe-mia', 'With my face'],
       ['preset-gruppe-sticker', 'With my stickers'],
       ['preset-gruppe-klassisch', 'Classic'],
@@ -990,6 +1018,7 @@ test('Ohne Pack: Wort-Presets sagen, dass ihr Wort MIA ist (statt der Chips)', a
     // Demo-Sperre: mosaik-wort ist ohne Pack nicht mehr waehlbar; der Stil steht hier gespeichert (Altbestand, Wirkung unveraendert) statt geklickt, die Pruefungen bleiben.
     await setzeEinst(seite, { preset: 'mosaik-wort' });
     await seite.reload();
+    await reiter(seite, 'Look'); // E9d: nach dem Neuladen steht Overview; die Pruefungen "verborgen" unten gelten nur im sichtbaren Bereich Look
     await expect(seite.locator('#preset-mosaik-wort')).toBeChecked();
     // E4t W21: kein Pack und ein Stil mit Woertern: "my word is MIA" geht vor dem allgemeinen Satz zum fehlenden Pack (ein Hinweis je Element, der allgemeine ist verborgen).
     await expect(seite.locator('#wort-ohne-pack')).toHaveText(HINWEIS_WORT_OHNE_PACK);
@@ -1068,7 +1097,7 @@ async function raeumePack(): Promise<void> {
   try {
     await seite.goto(optionsUrl());
     await expect(seite.locator('#pack-status')).not.toBeEmpty();
-    await reiter(seite, 'Pack and sound');
+    await reiter(seite, 'Mia Pack');
     if (await seite.locator('#entfernen').isVisible()) {
       await seite.locator('#entfernen').click();
       await seite.locator('#entfernen-ja').click();
@@ -1297,6 +1326,7 @@ test('Pack ohne Sticker: die Sticker-Karten sind gesperrt mit Hinweis, das Popup
   const seite = mitReitern(await context.newPage());
   try {
     await seite.goto(optionsUrl());
+    await reiter(seite, 'Look'); // E9d: Startbereich ist Overview, der Hinweis `#preset-pack-hinweis` steht in Look
     for (const id of PRESET_IDS) {
       if (PRESETS[id].gruppe === 'sticker') await expect(seite.locator(`#preset-${id}`)).toBeDisabled();
       else await expect(seite.locator(`#preset-${id}`)).toBeEnabled();
@@ -1343,6 +1373,7 @@ test('Pack ohne Sticker: die Sticker-Karten sind gesperrt mit Hinweis, das Popup
   const s2 = mitReitern(await context.newPage());
   try {
     await s2.goto(optionsUrl());
+    await reiter(s2, 'Look'); // E9d: Startbereich ist Overview
     await expect(s2.locator('#preset-sticker')).toBeEnabled();
     await expect(s2.locator('#preset-pack-hinweis')).toBeHidden();
     await s2.locator('label:has(#preset-sticker)').click();

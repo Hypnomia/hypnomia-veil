@@ -13,7 +13,7 @@ Keep my icon where you can see it. My popup holds **Pause Mia**, and I want that
 
 ## Cover styles
 
-Your cover style is how I cover what I find. Pick it under **Cover style** in **All settings**; **Change cover style** in my popup takes you straight there. The styles come in five groups, and each card shows a little figure with what I do to it. While you choose, on a wide window a preview stays in view and shows what your settings do on four sample pictures. If they would cover nothing on a picture, it stays open with a note.
+Your cover style is how I cover what I find. Pick it under **Look** in **All settings**; **Change** next to your style in my popup takes you straight there. The styles come in five groups, and each card shows a little figure with what I do to it. While you choose, on a wide window a preview stays in view and shows what your settings do on four sample pictures. If they would cover nothing on a picture, it stays open with a note.
 
 **With my face** needs the Mia Pack. When you pick one, I switch **Face** on under **Zones**, and every face I find becomes mine, cut to fit and tilted with the head when I can tell. Switch Face off again and I leave it off. While Face is on, **Eyes** and **Mouth** add nothing on top. **Head**, if you switched it on, still gets the same cover as everything else, with my face over the middle. Everything else you switched on gets the rest of the name:
 
@@ -37,7 +37,7 @@ Under the cards sits the **Eye bar** switch: a black bar over the eyes of every 
 
 **My words** come from the Mia Pack, sorted by topic. With a style that uses words, pick the topics under the cards: one, a few or all. With no topic picked, I write MIA. A spot too small for a word gets the same cover without one.
 
-Without the pack, the styles with my face or my stickers stay locked. Tap one and the preview shows how it would look, with a stand-in for my face or a heart for a sticker; nothing is saved, and **Back to yours** ends it. If one of them was your style, I use Mosaic until the pack is back.
+Without the pack, you can pick **Mosaic**, **Blur** and **Censor bars**, and the styles that come with the pack are marked. Tap one and the preview shows how it would look, with a real picture of my face or one of my stickers; nothing is saved, and **Back to yours** ends it. If a style with my face or my stickers was yours, I use Mosaic until the pack is back.
 
 ## My ads
 
@@ -45,7 +45,7 @@ Only with the Mia Pack, and only if you chose **Yes, show them** when I asked �
 
 Had enough of them?
 
-- **All settings**, **Mia’s control**, switch off **My ads**.
+- **All settings**, **Mia’s extras**, switch off **My ads**.
 - Or tap the “Mia’s ad” label on an ad and pick **Hide my ads on this site**, **Turn my ads off** or **Pause Mia**.
 
 Changed your mind about a site? Under **My ads** in the settings, **Sites without my ads** lists every site you hid me on. **Show my ads here again** brings me back there.
@@ -55,12 +55,12 @@ Changed your mind about a site? Under **My ads** in the settings, **Sites withou
 Switch on **Adult sites** in my popup, or pick any card but **Off** under **How hot I get** in **All settings**. On the adult sites I know, I swap the thumbnails for pictures of me.
 
 - **How hot I get:** **Tease** only hints, **Hot** shows more, **Explicit** holds nothing back. It unlocks with the Mia Pack.
-- **Your own sites:** on a site I don’t know yet, type its address under **Your own sites** in the settings and click **Treat as adult site**.
+- **More adult sites:** on a site I don’t know yet, type its address under **More adult sites** in the settings and click **Treat as adult site**.
 - **Spot adult pages by content:** I also recognize adult pages by what’s on them. Those only get my quiz and **Reveal**, never thumbnail swaps and never my gallery.
 
 ## Full replacement
 
-My strongest trick, a switch under **Adult sites**. With **Full replacement** on, the adult sites I know and your own sites show my gallery instead of the page. The page behind it stays silent.
+My strongest trick, a switch under **Adult sites**. With **Swap the whole site for my gallery** on, the adult sites I know and the ones you added show my gallery instead of the page. The page behind it stays silent.
 
 Pages I only spot by their content never get my gallery. It’s only for sites you or I put on the list.
 
@@ -88,7 +88,7 @@ Each level covers more. Level 1 adds breasts, bottoms and genitals even when clo
 
 ## Tight hours
 
-Hours you pick for me to be stricter. Set them under **All settings**, **Mia’s control**, **Tight hours**, with **Add tight hours**. They need the Mia Pack. During these hours:
+Hours you pick for me to be stricter. Set them under **All settings**, **Mia’s extras**, **Tight hours**, with **Add tight hours**. They need the Mia Pack. During these hours:
 
 - my grip is one level tighter, up to level 4
 - flash words come more often, and **Off** stays off
@@ -98,4 +98,4 @@ My popup tells you while tight hours run. [Pause](pause.md) works as always and 
 
 ## My little notes
 
-Now and then I leave a short note on the page, at most one every 10 minutes. Close it with the cross, or click **Turn my notes off** when I ask whether you’ve had enough. With the keyboard, switch them off under **All settings**, **Mia’s control**, **My little notes**. [Pause](pause.md) hides them too.
+Now and then I leave a short note on the page, at most one every 10 minutes. Close it with the cross, or click **Turn my notes off** when I ask whether you’ve had enough. With the keyboard, switch them off under **All settings**, **Mia’s extras**, **My little notes**. [Pause](pause.md) hides them too.

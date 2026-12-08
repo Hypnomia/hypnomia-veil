@@ -1,6 +1,9 @@
 export const HEAD_STATISCH: string[];
 export const ERZEUGT: string[];
 export const SOLL_IDS: string[];
+export const NUR_OHNE_PACK: string[];
+export function sollIds(packDa: boolean): string[];
+export function UEBERSICHT_KNOEPFE(packDa: boolean): number;
 export const SOLL_OHNE_ID: string[];
 export const BEHAELTER: string[];
 export const PRESET_IDS_SOLL: string[];
@@ -10,4 +13,4 @@ export const BAUSTEINE_SOLL: Record<string, string[] | { mit: string[]; ohne: st
 export const LISTEN_ZEILE: Record<string, string>;
 export const LISTEN_JE_ZEILE: Record<string, string[]>;
 export const SAMMLE_SKRIPT: string;
-export function vergleicheBedienelemente(ist: unknown, eintraege?: Record<string, number>, optionen?: { erwachsenFrei?: boolean }): string[];
+export function vergleicheBedienelemente(ist: unknown, eintraege?: Record<string, number>, optionen?: { erwachsenFrei?: boolean; packDa?: boolean }): string[];

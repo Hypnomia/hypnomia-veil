@@ -194,7 +194,7 @@ try {
   // ---------- Regler ohne Pack ----------
   await oeffneErweiterung('options.html');
   await bis('Optionen gezeichnet', async () => (await text('#pack-status')).length > 0);
-  // Phase 9 (Paket B): ohne Pack ist Adult sites zugeklappt; wie die Person mit "Set them now" aufklappen (wie ton.test.mjs).
+  // Phase 9 (Paket B): ohne Pack ist Where I watch zugeklappt; wie die Person mit "Set them now" aufklappen (wie ton.test.mjs).
   await bis('Ordnung bereit', () => driver.executeScript(`return document.body.getAttribute('data-veil-ordnung') === 'bereit'`), 15_000);
   await driver.executeScript(`for (const t of document.querySelectorAll('[role=tab]')) { t.click(); for (let i = 0; i < 5; i++) { const k = [...document.querySelectorAll('.zu-knopf')].find((e) => !e.hidden && e.getClientRects().length > 0); if (!k) break; k.click(); } } document.querySelector('[role=tab]').click(); window.scrollTo(0, 0);`);
   // E4d2 (F4): die Gruppe Off, Tease, Hot, Explicit; ohne Pack sind die drei Stufen gesperrt, der Satz dazu ist der eine Hinweis der Gruppe
@@ -237,7 +237,8 @@ try {
      f.style.cssText = 'width:360px;height:800px;position:fixed;left:0;top:0;border:0';
      f.src = location.href;
      f.onload = () => setTimeout(() => { const d = f.contentDocument;
-       fertig({ hoehen: [...d.querySelectorAll('#erw-stufe-wahl [role=radio]')].map((s) => Math.round(s.getBoundingClientRect().height)), breite: d.documentElement.scrollWidth, fenster: d.documentElement.clientWidth }); }, 900);
+       const pn = d.getElementById('erw-stufe-wahl').closest('[role=tabpanel]'); if (pn && pn.hidden) d.getElementById(pn.getAttribute('aria-labelledby')).click(); // Standardbereich ist Overview
+       setTimeout(() => fertig({ hoehen: [...d.querySelectorAll('#erw-stufe-wahl [role=radio]')].map((s) => Math.round(s.getBoundingClientRect().height)), breite: d.documentElement.scrollWidth, fenster: d.documentElement.clientWidth }), 300); }, 900);
      document.body.append(f);`,
   );
   console.log(`firefox I1: 360 px Fingerziele ${m.hoehen.join('/')} px, Seite ${m.breite}/${m.fenster}`);
@@ -367,8 +368,8 @@ try {
     await driver.findElement(By.css('#entfernen')).click();
     await bis('Rueckfrage', () => sichtbar('#entfernen-frage'));
     await driver.findElement(By.css('#entfernen-ja')).click();
-    // Ohne Pack klappt die Seite Adult sites wieder zu (Phase 9, Paket B): aufklappen wie die Person.
-    await oeffneReiter(driver, 'Adult sites');
+    // Ohne Pack klappt die Seite Where I watch wieder zu (Phase 9, Paket B): aufklappen wie die Person.
+    await oeffneReiter(driver, 'Where I watch');
     await bis('wieder zugeklappt', () => driver.executeScript(`return [...document.querySelectorAll('.zu-knopf')].some((e) => !e.hidden && e.getClientRects().length > 0)`), 15_000).catch(() => {});
     await driver.executeScript(`for (let i = 0; i < 5; i++) { const k = [...document.querySelectorAll('.zu-knopf')].find((e) => !e.hidden && e.getClientRects().length > 0); if (!k) break; k.click(); }`);
     await bis('Stufen wieder gesperrt', async () => (await sichtbar('#erw-stufe-wahl .v-hinweis')) && (await driver.executeScript(`return [...document.querySelectorAll('#erw-stufe-wahl [role=radio]')].some((k) => k.disabled)`)), 15_000);

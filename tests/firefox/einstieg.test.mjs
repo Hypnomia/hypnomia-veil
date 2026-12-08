@@ -120,6 +120,13 @@ const imStand = async (h, fn) => {
   return fn();
 };
 const bisSchritt = (soll) => bis(`Schritt ${soll}`, async () => (await schritt()) === soll);
+// Neuladen mit Beleg: das alte Dokument bekommt eine Marke, gewartet wird auf den Schritt in einem Dokument OHNE Marke. Ohne sie sieht bisSchritt nach refresh()
+// noch das alte Dokument, wenn es denselben Schritt zeigt, und die naechste Zeile liest die neue Seite mitten im Laden (Firefox-Lauf 8.12. 05:52, Zaehler aus dem rohen HTML).
+const neuLaden = async (soll) => {
+  await driver.executeScript(`document.documentElement.dataset.altesDokument = '1';`);
+  await driver.navigate().refresh();
+  await bis(`Schritt ${soll} nach dem Neuladen`, async () => (await driver.executeScript(`return document.documentElement.dataset.altesDokument ? null : (document.querySelector('#schritt')?.dataset.schritt ?? null);`).catch(() => null)) === soll);
+};
 // Bausteine (E4e): Karten einer Wahlgruppe ueber data-id, Stufen der Stimmung ueber ihren Namen, Schalter sind Knoepfe mit aria-checked.
 const kartenKlick = (gruppe, kartenId) => klick(`#${gruppe} [data-id="${kartenId}"]`);
 const gewaehlt = (gruppe, kartenId) => driver.executeScript(`return document.querySelector(arguments[0]).getAttribute('aria-checked')`, `#${gruppe} [data-id="${kartenId}"]`).then((a) => a === 'true');
@@ -172,7 +179,8 @@ try {
   await imStand(v, () => imSeitenkontext(`await api.storage.local.remove(['einstellungen', 'quizWarnungGesehen', 'spiraleWarnungGesehen']); await api.storage.local.set({ pack: { id: 't', version: '1.0.0', titel: 'T', freischaltungen: [], bilder: 1, groesse: 1, importiert: 1 } });`));
   await driver.switchTo().window(w);
   pruefe((await text('#warnung-kern')) === TEXT.warnungKern, 'Warnung zeigt den sachlichen Kern');
-  pruefe((await text('#fortschritt-text')) === TEXT.schrittVon(1, 7), 'Fortschritt Schritt 1 von 7 (die Seite war vor dem Pack offen)');
+  await bis('Fortschritt folgt dem Pack', async () => (await text('#fortschritt-text')) === TEXT.schrittVon(1, 9)); // Erwartung geaendert (Antwort 4: echte Zahl): alt 7, die Seite war vor dem Pack offen; neu 9, der Zaehler folgt dem Pack schon im Gate
+  pruefe((await text('#fortschritt-text')) === TEXT.schrittVon(1, 9), 'Fortschritt Schritt 1 von 9 (das Pack kam bei offener Seite dazu, der Zaehler folgt)');
   await klick('#warnung-ok');
   await bis('warnung gespeichert', async () => (await einstieg()).warnung === true);
   pruefe((await speicher('quizWarnungGesehen')) === true && (await speicher('spiraleWarnungGesehen')) === true, 'Warnung zaehlt als gesehen fuer Quiz und Spirale');
@@ -412,8 +420,7 @@ try {
   await sende({ zuruecksetzen: true });
   await driver.switchTo().window(h);
   await driver.get(`moz-extension://${uuid}/willkommen.html#interview`);
-  await driver.navigate().refresh();
-  await bisSchritt('warnung');
+  await neuLaden('warnung');
   pruefe(true, '#interview bei offenem Einstieg: bleibt am Gate');
   messzahl += 3;
 
@@ -429,6 +436,30 @@ try {
   await klick('#alter-zurueck');
   pruefe((await sichtbar('#alter-frage')) && !(await sichtbar('#alter-absage')), 'Fund 18: Knopf fuehrt zur Frage zurueck');
   pruefe(JSON.stringify(await einstieg()) === stand18, 'Fund 18: nichts gespeichert');
+  // Auflage Pruefer 1: Absage beim Alter, dann kommt das Pack, dann "I tapped the wrong one": der Zaehler zaehlt es sofort (Step 2 of 9).
+  // Das Pack wird beim Klick frisch gelesen (der Speicher-Horcher kann in Firefox zu spaet sein), darum auf den Text warten. Ende: kein Pack, Frage sichtbar, wie vorher.
+  await driver.switchTo().window(v);
+  await imSeitenkontext(`await api.storage.local.remove(['pack']);`);
+  await driver.switchTo().window(h);
+  await bis('Zaehler ohne Pack 2 von 7', async () => (await text('#fortschritt-text')) === TEXT.schrittVon(2, 7));
+  await klick('#alter-nein');
+  await bis('Absage da', async () => await sichtbar('#alter-absage'));
+  await driver.switchTo().window(v);
+  await imSeitenkontext(`await api.storage.local.set({ pack: { id: 't', version: '1.0.0', titel: 'T', freischaltungen: [], bilder: 1, groesse: 1, importiert: 1 } });`);
+  await driver.switchTo().window(h);
+  await klick('#alter-zurueck');
+  await bis('Zaehler folgt dem Pack 2 von 9', async () => (await text('#fortschritt-text')) === TEXT.schrittVon(2, 9));
+  pruefe((await text('#fortschritt-text')) === TEXT.schrittVon(2, 9), 'Absage, Pack kommt, Zurueck: Step 2 of 9');
+  await klick('#alter-nein');
+  await bis('Absage wieder da', async () => await sichtbar('#alter-absage'));
+  await driver.switchTo().window(v);
+  await imSeitenkontext(`await api.storage.local.remove(['pack']);`);
+  await driver.switchTo().window(h);
+  await klick('#alter-zurueck');
+  await bis('Zaehler ohne Pack 2 von 7 nach Zurueck', async () => (await text('#fortschritt-text')) === TEXT.schrittVon(2, 7));
+  pruefe((await text('#fortschritt-text')) === TEXT.schrittVon(2, 7), 'Absage, Pack weg, Zurueck: Step 2 of 7');
+  pruefe((await sichtbar('#alter-frage')) && !(await sichtbar('#alter-absage')), 'Absage: danach steht die Frage wieder da');
+  messzahl += 4;
   await klick('#alter-ja');
   await bisSchritt('einwilligung');
   pruefe((await text('#einwilligung-laeuft')) === TEXT.einwilligungLaeuft, 'Fund 2: Satz zum laufenden Schleier');
@@ -439,8 +470,7 @@ try {
   await imSeitenkontext(`await api.storage.local.set({ einstieg: { version: 1, warnung: true, alter: true, einwilligung: true, interview: 'fertig', zeit: 1 } }); await api.storage.local.set({ pack: { id: 't', version: '1.0.0', titel: 'T', freischaltungen: [], bilder: 1, groesse: 1, importiert: 1 } }); await api.storage.local.set({ einstellungen: { version: 1, schwelle: 0.2, kontrolle: { werbung: true } } });`);
   await driver.switchTo().window(h);
   await driver.get(`moz-extension://${uuid}/willkommen.html#interview`);
-  await driver.navigate().refresh();
-  await bisSchritt('interview-1');
+  await neuLaden('interview-1');
   await bis('Pack da', async () => (await text('#fortschritt-text')) === TEXT.frageVon(1, 6));
   await imStand(v, () => imSeitenkontext(`await api.storage.local.remove('pack');`));
   await driver.switchTo().window(h);
@@ -450,11 +480,19 @@ try {
     const e = document.querySelector(arguments[0]); const st = getComputedStyle(e);
     const a = lum(rgb(st[arguments[1]])); const b = lum(arguments[2] ? rgb(arguments[2]) : rgb(st.backgroundColor));
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);`;
-  // Seit E4e (I9) ein Textlink ohne eigenen Grund: gemessen gegen Weiss
-  const knopfKontrast = await driver.executeScript(kontrastCode, '#iv-ueberspringen', 'color', 'rgb(255, 255, 255)');
+  // Rose: gemessen gegen den ECHTEN Hintergrund (erstes Elternelement mit deckendem Grund, berechnete Farbe), nicht gegen feste Farben der alten Gestalt.
+  // `kontrastGrund`: Schluessel wie `kontrastCode`, kein dritter Wert.
+  const kontrastGrund = `const teile = (t) => (t.match(/[\\d.]+/g) || []).map(Number);
+    const lum = (c) => { const l = c.slice(0, 3).map((x) => ((x /= 255) <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    const e = document.querySelector(arguments[0]); let g = e.parentElement; let hinten = null;
+    while (g) { const c = teile(getComputedStyle(g).backgroundColor); if (c.length >= 3 && (c.length < 4 || c[3] > 0)) { hinten = c; break; } g = g.parentElement; }
+    if (!hinten) throw new Error('kein deckender Grund');
+    const a = lum(teile(getComputedStyle(e)[arguments[1]])); const b = lum(hinten);
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);`;
+  const knopfKontrast = await driver.executeScript(kontrastGrund, '#iv-ueberspringen', 'color');
   pruefe(knopfKontrast >= 4.5, `Fund 9: kleiner Knopf ${knopfKontrast.toFixed(2)}:1`);
   // Seite 1: Wahlkarten (Rand, gewaehlte Unterzeile, Trefferhoehe)
-  const rand = await driver.executeScript(kontrastCode, '.v-wahl-karte', 'borderTopColor', 'rgb(255, 255, 255)');
+  const rand = await driver.executeScript(kontrastGrund, '.v-wahl-karte', 'borderTopColor');
   pruefe(rand >= 3, `Fund 10: Rand ${rand.toFixed(2)}:1`);
   // Fund N9: Unterzeile der gewaehlten Karte
   const gewaehltK = await driver.executeScript(
@@ -471,7 +509,12 @@ try {
   await klick('#iv-weiter');
   await klick('#iv-weiter');
   await bisSchritt('interview-3');
-  const bahn = await driver.executeScript(kontrastCode, '.v-bahn', 'backgroundColor', 'rgb(255, 255, 255)');
+  // Die gemessene Bahn ist wirklich "aus" (aria-checked false) und hat einen Rand: die Bahn aus zeigt sich in Rose nur ueber ihn
+  const BAHN_AUS = '.v-schalter-knopf[aria-checked="false"] .v-bahn';
+  pruefe((await driver.executeScript(`return document.querySelectorAll('${BAHN_AUS}').length`)) > 0, 'Fund 10: Seite 3 hat eine Bahn aus (aria-checked false)');
+  const bahnRand = await driver.executeScript(`return parseFloat(getComputedStyle(document.querySelector('${BAHN_AUS}')).borderTopWidth)`);
+  pruefe(bahnRand > 0, `Fund 10: die Bahn aus hat einen Rand (${bahnRand} px)`);
+  const bahn = await driver.executeScript(kontrastGrund, BAHN_AUS, 'borderTopColor');
   pruefe(bahn >= 3, `Fund 10: Bahn ${bahn.toFixed(2)}:1`);
   messzahl += 2;
   for (let i = 0; i < 2; i++) await klick('#iv-weiter');
@@ -534,7 +577,7 @@ try {
   await oeffne('willkommen.html');
   await bisSchritt('warnung');
   pruefe((await text('#fortschritt-text')) === TEXT.schrittVon(1, 7), 'Fund 7: ohne Pack Step 1 of 7');
-  pruefe((await text('#warnung-ruhig')) === TEXT.warnungRuhig && (await eigenschaft('#warnung-ruhig', 'className')).includes('gross'), 'Fund 8: zweiter, gleich starker Knopf');
+  pruefe((await text('#warnung-ruhig')) === TEXT.warnungRuhig && (await driver.executeScript(`return document.querySelector('#warnung-ruhig').dataset.groesse`)) === 'gross' && (await driver.executeScript(`return document.querySelector('#warnung-ok').dataset.groesse`)) === 'gross' && (await driver.executeScript(`return document.querySelector('#warnung-ok').dataset.art + '|' + document.querySelector('#warnung-ruhig').dataset.art`)) === 'voll|voll', 'Fund 8: zweiter, gleich starker Knopf (Rose: data-groesse gross und data-art voll bei beiden)');
   pruefe(((await einst()).ruhig ?? false) === false, 'Fund 8: Calm mode vorher aus');
   await klick('#warnung-ruhig');
   await bisSchritt('alter');
@@ -560,6 +603,71 @@ try {
   await bis('interview fertig (4 Seiten)', async () => (await einstieg()).interview === 'fertig');
   await bisSchritt('ende');
   messzahl += 9;
+  // Nacht 7.12., Auftrag W: Zaehler mit der echten Zahl, Bahn max gleich (ohne Pack 7 Schritte und 4 Fragen, mit Pack 9 und 6)
+  // Der Treiber liefert beim Laden eines Tabs null als ganze Antwort; fehlt ein Element, liefert das Skript auch null, dann wartet bis weiter.
+  const bahnF = () => driver.executeScript(`const p = document.querySelector('#fortschritt'); const t = document.getElementById('fortschritt-text'); const z = document.getElementById('fortschritt-zeile'); if (!p || !t || !z) return null; return { max: p.max, wert: p.value, text: t.textContent, verborgen: z.hidden };`);
+  const bahnIst = async (max, wert, txt, was) => {
+    const b = await bis(`Zaehler lesbar (${was})`, async () => (await bahnF()) ?? null);
+    pruefe(b.max === max && b.wert === wert && b.text === txt && !b.verborgen, `Zaehler ${was}: ${JSON.stringify(b)} statt max ${max} wert ${wert} "${txt}"`);
+  };
+  const PACK_F = `{ id: 't', version: '1.0.0', titel: 'T', freischaltungen: [], bilder: 1, groesse: 1, importiert: 1 }`;
+  await driver.switchTo().window(v);
+  await imSeitenkontext(`await api.storage.local.remove(['pack', 'einstellungen']);`);
+  await sende({ zuruecksetzen: true });
+  await oeffne('willkommen.html');
+  await bisSchritt('warnung');
+  await bahnIst(7, 1, TEXT.schrittVon(1, 7), 'Gate ohne Pack');
+  await imSeitenkontext(`await api.storage.local.set({ pack: ${PACK_F} });`); // Pack kommt dazu
+  await bis('Zaehler folgt dem Pack', async () => (await text('#fortschritt-text')) === TEXT.schrittVon(1, 9));
+  await bahnIst(9, 1, TEXT.schrittVon(1, 9), 'Gate, Pack kommt dazu');
+  await imSeitenkontext(`await api.storage.local.remove('pack');`);
+  await bis('Zaehler folgt dem Pack zurueck', async () => (await text('#fortschritt-text')) === TEXT.schrittVon(1, 7));
+  await klick('#warnung-ok');
+  await bisSchritt('alter');
+  await bahnIst(7, 2, TEXT.schrittVon(2, 7), 'Alter ohne Pack');
+  await klick('#alter-ja');
+  await bisSchritt('einwilligung');
+  await klick('#einwilligung-ok');
+  await bisSchritt('interview-1');
+  await bahnIst(7, 4, TEXT.frageVon(1, 4), 'Interview ohne Pack');
+  await klick('#iv-weiter');
+  await bisSchritt('interview-2');
+  await bahnIst(7, 5, TEXT.frageVon(2, 4), 'Seite 2 ohne Pack');
+  await klick('#iv-zurueck');
+  await bisSchritt('interview-1');
+  await bahnIst(7, 4, TEXT.frageVon(1, 4), 'nach Back');
+  await klick('#iv-weiter');
+  await bisSchritt('interview-2');
+  await neuLaden('interview-2');
+  await bahnIst(7, 5, TEXT.frageVon(2, 4), 'nach Neuladen');
+  await imSeitenkontext(`await api.storage.local.set({ pack: ${PACK_F} });`);
+  await sende({ zuruecksetzen: true });
+  await neuLaden('warnung');
+  await bahnIst(9, 1, TEXT.schrittVon(1, 9), 'Gate mit Pack');
+  await klick('#warnung-ok');
+  await bisSchritt('alter');
+  await klick('#alter-ja');
+  await bisSchritt('einwilligung');
+  await klick('#einwilligung-ok');
+  await bisSchritt('interview-1');
+  await bahnIst(9, 4, TEXT.frageVon(1, 6), 'Interview mit Pack');
+  await klick('#iv-weiter');
+  await bisSchritt('interview-2');
+  await neuLaden('interview-2');
+  await bahnIst(9, 5, TEXT.frageVon(2, 6), 'Neuladen mit Pack');
+  await imSeitenkontext(`await api.storage.local.set({ einstieg: { version: 1, warnung: true, alter: true, einwilligung: true, interview: 'fertig', zeit: 1 } });`);
+  for (const [mitPack, n] of [[true, 6], [false, 4]]) {
+    if (!mitPack) await imSeitenkontext(`await api.storage.local.remove('pack');`);
+    await driver.get(`moz-extension://${uuid}/willkommen.html#interview`);
+    await neuLaden('interview-1');
+    await bahnIst(n, 1, TEXT.frageVon(1, n), `Wiederholen ${mitPack ? 'mit' : 'ohne'} Pack`);
+    await klick('#iv-weiter');
+    await bisSchritt('interview-2');
+    await klick('#iv-zurueck');
+    await bisSchritt('interview-1');
+    await bahnIst(n, 1, TEXT.frageVon(1, n), `Wiederholen nach Back ${mitPack ? 'mit' : 'ohne'} Pack`);
+  }
+  messzahl += 30;
   await driver.close();
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);

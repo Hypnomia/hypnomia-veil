@@ -1,9 +1,9 @@
 // Mia’s Ledger, eingebaute Texte (Entwurf, der Texter liest gegen): amerikanisches Englisch in Mias Stimme. Die Zeilen wechseln mit der Hoehe
 // der Zahl. Tests pruefen gegen diese Konstanten, nicht gegen den Wortlaut.
-import { STUFE_TEXT } from '../oberflaeche/gemeinsam.ts';
+import { NAME_LEDGER, STUFE_TEXT } from '../oberflaeche/gemeinsam.ts';
 import type { LedgerZaehler } from './vertrag.ts';
 
-export const LEDGER_TITEL = 'Mia’s Ledger';
+export const LEDGER_TITEL = NAME_LEDGER;
 export const LEDGER_EINLEITUNG = 'I keep count. Only numbers, only on this device, never what you looked at.';
 export const HEUTE_ETIKETT = 'Today ';
 export const GESAMT_ETIKETT = ' · Total ';

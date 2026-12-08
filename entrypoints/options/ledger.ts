@@ -5,7 +5,6 @@ import './ledger.css';
 import { LEDGER_SCHLUESSEL, LEDGER_ZAEHLER, type Ledger, type LedgerZaehler } from '../../src/ledger/vertrag';
 import { neuerTag, tageSeit, vervollstaendigeLedger } from '../../src/ledger/logik';
 import {
-  LEDGER_EINLEITUNG,
   LEDGER_MEHR,
   LEDGER_MEHR_NEUER,
   GESAMT_ETIKETT,
@@ -53,8 +52,14 @@ function neu<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, id?
 
 if (abschnitt) {
   // ---------- Aufbau (einmal) ----------
-  const titel = neu('h2', undefined, 'ledger-titel', LEDGER_TITEL);
-  const einleitung = neu('p', 'hinweis', 'ledger-einleitung', LEDGER_EINLEITUNG);
+  // E9d: der Titel ist der Titel des Bereichs: das h1.titel im Kopf des Panels (`div.tafel-kopf`, Geruest der Seite) traegt hier die Kennung `ledger-titel`, auf die
+  // Tests und aria-labelledby zeigen. Ohne Kopf im Panel steht ein eigenes h1 als erstes Kind des Abschnitts.
+  const kopf = document.querySelector<HTMLElement>('#panel-ledger .tafel-kopf');
+  const titel = document.getElementById('ledger-titel') ?? kopf?.querySelector<HTMLElement>('h1.titel') ?? neu('h1', 'titel');
+  titel.id = 'ledger-titel';
+  titel.textContent = LEDGER_TITEL;
+  if (!titel.parentElement && kopf) kopf.prepend(titel);
+  // E9d: der Einleitungssatz (LEDGER_EINLEITUNG) steht in Mias Blase des Bereichs (#mia-satz-ledger, mia.ts), nicht ein zweites Mal hier.
   const seit = neu('p', 'ledger-seit', 'ledger-seit');
   const liste = neu('ul', 'ledger-liste', 'ledger-liste');
   const zeilen: Array<{ z: LedgerZaehler; li: HTMLElement; heute: HTMLElement; gesamt: HTMLElement; satz: HTMLElement }> = [];
@@ -103,7 +108,7 @@ if (abschnitt) {
   meldung.setAttribute('aria-live', 'polite');
 
   // Nacht N2: "More counts ..." steht direkt vor dem Knopf, damit beide ab 481 px in einer Zeile stehen koennen (ledger.css).
-  abschnitt.replaceChildren(titel, einleitung, seit, liste, stufeZeile, mehr, loeschen, frage, meldung);
+  abschnitt.replaceChildren(...(titel.parentElement ? [] : [titel]), seit, liste, stufeZeile, mehr, loeschen, frage, meldung);
 
   // ---------- Anzeige ----------
   let pack: PackKurz | null = null;

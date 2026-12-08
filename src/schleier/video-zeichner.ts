@@ -7,6 +7,7 @@
 import { RAHMEN_FARBE, rahmenBreite, zeichneGesicht, zeichneSticker, zeichneWort } from '../erkenner/stile';
 import { seitenFamilie } from '../oberflaeche/design/familie';
 import { stickerFarbe } from '../sticker';
+import { ZENSUR_SCHWARZ } from './rose-farbe';
 import type { Zeichenart } from './video-zonen';
 
 const MOSAIK_ANTEIL = 0.1;
@@ -132,7 +133,7 @@ export class Zeichner {
   // Schwarzer Balken ohne Rahmen (Behandlungen schwarz, schwarz-wort und balken).
   balken(ctx: Ctx, r: ZeichenRechteck): void {
     ctx.save();
-    ctx.fillStyle = '#000';
+    ctx.fillStyle = ZENSUR_SCHWARZ;
     ctx.fillRect(r.x, r.y, r.w, r.h);
     ctx.restore();
   }

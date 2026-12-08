@@ -4,6 +4,10 @@
 // Je Bild zwei Treffersaetze (V6): MIT Gesichtssuche (alle zehn Zonen an, YuNet laeuft) und OHNE (die vier Gesichtszonen aus, YuNet laeuft nicht; die Bedingung steht in
 // src/erkenner/gesichtssuche.ts). `--repo-datei` schreibt die Datendatei der Vorschau (die vier Beispielbilder nach Kennung, ohne Pfade und Uhrzeit), aber nur,
 // wenn alle Laeufe bitgleich sind; sonst Abbruch mit Exit 3 und ohne Datei.
+// Zweiter Durchgang fuer Fuesse (Fund F4, nur im Bild-Weg, darum schickt `nachricht` `verschmelzen: true`): die Trefferliste beginnt mit den Treffern des ersten Durchgangs, die neuen Fuss-Treffer stehen am Ende. Je Satz wird darum auch die
+// Liste mit ausgeschalteter Zone `feet` geholt (dann laeuft kein zweiter Durchgang, die Treffer des ersten stehen trotzdem in der Liste); sie muss genau der Anfang der vollen
+// Liste sein, sonst Abbruch. Die Anzahl wandert in die Datendatei als `ersterDurchgangMitGesicht` und `ersterDurchgangOhneGesicht` (je Bild): die Vorschau-Tests brauchen sie,
+// um zu pruefen, dass die Flaechen der Vorschau auch die Treffer des ersten Durchgangs allein decken.
 // Je Lauf ein frischer Browserstart mit geladener Erweiterung (Testbau, VEIL_AUSGABE waehlt den Ordner), alle zehn Zonen an, bedeckt wo moeglich,
 // Schwelle 0,10 (Standard und Minimum); eine Schwelle ab 0,25 ist das Filtern nach Sicherheit (NMS laeuft von hoch nach tief).
 // Je Bild: <aus>/<name>.json (Lauf 1) und <aus>/wiederholung.json (Vergleich aller Laeufe: bitgleich ja oder nein, groesste Abweichung).
@@ -46,11 +50,15 @@ function zonenOhneGesicht() {
   return z;
 }
 
-function nachricht(dataUrl, mitGesicht = true) {
+function nachricht(dataUrl, mitGesicht = true, feetAus = false) {
+  const zonen = mitGesicht ? alleZonen() : zonenOhneGesicht();
+  if (feetAus) zonen.feet = { an: false };
   return {
     ziel: 'erkenner', typ: 'pruefe', id: `vt-${Math.random().toString(36).slice(2, 8)}`, quelle: { art: 'daten', dataUrl },
     breite: 0, hoehe: 0,
-    einstellungen: { schwelle, zonen: mitGesicht ? alleZonen() : zonenOhneGesicht(), rand: 0.15, stil: 'mosaik' },
+    einstellungen: { schwelle, zonen, rand: 0.15, stil: 'mosaik' },
+    // Der zweite Durchgang fuer Fuesse laeuft nur im Bild-Weg (`verschmelzen: true`); die Trefferliste ist vom Verschmelzen unabhaengig, geschrieben werden nur Treffer (nie Flaechen).
+    verschmelzen: true,
     rendern: false,
   };
 }
@@ -77,7 +85,15 @@ async function einLauf(eintraege) {
       const o = await b.sende(nachricht(e.dataUrl, false));
       if (!o?.ok) throw new Error(`${e.name} ohne Gesicht: ${o?.fehler ?? JSON.stringify(o)}`);
       if (o.breite !== a.breite || o.hoehe !== a.hoehe) throw new Error(`${e.name}: Arbeitsgroesse weicht zwischen den Saetzen ab`);
-      jeBild[e.name] = { breite: a.breite, hoehe: a.hoehe, treffer: kuerze(a), trefferOhne: kuerze(o) };
+      // Erster Durchgang allein (Zone feet aus): muss der exakte Anfang der vollen Liste sein.
+      const a1 = await b.sende(nachricht(e.dataUrl, true, true));
+      const o1 = await b.sende(nachricht(e.dataUrl, false, true));
+      if (!a1?.ok || !o1?.ok) throw new Error(`${e.name}: erster Durchgang allein: ${a1?.fehler ?? o1?.fehler ?? 'keine Antwort'}`);
+      const [volleMit, volleOhne] = [kuerze(a), kuerze(o)];
+      for (const [titel, erster, voll] of [['mit Gesicht', kuerze(a1), volleMit], ['ohne Gesicht', kuerze(o1), volleOhne]]) {
+        if (JSON.stringify(voll.slice(0, erster.length)) !== JSON.stringify(erster)) throw new Error(`${e.name} ${titel}: die Liste des ersten Durchgangs ist nicht der Anfang der vollen Liste`);
+      }
+      jeBild[e.name] = { breite: a.breite, hoehe: a.hoehe, treffer: volleMit, trefferOhne: volleOhne, ersterMit: a1.treffer.length, ersterOhne: o1.treffer.length };
     }
     return { version: b.version || (browserArt === 'firefox' ? firefoxVersion() : ''), jeBild };
   } finally {
@@ -139,7 +155,8 @@ async function haupt() {
     vergleichOhne[e.name] = laeufe.slice(1).map((l) => vergleiche(r.trefferOhne, l.jeBild[e.name].trefferOhne));
   }
   const gleich = (v) => Object.values(v).every((x) => x.every((y) => y.bitgleich));
-  const alleGleich = gleich(vergleich) && gleich(vergleichOhne);
+  const zahlGleich = eintraege.every((e) => laeufe.every((l) => l.jeBild[e.name].ersterMit === laeufe[0].jeBild[e.name].ersterMit && l.jeBild[e.name].ersterOhne === laeufe[0].jeBild[e.name].ersterOhne));
+  const alleGleich = gleich(vergleich) && gleich(vergleichOhne) && zahlGleich;
   if (ausOrdner) await writeFile(path.join(ausOrdner, 'wiederholung.json'), JSON.stringify({ laeufe: laeufeAnzahl, browser: `${browserArt} ${laeufe[0].version}`, gitCommit: commit, datum, alleBitgleich: alleGleich, jeBild: vergleich, jeBildOhneGesicht: vergleichOhne }, null, 1));
   console.log(`bitgleich ueber alle Laeufe: ${alleGleich} (mit Gesichtssuche ${gleich(vergleich)}, ohne ${gleich(vergleichOhne)})`);
   for (const [t, vv] of [['mit', vergleich], ['ohne', vergleichOhne]]) for (const [n, v] of Object.entries(vv)) if (v.some((x) => !x.bitgleich)) console.log(`  Abweichung ${t} ${n}: ${JSON.stringify(v)}`);
@@ -149,7 +166,7 @@ async function haupt() {
       const e = eintraege.find((x) => x.name === name);
       if (!e) throw new Error(`Beispielbild fehlt im Ordner: ${name}.webp`);
       const r = laeufe[0].jeBild[name];
-      return { kennung, datei: `${name}.webp`, sha256: e.sha256, breite: r.breite, hoehe: r.hoehe, trefferMitGesicht: r.treffer, trefferOhneGesicht: r.trefferOhne };
+      return { kennung, datei: `${name}.webp`, sha256: e.sha256, breite: r.breite, hoehe: r.hoehe, ersterDurchgangMitGesicht: r.ersterMit, ersterDurchgangOhneGesicht: r.ersterOhne, trefferMitGesicht: r.treffer, trefferOhneGesicht: r.trefferOhne };
     });
     await writeFile(repoDatei, `${JSON.stringify({ version: 1, schwelle, rand: 0.15, modelle, gitCommit: commit, browser: `${browserArt} ${laeufe[0].version}`, bilder }, null, 1)}\n`);
     console.log(`Datendatei geschrieben (${bilder.length} Bilder)`);

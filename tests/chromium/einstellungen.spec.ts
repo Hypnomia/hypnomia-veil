@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stimmungsWort } from '../../src/oberflaeche/gemeinsam';
+import { NAME_PACK, NAME_UEBER, NAME_WO, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
 import { ERWACHSEN_TEXTE } from '../../src/oberflaeche/bedienung-texte';
 import { oeffneZugeklapptes, mitReitern, reiter, reiterFuer, REITER_NAMEN, stufenKnopf, oeffneAuf, zonenChip, markiert } from './einstellungen-ordnung';
 
@@ -80,15 +80,16 @@ test('Aufbau: Titel, Status, Sprungleiste und alle Abschnitte in der Reihenfolge
     await expect(seite.locator('#status')).toContainText('On watch');
     await expect(seite.locator('#pause')).toHaveText('Pause Mia');
     // Reihenfolge der Abschnitte (Auftrag S Punkt 1) und die leeren Plaetze der anderen Bauer.
-    // E4d1 (D1, D2): die Abschnitte stehen in sieben Reitern (Panels); Reihenfolge der Abschnitte ueber alle Panels.
+    // E4d1 (D1, D2), E9d: die Abschnitte stehen in acht Reitern (Panels); Reihenfolge der Abschnitte ueber alle Panels (der Huellkasten `#wo` von Where I watch zaehlt mit).
     const reihenfolge = await seite.evaluate(() =>
-      [...document.querySelectorAll('main [role=tabpanel] > section, main [role=tabpanel] > .gruppe')].map((s) => s.id),
+      [...document.querySelectorAll('main [role=tabpanel] > section, main [role=tabpanel] > .gruppe, main [role=tabpanel] > #wo')].map((s) => s.id),
     );
-    // Phase 9 (Fund 4): Calm mode wohnt in Mia’s control, das Interview in About. Ohne Pack steht die Pack-Karte im Reiter Pack and sound vor Sound.
-    const soll = ['abschnitt-stil', 'covering', 'erwachsen', 'kontrolle', 'stand', 'ton', 'ledger', 'ueber'];
+    // Phase 9 (Fund 4), E9d: Calm mode wohnt in Mia’s extras, das Interview in About and help. Sound steht in Mia’s extras, die Pack-Karte allein in Mia Pack (die Regel "vor Sound" entfaellt).
+    const soll = ['uebersicht', 'abschnitt-stil', 'covering', 'wo', 'kontrolle', 'ton', 'stand', 'ledger', 'ueber'];
     expect(reihenfolge).toEqual(soll);
-    // Der Stil wohnt im eigenen Reiter Style (D2): "What I cover" fasst Stimmung, Zonen mit Strict und Ausnahmen.
-    expect(await seite.evaluate(() => [...document.querySelectorAll('#covering > section')].map((s) => s.id))).toEqual(['abschnitt-stimmung', 'abschnitt-zonen', 'abschnitt-ausnahmen']);
+    // Der Stil wohnt im eigenen Reiter Look (D2): "What I cover" fasst Zonen und Stimmung mit "Hide pages until checked"; "Sites I leave alone" wohnt in Where I watch, vor "Adult sites".
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#covering > section')].map((s) => s.id))).toEqual(['abschnitt-zonen', 'abschnitt-stimmung']);
+    expect(await seite.evaluate(() => [...document.querySelectorAll('#wo > section')].map((s) => s.id))).toEqual(['abschnitt-ausnahmen', 'erwachsen']);
     // Jeder Reiter steuert ein vorhandenes Panel (statt der alten sieben Chips der Sprungleiste).
     const reiter = await seite.evaluate(() => [...document.querySelectorAll<HTMLElement>('#sprung [role=tab]')].map((t) => ({ name: t.textContent, da: !!document.getElementById(t.getAttribute('aria-controls')!) })));
     expect(reiter.map((r) => r.name)).toEqual(REITER_NAMEN);
@@ -118,7 +119,7 @@ test('Pause, Stimmung, Zonen, bedeckt, Stil und Strict: jeder Klick landet im Sp
     await expect.poll(async () => (await einst(seite)).pause).toBe(false);
     await expect(seite.locator('#status')).toContainText('On watch');
 
-    // Stimmung (E4d2, F3): die Stufen mit Namen schreiben ihren Wert, der Regler im Aufklapper "Exact value" bleibt per Tastatur bedienbar:
+    // Stimmung (E4d2, F3): die Stufen mit Namen schreiben ihren Wert, der Regler im Aufklapper "Fine-tune" (NAME_FEIN) bleibt per Tastatur bedienbar:
     // 8 Pfeil-rechts-Schritte von 0.10 auf 0.18, Ende setzt den Hoechstwert 0.25, Pos1 den Tiefstwert 0.10
     await stufenKnopf(seite, 'stimmung-wahl', 'Relaxed').click();
     await expect.poll(async () => (await einst(seite)).schwelle).toBeCloseTo(0.22, 5);
@@ -167,12 +168,14 @@ test('Pause, Stimmung, Zonen, bedeckt, Stil und Strict: jeder Klick landet im Sp
     await stilLabel(seite, 'Mosaic').click();
     await expect.poll(async () => (await einst(seite)).preset).toBe('mosaik');
 
-    // Strict (Klick aufs Label)
-    const strictLabel = seite.locator('label.schalter:has(#strict)');
-    await strictLabel.click();
+    // "Hide pages until checked" (Kennung `strict`, E9d: ein Schalter, Klick auf den Knopf)
+    const strictSchalter = seite.locator('#strict');
+    await strictSchalter.click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(true);
-    await strictLabel.click();
+    await expect(strictSchalter).toHaveAttribute('aria-checked', 'true');
+    await strictSchalter.click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(false);
+    await expect(strictSchalter).toHaveAttribute('aria-checked', 'false');
     // Messzahl: die geaenderten Felder im Speicher
     const e = await einst(seite);
     console.log(`einstellungen: schwelle ${e.schwelle}, preset ${e.preset}, belly ${JSON.stringify(e.zonen.belly)}`);
@@ -184,7 +187,7 @@ test('Pause, Stimmung, Zonen, bedeckt, Stil und Strict: jeder Klick landet im Sp
 test('Ausnahmen: hinzufuegen (Adresse bereinigt), doppelt, ungueltig, Standardliste, entfernen', async () => {
   const seite = await frischeSeite();
   try {
-    await reiter(seite, 'What I cover');
+    await reiter(seite, NAME_WO); // E9d: "Sites I leave alone" wohnt in Where I watch
     await expect(seite.locator('#ausnahmen-standard')).toContainText(String(standardHosts));
     await expect(seite.locator('#status-ausnahmen')).toContainText('single site alone');
     await expect(seite.locator('#ausnahmen-liste .leer')).toBeVisible();
@@ -248,7 +251,7 @@ test('Popup und Einstellungsseite zeigen nach einer Aenderung denselben Stand', 
     await expect.poll(async () => (await einst(seite)).pause).toBe(true);
     await stufenKnopf(seite, 'stimmung-wahl', 'Relaxed').click();
     await expect.poll(async () => (await einst(seite)).schwelle).toBeCloseTo(0.22, 5);
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(true);
     await (await zonenLabel(seite, 'Mouth')).click();
     await expect.poll(async () => (await einst(seite)).zonen?.mouth?.an).toBe(true);
@@ -257,16 +260,16 @@ test('Popup und Einstellungsseite zeigen nach einer Aenderung denselben Stand', 
     await expect(popup.locator('#pause')).toHaveText('Let Mia back in');
     await expect(popup.locator('#stimmung')).toHaveValue('0.22');
     await expect(popup.locator('#strict')).toBeChecked();
-    await expect(popup.locator('#zonen input[data-zone="mouth"]')).toBeChecked();
+    await expect(popup.locator('#zonen [role=switch][data-zone="mouth"]')).toBeChecked();
     await expect(popup.locator('#preset-name')).toHaveText('Blur');
     // Aenderung im Popup, Einstellungsseite folgt
     await popup.locator('#pause').click();
     await expect.poll(async () => (await einst(seite)).pause).toBe(false);
     await taste(popup, '#stimmung', 'ArrowLeft', 10);
     await expect.poll(async () => (await einst(seite)).schwelle).toBeCloseTo(0.12, 5);
-    await popup.locator('#zonen label.schalter').filter({ hasText: 'Mouth' }).click();
+    await popup.locator('#zonen [role=switch][data-zone="mouth"]').click();
     await expect.poll(async () => (await einst(seite)).zonen?.mouth?.an).toBe(false);
-    await popup.locator('label.schalter:has(#strict)').click();
+    await popup.locator('#strict').click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(false);
     await expect(seite.locator('#pause')).toHaveText('Pause Mia');
     await expect(seite.locator('#stimmung-wert')).toHaveText(stimmungsWort(0.12));
@@ -281,12 +284,12 @@ test('Popup und Einstellungsseite zeigen nach einer Aenderung denselben Stand', 
   }
 });
 
-test('Adult sites: Gruppe auch ohne Pack einstellbar (Off und On), mit Pack Off, Tease, Hot, Explicit, Full replacement nur ausserhalb von Off, Popup zeigt denselben Stand', async () => {
+test('Adult sites: Gruppe auch ohne Pack einstellbar (Off und On), mit Pack Off, Tease, Hot, Explicit, "Swap the whole site for my gallery" nur ausserhalb von Off, Popup zeigt denselben Stand', async () => {
   const seite = await frischeSeite();
   const popup = mitReitern(await context.newPage());
   try {
-    const sw = (feld: string) => seite.locator(`label.schalter:has(#${feld})`);
-    await reiter(seite, 'Adult sites');
+    const sw = (feld: string) => seite.locator(`#${feld}`); // E9d: der Schalter ist der Knopf mit der Kennung
+    await reiter(seite, NAME_WO);
     // Ohne Pack (wie HEAD: `an` ist auch ohne Pack schaltbar): die Gruppe und die zwei Schalter sichtbar, Hinweis "ready", Standard: On markiert (an), Off und On
     // waehlbar, die drei Stufen gesperrt und nie markiert
     await expect(seite.locator('#erw-pack-hinweis')).toContainText('they’ll be ready');
@@ -299,12 +302,12 @@ test('Adult sites: Gruppe auch ohne Pack einstellbar (Off und On), mit Pack Off,
     await expect(seite.locator('#erw-ersatz')).not.toBeChecked();
     await expect(seite.locator('#erw-inhalt')).toBeChecked();
     await expect(seite.locator('#erw-ersatz')).toBeEnabled();
-    // Full replacement an, dann Adult-site mode aus: Full replacement gesperrt
+    // "Swap the whole site for my gallery" an, dann Adult-site mode aus: Full replacement gesperrt
     await sw('erw-ersatz').click();
     await expect.poll(async () => (await einst(seite)).erwachsen?.komplettErsatz).toBe(true);
     await sw('erw-inhalt').click();
     await expect.poll(async () => (await einst(seite)).erwachsen?.erkennenAmInhalt).toBe(false);
-    // Ohne Pack: Off sperrt Full replacement, On gibt es wieder frei; die gespeicherte Stufe bleibt in beiden Faellen stehen (G1, Absicht von HEAD)
+    // Ohne Pack: Off sperrt "Swap the whole site for my gallery", On gibt es wieder frei; die gespeicherte Stufe bleibt in beiden Faellen stehen (G1, Absicht von HEAD)
     await stufenKnopf(seite, 'erw-stufe-wahl', 'Off').click();
     await expect.poll(async () => (await einst(seite)).erwachsen?.an).toBe(false);
     expect((await einst(seite)).erwachsen?.stufe).toBe('hot');
@@ -330,7 +333,7 @@ test('Adult sites: Gruppe auch ohne Pack einstellbar (Off und On), mit Pack Off,
     expect((await einst(seite)).erwachsen?.stufe).toBe('tease');
     await expect(seite.locator('#erw-ersatz')).toBeEnabled();
     // Aenderung im Popup, Seite folgt
-    await popup.locator('label.schalter:has(#erw-inhalt)').click();
+    await popup.locator('#erw-inhalt').click();
     await expect.poll(async () => (await einst(seite)).erwachsen?.erkennenAmInhalt).toBe(true);
     await expect(seite.locator('#erw-inhalt')).toBeChecked();
     const e = (await einst(seite)).erwachsen;
@@ -367,7 +370,7 @@ test('Pack-Sperre vor dem Einstieg: Dateiwurf wird abgewiesen (nichts gespeicher
     const antwort = await seite.evaluate(() => (globalThis as any).chrome.runtime.sendMessage({ ziel: 'hintergrund', typ: 'einstieg-test', zuruecksetzen: true }));
     expect(antwort.ok).toBe(true);
     await seite.reload();
-    await reiter(seite, 'Pack and sound');
+    await reiter(seite, NAME_PACK);
     await expect(seite.locator('#datei')).toBeDisabled();
     await expect(seite.locator('#datei')).toHaveAttribute('aria-describedby', /pack-sperre-text/);
     await expect(seite.locator('#pack-sperre')).toBeVisible();
@@ -399,7 +402,7 @@ test('Pack-Sperre vor dem Einstieg: Dateiwurf wird abgewiesen (nichts gespeicher
     await schreibe(seite, { einstieg: EINSTIEG_FERTIG });
     await expect(seite.locator('#datei')).toBeEnabled();
     await expect(seite.locator('#pack-sperre')).toBeHidden();
-    await reiter(seite, 'About');
+    await reiter(seite, NAME_UEBER);
     await expect(seite.locator('#abschnitt-interview')).toBeVisible();
     // Runde 3, N12: das Wiederholen laeuft im selben Tab (kein neuer Tab), danach zurueck zur Einstellungsseite.
     const tabs = context.pages().length;

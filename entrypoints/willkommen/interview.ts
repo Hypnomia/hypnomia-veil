@@ -62,11 +62,25 @@ function knoten<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, 
   return e;
 }
 
+// Verweis, der allein in seiner Zeile steht: ein Baustein (Art text, mindestens 44 hoch), kein nackter Verweis. Kennung und Ziel setzt der Aufrufer.
+export function linkKnopf(id: string, text: string, href: string): HTMLAnchorElement {
+  const a = document.createElement('a');
+  a.className = 'v-knopf';
+  a.dataset.art = 'text';
+  a.dataset.groesse = 'normal';
+  a.id = id;
+  a.href = href;
+  const t = document.createElement('span');
+  t.className = 'v-knopf-text';
+  t.textContent = text;
+  a.append(t);
+  return a;
+}
+
 // Fund 4: ohne Pack ein Satz, was das Pack auf dieser Seite zeigt, und der Link zum Pack-Abschnitt (die Seite merkt sich den Schritt).
 function packHinweis(k: Kontext, text: string): HTMLParagraphElement {
   const p = knoten('p', 'hinweis', `${text} `, 'iv-ohne-pack');
-  const link = knoten('a', undefined, TEXT.packLink, 'iv-pack-link');
-  link.href = k.pfadOptionen('#neu');
+  const link = linkKnopf('iv-pack-link', TEXT.packLink, k.pfadOptionen('#neu'));
   // Fund N11: neuer Tab, das Interview bleibt auf seiner Seite (Zurueck-Taste und gemerkter Schritt bleiben unberuehrt).
   link.target = '_blank';
   link.rel = 'noopener';
@@ -429,8 +443,7 @@ export function seiteExtras(k: Kontext): Seite {
       // Fund 3: nennt nur, was ab Werk an ist und hier nicht gefragt wird (und gerade wirklich an ist).
       const an = (['werbung', 'tabtitel', 'meldungen'] as const).filter((n) => e.kontrolle[n]).map((n) => TEXT.auchAnNamen[n]);
       // Fund 21: eigener Absatz mit Link zu den Einstellungen (neuer Tab, das Interview bleibt).
-      const link = knoten('a', undefined, TEXT.auchAnLink, 'iv-auch-an-link');
-      link.href = k.pfadOptionen('#kontrolle');
+      const link = linkKnopf('iv-auch-an-link', TEXT.auchAnLink, k.pfadOptionen('#kontrolle'));
       link.target = '_blank';
       link.rel = 'noopener';
       if (an.length) auchAn.replaceChildren(`${TEXT.auchAn(an)} `, link);

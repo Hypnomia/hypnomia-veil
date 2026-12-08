@@ -36,7 +36,7 @@ html { --veil-lebt: 1; }
    gewinnt gegen unlayered !important), Inhalte in Shadow Roots der Seite, die selbst visibility: visible !important setzen. Dort gilt nur
    die Galerie darueber (oberste Ebene) als Schutz. */
 html[data-veil-ersatz]:not(#veil-e1):not(#veil-e2):not(#veil-e3) { background-image: none !important; overflow: hidden !important; }
-html[data-veil-ersatz="galerie"]:not(#veil-e1):not(#veil-e2):not(#veil-e3) { background-color: #fff5fa !important; }
+html[data-veil-ersatz="galerie"]:not(#veil-e1):not(#veil-e2):not(#veil-e3) { background-color: #fff1f5 !important; }
 html[data-veil-ersatz]:not(#veil-e1):not(#veil-e2):not(#veil-e3)::before,
 html[data-veil-ersatz]:not(#veil-e1):not(#veil-e2):not(#veil-e3)::after { content: none !important; display: none !important; }
 html[data-veil-ersatz] :not(#veil-e1):not(#veil-e2):not(#veil-e3) { visibility: hidden !important; background-image: none !important; }

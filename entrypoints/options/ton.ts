@@ -4,6 +4,7 @@
 // per textContent. Die Klaenge holt der Hintergrund aus dem Pack (`packton`).
 import './ton.css';
 import { speichere } from './grund-speichern';
+import { haengeSchalter } from './schalter-ort';
 import { beiEinstellungsAenderung, ladeEinstellungen, type Einstellungen } from '../../src/einstellungen';
 import { STUFENLISTEN } from '../../src/oberflaeche/bausteine/bausteine';
 import { haengeStufenwahl } from './bedienung-stufen';
@@ -29,22 +30,26 @@ if (abschnitt) {
     return e;
   };
 
-  const titel = neu('h2', { id: 'ton-titel', textContent: TON_TEXTE.titel });
+  // E9d: Sound ist ein Abschnitt im Bereich Mia’s extras (h2.abschnitt-titel).
+  const titel = neu('h2', { id: 'ton-titel', class: 'abschnitt-titel', textContent: TON_TEXTE.titel });
   const hinweis = neu('p', { id: 'ton-pack-hinweis', class: 'hinweis' });
 
-  const schalterZeile = neu('label', { class: 'schalter', id: 'ton-an-zeile' });
-  const an = neu('input', { id: 'ton-an', type: 'checkbox' });
-  an.setAttribute('role', 'switch');
-  const regler = neu('span', { class: 'regler' });
-  regler.setAttribute('aria-hidden', 'true');
-  const schalterText = neu('span', { class: 'text' });
-  schalterText.append(
-    neu('strong', { textContent: TON_TEXTE.schalterTitel }),
-    neu('small', { textContent: TON_TEXTE.schalterHinweis }),
+  // E9d: der Schalter ist der eine Baustein (`haengeSchalter`), den Platz baut dieses Modul selbst. Der Baustein stellt ihn beim Druck um;
+  // bei einem Speicherfehler setzt `zeichne` ihn auf den gespeicherten Stand zurueck.
+  const schalterZeile = neu('div', { class: 'schalter-ort', id: 'ton-an-zeile' });
+  const an = haengeSchalter(
+    'ton-an',
+    {
+      titel: TON_TEXTE.schalterTitel,
+      hinweis: TON_TEXTE.schalterHinweis,
+      beiAenderung: (wert) => {
+        void speichere((alt) => ({ ton: { ...alt.ton, an: wert } }), (e) => zeichne(e, true));
+      },
+    },
+    schalterZeile,
   );
-  schalterZeile.append(an, regler, schalterText);
 
-  // F3 (E4d2): Lautstaerke als Stufen mit Namen (Soft, Medium, Loud), der Regler steht im Aufklapper "Exact value".
+  // F3 (E4d2): Lautstaerke als Stufen mit Namen (Soft, Medium, Loud), der Regler steht im Aufklapper "Fine-tune".
   const lautOrt = neu('div', { class: 'bedienung-ort', id: 'lautstaerke-ort' });
   const laut = haengeStufenwahl(lautOrt, 'lautstaerke-wahl', {
     titel: LAUTSTAERKE_TEXTE.titel,
@@ -90,15 +95,11 @@ if (abschnitt) {
     probe.disabled = !istFreigeschaltet(pack, 'ton');
     // Fund 24: der Satz aus der Pause verschwindet, sobald Mia wieder da ist.
     if (!e.pause && probeMeldung.textContent === TON_TEXTE.probePause) probeMeldung.textContent = '';
-    an.checked = e.ton.an;
+    an.setze(e.ton.an);
     laut.zeichne(e, erzwingen);
   }
 
-  // Fund 26: Speichern ueber die gemeinsame Stelle (Fehlersatz in der Leiste, Schalter und Regler springen auf den gespeicherten Stand).
-  an.addEventListener('change', () => {
-    const wert = an.checked;
-    void speichere((alt) => ({ ton: { ...alt.ton, an: wert } }), (e) => zeichne(e, true));
-  });
+  // Fund 26: Speichern ueber die gemeinsame Stelle (Fehlersatz in der Leiste, Schalter und Regler springen auf den gespeicherten Stand), siehe oben am Schalter.
   async function holeProbe(): Promise<{ name: TonName; dataUrl: string } | null> {
     for (const name of PROBE_REIHE) {
       if (!(TON_NAMEN as readonly string[]).includes(name)) continue;

@@ -1114,7 +1114,12 @@ try {
       let alt = { v: m.v, aus: m.aus };
       for (let versuch = 0; versuch < 5 && !vergleich; versuch++) {
         const neu = await augenblick((a) => a.includes('schwarz-wort'), 2.6, 4.8);
-        const gem = neu.v.ids.findIndex((id, i) => neu.v.arten[i] === 'schwarz-wort' && id >= 0 && alt.v.ids.some((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort'));
+        // Dieselbe Kennung allein heisst nicht dieselbe Flaeche: schneiden sich zwei Spuren, malt die Leinwand EINE Huelle ueber beide (E3b) mit der Kennung der aelteren Spur und
+        // einem Wort, das zur Huelle passt (Sonde vom 8.12.2026 in Chromium, siehe tests/chromium/video-zonen.spec.ts). Das Paar zaehlt nur, wenn beide Aufnahmen von derselben
+        // Leinwand stammen (`inst`) und dieselben Kennungen mit schwarz-wort zeigen.
+        const wortIds = (v) => JSON.stringify(v.ids.filter((_, i) => v.arten[i] === 'schwarz-wort').sort((x, y) => x - y));
+        const gleicheSpuren = neu.v.inst === alt.v.inst && wortIds(neu.v) === wortIds(alt.v);
+        const gem = !gleicheSpuren ? -1 : neu.v.ids.findIndex((id, i) => neu.v.arten[i] === 'schwarz-wort' && id >= 0 && alt.v.ids.some((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort'));
         if (gem >= 0) {
           const id = neu.v.ids[gem];
           const fa = alt.v.flaechen[alt.v.ids.findIndex((x, j) => x === id && alt.v.arten[j] === 'schwarz-wort')];

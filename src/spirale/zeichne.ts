@@ -2,11 +2,14 @@
 // Speicher kostet). Gezeichnet wird nur per requestAnimationFrame (im verborgenen Tab ruht es von selbst, auch das erste Bild), hoechstens alle
 // 33 ms, die laengste Seite der Leinwand hat hoechstens 1280 Pixel, nach 15 Minuten steht das Bild (kein Zeichnen mehr).
 import { BILD_ABSTAND_MS, deckkraftNach, leinwandMasse, STEHEND_NACH_MS, type Drehung } from './logik';
+import { mische, mitDeckkraft, rose } from '../schleier/rose-farbe';
 
-const PFLAUME = '#2b0f33';
-const PFLAUME_HELL = 'rgba(74, 26, 82, 1)';
-const PFLAUME_HELL_AUS = 'rgba(74, 26, 82, 0)';
-const PINK = '#ff5fae';
+// Farben der gemalten Figur aus der Rose (E9e). Der Grund deckt wie bisher; der Arm ist nicht heller als der alte Ton, damit der Helligkeitswechsel
+// nicht staerker wird (Gruenkanal: Grund 16, Arm 101, Schwung 85, die Pruefung verlangt mehr als 40).
+const PFLAUME = rose('f-schleier-schwarz');
+const PFLAUME_HELL = mitDeckkraft(mische('f-schleier-schwarz', 'f-akzent', 0.25), 1);
+const PFLAUME_HELL_AUS = mitDeckkraft(mische('f-schleier-schwarz', 'f-akzent', 0.25), 0);
+const PINK = mische('f-schleier-wort', 'f-akzent', 0.35);
 const SPIRAL_WINDUNGEN = 5;
 
 // Testhaken-Uhr (nur der Testbau ruft `stelleUhrVor`): schiebt die Zeit der Spirale vor, damit das stehende Bild nach 15 Minuten ohne Warten

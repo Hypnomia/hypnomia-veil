@@ -134,10 +134,46 @@ try {
   pruefe((await driver.executeScript(`return document.querySelector('#themen-liste a[aria-current="page"]')?.dataset.name`)) === 'faq', 'FAQ in der Liste markiert');
   const aussen = await driver.executeScript(`return [...document.querySelectorAll('#inhalt a.aussen')].map((a) => [a.href, a.rel, a.target])`);
   pruefe(aussen.every(([h, r, t]) => h.startsWith('https://') && r.includes('noopener') && t === '_blank'), `aeussere Links nur https mit noopener (${aussen.length})`);
+  // Themenliste als Bausteine: jeder Eintrag a.v-knopf mit data-art text, genau ein aria-current="page", nach dem Wechsel genau der neue.
+  const zaehle = (css) => driver.executeScript(`return document.querySelectorAll(arguments[0]).length`, css);
+  pruefe((await zaehle('#themen-liste a')) === n && (await zaehle('#themen-liste a.v-knopf[data-art="text"][data-name]')) === n, `alle ${n} Eintraege sind a.v-knopf mit data-art text`);
+  pruefe((await zaehle('#themen-liste a[aria-current]')) === 1, 'genau ein Eintrag traegt aria-current');
+  await driver.executeScript(`location.hash = '#pause'`);
+  await bis('Pause angezeigt', async () => (await driver.executeScript(`return document.querySelector('#inhalt').dataset.anleitung`)) === 'pause');
+  pruefe((await zaehle('#themen-liste a[aria-current]')) === 1, 'nach dem Wechsel genau ein Eintrag mit aria-current');
+  pruefe((await driver.executeScript(`return document.querySelector('#themen-liste a[aria-current="page"]')?.dataset.name`)) === 'pause', 'aria-current sitzt am neuen Eintrag (pause)');
+  pruefe((await zaehle('#themen-liste a.v-knopf[data-art="text"][data-name]')) === n, 'nach dem Wechsel weiter alle Eintraege als Bausteine');
   await driver.executeScript(`const s = document.querySelector('#suche'); s.value = 'android'; s.dispatchEvent(new Event('input', { bubbles: true }));`);
   const treffer = await driver.executeScript(`return [...document.querySelectorAll('#themen-liste a')].map((a) => a.dataset.name)`);
   pruefe(treffer.includes('install-firefox-android') && treffer.length < n, `Suche "android" filtert (${treffer.join(', ')})`);
   pruefe((await driver.executeScript(`return document.documentElement.scrollWidth <= window.innerWidth`)) === true, 'kein waagrechtes Scrollen');
+  // Gestalt Rose: Markierung ueber Gewicht und Randlinie, Schrift der Ueberschrift, Lesespalte nicht breiter als die Prosa-Breite.
+  const rose = await driver.executeScript(`
+    const g = (e, p) => getComputedStyle(e).getPropertyValue(p);
+    const aktuell = document.querySelector('#themen-liste a[aria-current="page"]');
+    const andere = document.querySelector('#themen-liste a:not([aria-current])');
+    const p = document.createElement('div');
+    p.style.width = getComputedStyle(document.documentElement).getPropertyValue('--v-prosa');
+    document.body.append(p);
+    const prosa = p.getBoundingClientRect().width;
+    p.remove();
+    return {
+      klasse: document.body.className,
+      wAktuell: Number(g(aktuell, 'font-weight')),
+      wAndere: Number(g(andere, 'font-weight')),
+      randAktuell: g(aktuell, 'border-left-color'),
+      randAndere: g(andere, 'border-left-color'),
+      h2: g(document.querySelector('#inhalt h2'), 'font-family'),
+      breite: document.querySelector('#inhalt').getBoundingClientRect().width,
+      prosa,
+      alteSchrift: [...document.querySelectorAll('*')].some((e) => /VEIL Rounded|VEIL Text/.test(getComputedStyle(e).fontFamily)),
+    };`);
+  pruefe(rose.klasse.includes('v-seite'), 'Seite traegt v-seite');
+  pruefe(rose.wAktuell >= 600 && rose.wAktuell > rose.wAndere, `aktueller Eintrag staerker (${rose.wAktuell} gegen ${rose.wAndere})`);
+  pruefe(rose.randAktuell !== rose.randAndere, 'aktueller Eintrag hat eine Randlinie in anderer Farbe');
+  pruefe(rose.h2.includes('VEIL Serif'), 'Ueberschrift in VEIL Serif');
+  pruefe(rose.breite <= rose.prosa + 1, `Lesespalte hoechstens Prosa-Breite (${rose.breite} von ${rose.prosa})`);
+  pruefe(rose.alteSchrift === false, 'keine alte Schrift');
   // Weg aus dem Popup: Knopf "?" ist da.
   await oeffne('popup.html');
   await bis('Popup steht', async () => (await sichtbar('#hilfe')) === true);

@@ -13,6 +13,7 @@ export const AUSNAHMEN_H_G: { reiter: string; grund: string }[];
 export const AUFLAGEN_H_C: [string, string][];
 export const FEHLER_SKRIPT: string;
 export function wertungFehler(p: any, oben: boolean): string[];
+export function wertungKopfZuwachs(p: any): string[];
 export function wertungStelle(p: any): string | null;
 export function wertungFehlerHG(p: any, breite: number): string[];
 export function wertungSprung(p: any, ref: any): string[];

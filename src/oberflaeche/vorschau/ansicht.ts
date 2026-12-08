@@ -44,9 +44,19 @@ export interface LiveVorschau {
   laeuftSchau(): boolean;
 }
 
+// Der Kaufweg in der Schau (Demo C1, K1): Knopf und Preis stehen nur, wenn der Aufrufer sie anfordert (Einstellungsseite). Der Knopf waehlt nie und schreibt nichts, `beiKlick`
+// fuehrt zum Kaufweg der Pack-Karte. Die Texte kommen vom Aufrufer (der Preis aus pack-texte.ts), die Ansicht kennt keinen Betrag.
+export interface SchauKauf {
+  knopf: string;
+  preis: string;
+  beiKlick: () => void;
+}
+
 export interface LiveVorschauOptionen {
   label: string; // Name des Bereichs fuer Screenreader
   praefix?: string; // haelt die Filter-Kennungen der Strichzeichnung eindeutig (Standard `vorschau`)
+  schauKauf?: SchauKauf; // Demo C1: "Get the Mia Pack" und der Preis in der Schau (ohne Angabe wie bisher)
+  beiSchauWechsel?: (laeuft: boolean) => void; // Demo C1: die Schau hat angefangen oder aufgehoert (Umschalter "With my Pack")
 }
 
 interface Punkte {
@@ -78,6 +88,9 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
   // Schau (E6b B8): `basis` ist die Unterschrift der Einstellungen und des Packs beim Start; jede Aenderung davon beendet sie.
   let schau: { wahl: SchauWahl; basis: string; ausloeser: HTMLElement | null } | null = null;
   let schauAngezeigt = false; // das gezeigte Bild ist ein Schau-Bild (Marke, Satz und Knopf folgen dem Bild, nicht der Anforderung)
+  const meldeSchau = (): void => {
+    if (o.beiSchauWechsel) o.beiSchauWechsel(schau !== null);
+  };
   const unterschrift = (v: VorschauStand): string => JSON.stringify([v.einstellungen, v.pack?.id ?? null, v.pack?.importiert ?? 0, v.pack?.freischaltungen ?? null, v.pack?.sticker ?? 0]);
 
   // ---------- Bausteine der Ansicht ----------
@@ -140,7 +153,15 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
   dialog.addEventListener('click', (ev) => {
     if (ev.target === dialog) dialog.close();
   });
-  dialog.addEventListener('close', () => kachel.focus());
+  // Der Kaufknopf im Fenster schliesst es und geht dann zum Kaufweg: das `close`-Ereignis kommt spaeter und darf den Fokus dann nicht auf die Kachel ziehen.
+  let kaufGeht = false;
+  dialog.addEventListener('close', () => {
+    if (kaufGeht) {
+      kaufGeht = false;
+      return;
+    }
+    kachel.focus();
+  });
   kachel.addEventListener('click', () => {
     if (!dialog.open && kachelBild.src) dialog.showModal();
   });
@@ -162,11 +183,34 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
     const ziel = schau?.ausloeser;
     beende();
     // Der Fokus bleibt auf einem sinnvollen Element: dem Bedienelement, das die Schau gestartet hat, sonst der Kachel.
-    if (ziel && ziel.isConnected && !ziel.hidden) ziel.focus();
+    // Liegt der Ausloeser in einem verborgenen Bereich (Knopf im Feld der Uebersicht, nach dem Wechsel zu Look), geht der Fokus auf die Kachel statt ins Leere.
+    const sichtbar = !!ziel && ziel.isConnected && !ziel.closest('[hidden]') && ziel.getClientRects().length > 0;
+    if (ziel && sichtbar) ziel.focus();
     else kachel.focus();
   });
   dialog.insertBefore(dialogSchauSatz, zu);
-  platz.element.append(punkte.gruppe, hinweis, offenHinweis, schauSatz, zurueck, dialog);
+  // Der Kaufweg der Schau (nur auf Anforderung): zweimal gebaut wie der Satz, einmal im Raster, einmal im Fenster. Er steht vor "Back to yours".
+  const baueKauf = (klasse: string, imFenster: boolean): HTMLElement | null => {
+    if (!o.schauKauf) return null;
+    const k = o.schauKauf;
+    const w = el('div', klasse);
+    w.hidden = true;
+    const b = knopf('v-knopf v-vorschau-kaufen', k.knopf);
+    b.dataset.art = 'voll';
+    b.addEventListener('click', () => {
+      if (imFenster && dialog.open) {
+        kaufGeht = true;
+        dialog.close();
+      }
+      k.beiKlick();
+    });
+    w.append(b, el('span', 'v-vorschau-preis', k.preis));
+    return w;
+  };
+  const kauf = baueKauf('v-vorschau-kauf', false);
+  const dialogKauf = baueKauf('v-vorschau-kauf', true);
+  if (dialogKauf) dialog.insertBefore(dialogKauf, zu);
+  platz.element.append(punkte.gruppe, hinweis, offenHinweis, schauSatz, ...(kauf ? [kauf] : []), zurueck, dialog);
   // Der Stil, der fuer den Nutzer jetzt gilt (seine Einstellungen und sein Pack, nicht die gedachten der Schau): der Satz der Schau nennt ihn ("Right now I use ... for you"). Bei Custom "your own mix".
   const schauStilName = (): string => {
     const gilt = stand ? presetDef(stand.einstellungen, stand.pack).gilt : null;
@@ -178,6 +222,8 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
     schauSatz.hidden = !an;
     dialogSchauSatz.hidden = !an;
     zurueck.hidden = !an;
+    if (kauf) kauf.hidden = !an;
+    if (dialogKauf) dialogKauf.hidden = !an;
     const satz = schau ? (schau.wahl.art === 'karte' ? SCHAU_TEXTE.satzKarte(schauStilName()) : SCHAU_TEXTE.satzBaustein) : schauSatz.textContent;
     if (an && schauSatz.textContent !== satz) {
       schauSatz.textContent = satz;
@@ -358,6 +404,7 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
   function beende(): void {
     if (!schau) return;
     schau = null;
+    meldeSchau();
     anfordern(true);
   }
 
@@ -405,6 +452,7 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
       if (!stand) return;
       // Nur eine Schau auf einmal: eine neue ersetzt die alte. Nichts wird gespeichert oder gesendet, die Ansicht rechnet nur anders.
       schau = { wahl, basis: unterschrift(stand), ausloeser };
+      meldeSchau();
       anfordern(true);
     },
     beendeSchau: beende,
@@ -412,7 +460,9 @@ export function baueLiveVorschau(o: LiveVorschauOptionen): LiveVorschau {
     aktualisiere: (neu) => {
       const erstes = stand === null;
       // Jede Aenderung einer Einstellung oder des Packs beendet die Schau (B8 d).
+      const warSchau = schau !== null;
       if (schau && unterschrift(neu) !== schau.basis) schau = null;
+      if (warSchau && schau === null) meldeSchau();
       stand = neu;
       pflegeBeobachter();
       const gilt = wirkDef(neu).gilt;

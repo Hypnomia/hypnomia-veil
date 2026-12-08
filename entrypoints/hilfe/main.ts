@@ -2,10 +2,13 @@
 // Anleitung. Adresse `hilfe.html#<name>[/<anker>]`, damit Popup, Einstellungen und Willkommensseite direkt auf ein Thema zeigen koennen.
 import { baueAnleitungen, filtere, leseAdresse, type Anleitung } from '../../src/hilfe/anleitungen';
 import { zeichneDokument } from '../../src/hilfe/darstellung';
-import { augenpaar } from '../../src/oberflaeche/design/motive';
+import { folgeLage } from '../../src/einstieg/lage';
 
 const quellen = import.meta.glob('../../docs/*.md', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const anleitungen: Anleitung[] = baueAnleitungen(quellen);
+
+// Luft und Handy: Attribute an der Wurzel, frueh gesetzt (Gestalt Rose).
+folgeLage('seite');
 
 function el<T extends HTMLElement>(id: string): T {
   const e = document.getElementById(id);
@@ -17,8 +20,9 @@ const liste = el<HTMLUListElement>('themen-liste');
 const leer = el<HTMLParagraphElement>('themen-leer');
 const suche = el<HTMLInputElement>('suche');
 const inhalt = el<HTMLElement>('inhalt');
+// Nur per Skript fokussierte Bereiche (Inhalt, Ueberschrift mit Anker) tragen keinen Ring: sie sind keine Bedienelemente, der Ring gehoert den Bausteinen.
+inhalt.style.outline = 'none';
 
-el<HTMLDivElement>('marke').prepend(augenpaar(28));
 
 el<HTMLButtonElement>('zu-einstellungen').addEventListener('click', () => {
   void browser.runtime.openOptionsPage();
@@ -38,6 +42,8 @@ function zeichneListe(): void {
     ...treffer.map((a) => {
       const li = document.createElement('li');
       const link = document.createElement('a');
+      link.className = 'v-knopf';
+      link.dataset.art = 'text';
       link.href = `#${a.name}`;
       link.textContent = a.titel;
       link.dataset.name = a.name;
@@ -67,6 +73,7 @@ function zeige(fokus: boolean): void {
   const ziel = anker ? document.getElementById(`a-${anker}`) : null;
   if (ziel) {
     ziel.setAttribute('tabindex', '-1');
+    ziel.style.outline = 'none';
     ziel.scrollIntoView({ block: 'start' });
     if (fokus) ziel.focus({ preventScroll: true });
   } else {

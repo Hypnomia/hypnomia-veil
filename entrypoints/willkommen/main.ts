@@ -8,16 +8,21 @@ import { einstiegFertig, ladeEinstieg, type EinstiegStand } from '../../src/eins
 import type { ChibiPose } from '../../src/chibi';
 import { ETAPPEN, etappe, fortschritt, interviewSeiten, istInterview, naechster, startSchritt, vorheriger, type Schritt } from '../../src/einstieg/schritte';
 import { INTERVIEW_SEITEN } from '../../src/einstieg/vertrag';
-import '../../src/oberflaeche/bausteine/bausteine.css';
+import '../../src/oberflaeche/design/tokens-rose.css';
+import '../../src/oberflaeche/bausteine/rose.css';
+import '../../src/oberflaeche/design/presets-rose.css';
+import './willkommen.css';
 import { hilfeAdresse } from '../../src/hilfe/anker';
-import { baueSchritteListe, baueSeite, baueVorschau, type Kontext, type Seite, type Speicherergebnis } from './interview';
+import { baueSchritteListe, baueSeite, baueVorschau, linkKnopf, type Kontext, type Seite, type Speicherergebnis } from './interview';
 import { TEXT } from '../../src/einstieg/texte';
 import { FEHLER_SPEICHERN } from '../../src/oberflaeche/gemeinsam';
 import { zeigeKernBilder } from '../../src/oberflaeche/kern-platz';
 import { gibChibiFrei, zeigeChibi } from '../../src/oberflaeche/chibi-platz';
-import { augenpaar } from '../../src/oberflaeche/design/motive';
 import { belebeRegler } from '../../src/oberflaeche/design/regler';
+import { baueKnopf, baueMeldung, baueZeichen, type KnopfArt, type KnopfGroesse } from '../../src/oberflaeche/bausteine/rose';
+import { folgeLage } from '../../src/einstieg/lage';
 
+folgeLage('seite'); // Luft und Handy als Attribute an der Wurzel, folgt dem Fenster
 belebeRegler(); // Phase 8b: gemeinsamer Regler, Fuellung bis zum Wert auch in Chromium
 
 // Anker des Pack-Abschnitts ("Add a pack") auf der Einstellungsseite: die id `neu` steht in entrypoints/options/index.html.
@@ -56,11 +61,20 @@ function knoten<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, 
   return e;
 }
 
-function knopf(id: string, text: string, klasse: string, beiKlick: () => void): HTMLButtonElement {
-  const k = knoten('button', klasse, text, id);
+// Knopf aus dem Baustein: Art und Groesse als Attribute (data-art, data-groesse), Kennung am Knopf.
+function knopf(id: string, text: string, form: { art: KnopfArt; groesse: KnopfGroesse }, beiKlick: () => void): HTMLButtonElement {
+  const k = baueKnopf({ text, art: form.art, groesse: form.groesse, beiKlick }).wurzel;
   k.type = 'button';
-  k.addEventListener('click', beiKlick);
+  k.id = id;
   return k;
+}
+
+// Mias Blase ohne Figur: Name und ihr Satz (das Element mit der Kennung wandert in die Blase).
+function blaseMit(satz: HTMLElement): HTMLElement {
+  const b = knoten('div', 'blase');
+  satz.classList.add('stimme');
+  b.append(knoten('p', 'wer', 'Mia'), satz);
+  return b;
 }
 
 // ---------- Zustand ----------
@@ -81,13 +95,22 @@ let wiederholung = false;
 // Zahl der Interview-Seiten dieses Durchgangs: mit Pack beim Einstieg 6, ohne Pack 4 (Fund 7). Gilt ab Seite 1 bis zum Abschluss.
 let seiten = INTERVIEW_SEITEN;
 // Fund 26: scheitert ein Speichern, steht der Satz FEHLER_SPEICHERN auf der Seite und das Bedienelement springt auf den gespeicherten Stand.
-let fehlerZeile: HTMLParagraphElement | null = null;
+// Die Zeile ist eine Meldung der Art Fehler aus den Bausteinen (`#fehler` ist ihre Huelle, der Satz steht im Text darin).
+let fehlerZeile: HTMLElement | null = null;
+let fehlerText: HTMLElement | null = null;
 function zeigeFehler(): void {
   if (!fehlerZeile) return;
+  // Wurde die Huelle von aussen leergeraeumt (textContent), baut sie sich aus einer frischen Meldung neu auf.
+  if (!fehlerText || !fehlerZeile.contains(fehlerText)) {
+    const frisch = baueMeldung({ art: 'fehler', text: '' });
+    fehlerZeile.replaceChildren(...Array.from(frisch.childNodes));
+    fehlerText = fehlerZeile.querySelector<HTMLElement>('.v-meldung-text');
+    if (!fehlerText) return;
+  }
   // Erst leeren, dann im naechsten Frame setzen: so kuendigt ein Screenreader auch den zweiten gleichen Fehler an.
-  const z = fehlerZeile;
+  const z = fehlerText;
   z.textContent = '';
-  z.hidden = false;
+  fehlerZeile.hidden = false;
   requestAnimationFrame(() => {
     z.textContent = FEHLER_SPEICHERN;
   });
@@ -146,10 +169,10 @@ async function schliesse(): Promise<void> {
 // ---------- Gate und Einwilligung ----------
 
 function seiteWarnung(): HTMLElement {
-  const s = knoten('div');
+  const s = knoten('div', 'frage');
   s.append(
     knoten('p', 'kern', TEXT.warnungKern, 'warnung-kern'),
-    knoten('p', undefined, TEXT.warnungText),
+    knoten('p', 'satz-rest', TEXT.warnungText),
     knoten('p', 'hinweis', `${TEXT.warnungEntfernen} ${istFirefox ? TEXT.entfernenFirefox : TEXT.entfernenChrome}`, 'warnung-entfernen'),
     (() => {
       // Die Bestaetigung hier zaehlt auch als gesehene Warnung von Quiz und Leerlauf-Spirale (PHASE-6-BAUPLAN Abschnitt 2).
@@ -162,8 +185,8 @@ function seiteWarnung(): HTMLElement {
         ]).then(() => zeige(naechster('warnung')), zeigeFehler);
       const k = knoten('div', 'knoepfe');
       k.append(
-        knopf('warnung-ok', TEXT.warnungOk, 'gross', () => weiter(false)),
-        knopf('warnung-ruhig', TEXT.warnungRuhig, 'gross', () => weiter(true)),
+        knopf('warnung-ok', TEXT.warnungOk, { art: 'voll', groesse: 'gross' }, () => weiter(false)),
+        knopf('warnung-ruhig', TEXT.warnungRuhig, { art: 'voll', groesse: 'gross' }, () => weiter(true)),
       );
       return k;
     })(),
@@ -171,37 +194,53 @@ function seiteWarnung(): HTMLElement {
   return s;
 }
 
+// Mias Satz gross, der Rest der Frage darunter (der Text bleibt TEXT.alterFrage, nur an der ersten Satzgrenze geteilt).
+function alterSaetze(): HTMLElement[] {
+  const i = TEXT.alterFrage.indexOf('. ');
+  if (i < 0) return [knoten('p', 'satz', TEXT.alterFrage)];
+  return [knoten('p', 'satz', TEXT.alterFrage.slice(0, i + 1)), knoten('p', 'satz-rest', TEXT.alterFrage.slice(i + 2))];
+}
+
 function seiteAlter(): HTMLElement {
   const s = knoten('div');
-  const frage = knoten('div', undefined, undefined, 'alter-frage');
-  const absage = knoten('div', undefined, undefined, 'alter-absage');
+  const frage = knoten('div', 'frage', undefined, 'alter-frage');
+  const absage = knoten('div', 'absage', undefined, 'alter-absage');
   absage.hidden = true;
   absage.setAttribute('role', 'alert');
   absage.append(
-    knoten('p', undefined, TEXT.alterAbsage),
+    knoten('p', 'satz-rest', TEXT.alterAbsage),
     knoten('p', 'kern', istFirefox ? TEXT.entfernenFirefox : TEXT.entfernenChrome, 'alter-entfernen'),
     // Fund 18: wer aus Versehen "No" getippt hat, kommt zur Frage zurueck. Gespeichert wurde nichts.
-    knopf('alter-zurueck', TEXT.alterZurueck, 'klein ruhig', () => {
+    knopf('alter-zurueck', TEXT.alterZurueck, { art: 'text', groesse: 'normal' }, () => {
       absage.hidden = true;
       frage.hidden = false;
-      fortschrittZeile.hidden = false;
+      // Kam das Pack waehrend der Absage (die Zeile war verborgen, der Horcher zeichnete nicht), zaehlt es jetzt sofort: neu rechnen und zeichnen.
+      seiten = interviewSeiten(pack !== null);
+      zeichneFortschritt('alter');
+      // Der Horcher fuer den Speicher kann (Firefox) noch nicht gelaufen sein: das Pack frisch lesen und den Zaehler danach noch einmal stimmen lassen.
+      void ladePackKurz().then((frisch) => {
+        if (platz.dataset.schritt !== 'alter' || fortschrittZeile.hidden) return;
+        pack = frisch;
+        seiten = interviewSeiten(pack !== null);
+        zeichneFortschritt('alter');
+      }, () => {});
       el<HTMLButtonElement>('alter-ja').focus();
     }),
   );
   frage.append(
-    knoten('p', undefined, TEXT.alterFrage),
+    ...alterSaetze(),
     (() => {
       const k = knoten('div', 'knoepfe');
       k.append(
         (() => {
-          const ja = knopf('alter-ja', TEXT.alterJa, 'gross', () => {
+          const ja = knopf('alter-ja', TEXT.alterJa, { art: 'voll', groesse: 'gross' }, () => {
             void aendereEinstieg({ alter: true }).then(() => zeige(naechster('alter')), zeigeFehler);
           });
           ja.setAttribute('aria-label', TEXT.alterJaAria);
           return ja;
         })(),
         // "I’m not": nichts wird gespeichert, es gibt kein Weiter.
-        knopf('alter-nein', TEXT.alterNein, 'klein ruhig', () => {
+        knopf('alter-nein', TEXT.alterNein, { art: 'umriss', groesse: 'gross' }, () => {
           frage.hidden = true;
           absage.hidden = false;
           absage.tabIndex = -1;
@@ -220,12 +259,16 @@ let szeneBild: HTMLElement | null = null;
 function seiteEinwilligung(): HTMLElement {
   const s = knoten('div');
   const liste = knoten('ul', 'punkte', undefined, 'einwilligung-punkte');
-  for (const p of TEXT.einwilligungPunkte) liste.append(knoten('li', undefined, p));
+  for (const p of TEXT.einwilligungPunkte) {
+    const li = knoten('li');
+    li.append(baueZeichen('haken', true), knoten('span', undefined, p));
+    liste.append(li);
+  }
   const k = knoten('div', 'knoepfe');
-  const nein = knopf('einwilligung-nein', TEXT.einwilligungNein, 'klein ruhig', () => void schliesse());
+  const nein = knopf('einwilligung-nein', TEXT.einwilligungNein, { art: 'umriss', groesse: 'gross' }, () => void schliesse());
   nein.setAttribute('aria-describedby', 'einwilligung-nein-hinweis');
   k.append(
-    knopf('einwilligung-ok', TEXT.einwilligungOk, 'gross', () => {
+    knopf('einwilligung-ok', TEXT.einwilligungOk, { art: 'voll', groesse: 'gross' }, () => {
       void aendereEinstieg({ einwilligung: true, zeit: Date.now() }).then(() => zeige(naechster('einwilligung')), zeigeFehler);
     }),
     // "Not now": nichts wird gespeichert, die Seite schliesst. Der Satz darunter sagt, was dann gilt (Fund 2).
@@ -236,10 +279,12 @@ function seiteEinwilligung(): HTMLElement {
   szeneBild = knoten('div', 'mia-bild', undefined, 'kern-bild');
   szeneBild.hidden = true;
   const bild = szeneBild;
-  void zeigeKernBilder(bild, 1, () => bild.isConnected);
+  void zeigeKernBilder(bild, 1, () => bild.isConnected).then((n) => {
+    if (n > 0 && bild.isConnected) platz.dataset.bild = 'ja'; // erst mit Bild bekommt die rechte Flaeche Platz
+  });
   s.append(
     liste,
-    knoten('p', undefined, TEXT.einwilligungLaeuft, 'einwilligung-laeuft'),
+    blaseMit(knoten('p', undefined, TEXT.einwilligungLaeuft, 'einwilligung-laeuft')),
     k,
     knoten('p', 'hinweis', TEXT.einwilligungNeinHinweis, 'einwilligung-nein-hinweis'),
   );
@@ -255,8 +300,9 @@ function navigation(s: Schritt): HTMLElement {
   const zeile = knoten('div', 'knoepfe');
   const zurueck = vorheriger(s);
   const letzte = naechster(s, seiten) === 'ende';
-  if (zurueck) zeile.append(knopf('iv-zurueck', TEXT.zurueck, 'klein ruhig', () => zeige(zurueck)));
-  const weiter = knopf('iv-weiter', letzte ? TEXT.fertig : TEXT.weiter, 'gross', () => {
+  if (zurueck) zeile.append(knopf('iv-zurueck', TEXT.zurueck, { art: 'still', groesse: 'normal' }, () => zeige(zurueck)));
+  // Der eine volle Knopf der Ansicht.
+  const weiter = knopf('iv-weiter', letzte ? TEXT.fertig : TEXT.weiter, { art: 'voll', groesse: 'haupt' }, () => {
     if (!letzte) return zeige(naechster(s, seiten));
     void aendereEinstieg({ interview: 'fertig' }).then(() => zeige('ende'), zeigeFehler);
   });
@@ -293,15 +339,15 @@ function seiteInterview(s: Schritt, titel: HTMLElement, fehler: HTMLElement): HT
       void zeigeChibi(chibi, pose, p);
     }
   };
-  // Phase 8b (Auftrag W): der Erklaertext steht in einer Sprechblase neben dem Chibi (Demo-Chibi oder Pack-Chibi ueber den vorhandenen Weg).
+  // Der Erklaertext steht in Mias Sprechblase neben der Figur (Demo-Chibi oder Pack-Chibi ueber den vorhandenen Weg); ohne Bild steht die Blase allein.
   const erklaer = s1.knoten.firstElementChild;
+  s1.knoten.classList.add('iv-inhalt');
   if (erklaer && erklaer.tagName === 'P') {
     chibi = knoten('img', 'chibi');
     chibi.alt = '';
     chibi.hidden = true;
-    erklaer.classList.add('blase');
-    const zeile = knoten('div', 'mia-zeile');
-    zeile.append(chibi, erklaer);
+    const zeile = knoten('div', 'mia');
+    zeile.append(chibi, blaseMit(erklaer as HTMLElement));
     s1.knoten.prepend(zeile);
   }
   aktualisiere(einst, pack);
@@ -311,7 +357,7 @@ function seiteInterview(s: Schritt, titel: HTMLElement, fehler: HTMLElement): HT
   // Auf der letzten Seite tut "Skip the rest" dasselbe wie "Finish", dort fehlt der Block (Fund 20).
   // E4f (F3): "Skip the rest" steht in der Zeile mit Back und Next (DOM und Bild gleich: Back, Skip, Next), die schmal am unteren Rand klebt; der Satz dazu bleibt darunter.
   if (naechster(s, seiten) !== 'ende') {
-    const skip = knopf('iv-ueberspringen', TEXT.ueberspringen, 'textlink', () => {
+    const skip = knopf('iv-ueberspringen', TEXT.ueberspringen, { art: 'text', groesse: 'normal' }, () => {
       // Nur der Stand des Einstiegs aendert sich, nie ein Wert der Einstellungen.
       void aendereEinstieg((alt) => ({ interview: alt.interview === 'fertig' ? 'fertig' : 'uebersprungen' })).then(() => zeige('ende'), zeigeFehler);
     });
@@ -346,25 +392,25 @@ function seiteInterview(s: Schritt, titel: HTMLElement, fehler: HTMLElement): HT
 function endeCheckliste(): HTMLElement {
   const liste = knoten('ul', 'checkliste', undefined, 'ende-liste');
   liste.setAttribute('aria-label', TEXT.endeListeAria);
-  const zeile = (id: string, ikone: string, titel: string, text: string): { li: HTMLLIElement; text: HTMLSpanElement } => {
+  const zeile = (id: string, ikone: string, titel: string, text: string): { li: HTMLLIElement; text: HTMLSpanElement; spalte: HTMLSpanElement } => {
     const li = knoten('li', undefined, undefined, id);
-    const i = knoten('span', 'ikone', ikone);
+    const i = knoten('span', 'checkliste-punkt', ikone);
     i.setAttribute('aria-hidden', 'true');
     const t = knoten('span', 'text');
     const satz = knoten('span', undefined, text);
     t.append(knoten('strong', undefined, titel), satz);
     li.append(i, t);
     liste.append(li);
-    return { li, text: satz };
+    return { li, text: satz, spalte: t };
   };
   const android = /Android/i.test(navigator.userAgent);
   const pinText = android ? TEXT.endePinAndroid : istFirefox ? TEXT.endePinFirefox : TEXT.endePinChrome;
   const pin = zeile('ende-pin', '1', android ? TEXT.endePinTitelAndroid : TEXT.endePinTitel, `${pinText} `);
-  const pinLink = knoten('a', undefined, TEXT.endePinLink, 'ende-pin-link');
-  pinLink.href = hilfeAdresse('pin');
+  // Der Verweis steht allein in einer Zeile unter dem Satz und ist ein Baustein (Art text, mindestens 44 hoch).
+  const pinLink = linkKnopf('ende-pin-link', TEXT.endePinLink, hilfeAdresse('pin'));
   pinLink.target = '_blank';
   pinLink.rel = 'noopener';
-  pin.text.append(pinLink);
+  pin.spalte.append(pinLink);
   const pause = zeile('ende-pause', '2', TEXT.endePauseTitel, TEXT.endePauseNurPopup);
   if (!android) {
     // Das Kuerzel steht erst, wenn der Browser es nennt; ohne eines bleibt nur das Popup.
@@ -385,37 +431,31 @@ function endeCheckliste(): HTMLElement {
 function seiteEnde(): HTMLElement {
   const s = knoten('div');
   // Beide Knoepfe gehen im selben Tab zur Einstellungsseite (Fund 22); openOptionsPage kennt keinen Anker.
-  const packKnopf = knopf('ende-pack', TEXT.endePack, 'gross', () => {
+  const packKnopf = knopf('ende-pack', TEXT.endePack, { art: 'voll', groesse: 'gross' }, () => {
     location.href = pfadOptionen(PACK_ANKER);
   });
-  const text = knoten('p', 'blase', undefined, 'ende-text');
-  // UX-Pruefung 8b Nr. 15: Mia jubelt zum Abschluss (Demo- oder Pack-Chibi), der Satz steht in ihrer Sprechblase.
-  const chibi = knoten('img', 'chibi');
-  chibi.alt = '';
-  chibi.hidden = true;
-  const zeile = knoten('div', 'mia-zeile');
-  zeile.append(chibi, text);
-  const einstellungenKnopf = knopf('ende-einstellungen', TEXT.endeEinstellungen, 'klein', () => {
+  const text = knoten('p', 'satz-rest', undefined, 'ende-text');
+  // Mia jubelt zum Abschluss (Demo- oder Pack-Chibi, rechts auf der grossen Flaeche des Titelblatts, gezeichnet in zeige()).
+  const einstellungenKnopf = knopf('ende-einstellungen', TEXT.endeEinstellungen, { art: 'umriss', groesse: 'normal' }, () => {
     location.href = pfadOptionen();
   });
   const k = knoten('div', 'knoepfe');
-  k.append(packKnopf, einstellungenKnopf, knopf('ende-schliessen', TEXT.endeSchliessen, 'klein ruhig', () => void schliesse()));
+  k.append(packKnopf, einstellungenKnopf, knopf('ende-schliessen', TEXT.endeSchliessen, { art: 'still', groesse: 'normal' }, () => void schliesse()));
   // Session 17: Anleitungen (Hilfe-Seite) im selben Tab erreichbar.
-  const hilfe = knoten('p', 'hinweis-leise');
-  const hilfeLink = knoten('a', undefined, TEXT.endeHilfe, 'ende-hilfe');
-  hilfeLink.href = hilfeAdresse();
-  hilfe.append(hilfeLink);
-  s.append(zeile, endeCheckliste(), k, hilfe);
+  const hilfeLink = linkKnopf('ende-hilfe', TEXT.endeHilfe, hilfeAdresse());
+  s.append(text, endeCheckliste(), k, hilfeLink);
+  s.classList.add('frage');
   let letztes: PackKurz | null | undefined;
   aktualisiere = (_e, p) => {
     packKnopf.hidden = p !== null;
     // Mit Pack ist "All settings" der Hauptknopf (UX-Pruefung 8b Nr. 15), ohne Pack bleibt es der Pack-Knopf.
-    einstellungenKnopf.className = p !== null ? 'gross' : 'klein';
+    einstellungenKnopf.dataset.art = p !== null ? 'voll' : 'umriss';
+    einstellungenKnopf.dataset.groesse = p !== null ? 'gross' : 'normal';
     // Fund 21: mit Pack sagt der Satz nicht mehr, dass es fehlt.
     text.textContent = p !== null ? TEXT.endeTextMitPack : TEXT.endeText;
     if (p !== letztes) {
       letztes = p;
-      void zeigeChibi(chibi, 'jubeln', p);
+      if (titelbild) void zeigeChibi(titelbild, 'jubeln', p).then(setzeBild);
     }
   };
   aktualisiere(einst, pack);
@@ -448,63 +488,84 @@ function zeigeEtappen(s: Schritt): void {
   );
 }
 
+// Mia gross rechts auf dem Titelblatt (Warnung, 18+, Abschluss): das Demo- oder Pack-Chibi; ohne Bild gibt es die Flaeche nicht und der Text steht allein.
+let titelbild: HTMLImageElement | null = null;
+const setzeBild = (da: boolean): void => {
+  if (da && titelbild?.isConnected) platz.dataset.bild = 'ja';
+};
+const POSE_TITELBLATT: Partial<Record<Schritt, ChibiPose>> = { warnung: 'schild', alter: 'nein', ende: 'jubeln' };
+
+// Zaehler: die Zahl m steht fest, sobald gerechnet ist (Gate: folgt dem Pack, Interview: Zahl der Seiten dieses Durchgangs), max und value der Bahn gleich dazu.
+function zeichneFortschritt(s: Schritt): void {
+  if (s === 'ende') {
+    fortschrittZeile.hidden = true;
+    return;
+  }
+  const nurFragen = wiederholung && istInterview(s);
+  const f = fortschritt(s, nurFragen, seiten);
+  fortschrittBalken.max = f.von;
+  fortschrittBalken.value = f.nr;
+  fortschrittZeile.hidden = false;
+  fortschrittText.id = 'fortschritt-text';
+  // Fund 19: im Interview "Question n of m", davor "Step n of m" (m zaehlt Gate und die Fragen dieses Durchgangs).
+  fortschrittText.textContent = istInterview(s) ? TEXT.frageVon(fragenNr(s), seiten) : TEXT.schrittVon(f.nr, f.von);
+  zeigeEtappen(s);
+}
+
 function zeige(s: Schritt): void {
   aktualisiere = null;
   // Fund 7: die Zahl der Interview-Seiten steht beim Eintritt ins Interview fest (Pack da oder nicht); bis dahin folgt sie dem Pack (Gate-Zaehler).
   if (!istInterview(platz.dataset.schritt as Schritt)) seiten = interviewSeiten(pack !== null);
   platz.dataset.schritt = s;
+  delete platz.dataset.bild;
+  platz.className = istInterview(s) ? 'interview' : 'blatt';
   merke(istInterview(s) ? s : null);
   platz.querySelectorAll('img.chibi').forEach((b) => gibChibiFrei(b as HTMLImageElement));
   platz.replaceChildren();
-  const titel = knoten('h2', undefined, istInterview(s) ? TEXT[`i${s.slice(-1)}Titel` as 'i1Titel'] : (TITEL[s] ?? ''), 'schritt-titel');
+  const titel = knoten('h2', istInterview(s) ? undefined : s === 'ende' ? 'satz' : 'titel-klein', istInterview(s) ? TEXT[`i${s.slice(-1)}Titel` as 'i1Titel'] : (TITEL[s] ?? ''), 'schritt-titel');
   titel.tabIndex = -1;
-  fehlerZeile = knoten('p', 'fehler', undefined, 'fehler');
-  fehlerZeile.setAttribute('role', 'alert');
-  fehlerZeile.hidden = true;
+  // Die Fehlerzeile ist eine Meldung der Art Fehler; `#fehler` ist ihre Huelle.
+  const meldung = baueMeldung({ art: 'fehler', text: '' });
+  meldung.id = 'fehler';
+  meldung.classList.add('fehler');
+  meldung.hidden = true;
+  fehlerZeile = meldung;
+  fehlerText = meldung.querySelector<HTMLElement>('.v-meldung-text');
+  titelbild = null;
+  const pose = POSE_TITELBLATT[s];
+  if (pose) {
+    titelbild = knoten('img', 'chibi');
+    titelbild.alt = '';
+    titelbild.hidden = true;
+  }
   let inhalt: HTMLElement = platz;
   let teile: HTMLElement[] | null = null;
   if (s === 'warnung') inhalt = seiteWarnung();
   else if (s === 'alter') inhalt = seiteAlter();
   else if (s === 'einwilligung') inhalt = seiteEinwilligung();
-  else if (istInterview(s)) teile = seiteInterview(s, titel, fehlerZeile);
+  else if (istInterview(s)) teile = seiteInterview(s, titel, meldung);
   else inhalt = seiteEnde();
   if (teile) {
     const raster = knoten('div', 'iv-raster');
     raster.append(...teile);
     platz.append(raster);
-  } else if (s === 'einwilligung' && szeneBild) {
-    // Zweispaltige Szene: Mia-Bild mit Namensschild links, Glas-Karte rechts (unter 640 px gestapelt).
-    const links = knoten('div', 'szene-links');
-    const schild = knoten('div', 'namensschild');
-    schild.append(augenpaar(22), knoten('span', undefined, 'Mia'));
-    links.append(szeneBild, schild);
-    const karte = knoten('div', 'szene-karte');
-    karte.append(titel, inhalt, fehlerZeile);
-    platz.append(links, karte);
   } else {
-    platz.append(titel, inhalt, fehlerZeile);
+    // Titelblatt: Text links, Mia gross rechts (unter 700 px gestapelt, Mia klein oben).
+    const text = knoten('div', 'blatt-text');
+    text.append(titel, inhalt, meldung);
+    const flaeche = knoten('div', 'blatt-bild');
+    if (s === 'einwilligung' && szeneBild) flaeche.append(szeneBild);
+    else if (titelbild) flaeche.append(titelbild);
+    platz.append(text, flaeche);
+    // Ende zeichnet sein Bild in `aktualisiere` (folgt dem Pack), Warnung und 18+ hier.
+    if (titelbild && pose && s !== 'ende') void zeigeChibi(titelbild, pose, pack).then(setzeBild);
   }
-
-  if (s === 'ende') {
-    fortschrittZeile.hidden = true;
-  } else {
-    const nurFragen = wiederholung && istInterview(s);
-    const f = fortschritt(s, nurFragen, seiten);
-    fortschrittZeile.hidden = false;
-    fortschrittBalken.max = f.von;
-    fortschrittBalken.value = f.nr;
-    fortschrittZeile.style.setProperty('--anteil', String(f.nr / f.von));
-    fortschrittText.id = 'fortschritt-text';
-    // Fund 19: im Interview "Question n of m", davor "Step n of m" (m zaehlt Gate und die Fragen dieses Durchgangs).
-    fortschrittText.textContent = istInterview(s) ? TEXT.frageVon(fragenNr(s), seiten) : TEXT.schrittVon(f.nr, f.von);
-    zeigeEtappen(s);
-  }
+  zeichneFortschritt(s);
   titel.focus({ preventScroll: true });
 }
 
 async function start(): Promise<void> {
   document.title = TEXT.seitenTitel;
-  el<HTMLElement>('marke').prepend(augenpaar(26));
   // Antwortet dem Popup ("Meet Mia") mit der eigenen Tab-Nummer, damit es diesen Tab nach vorn holt statt einen zweiten zu oeffnen.
   const kanal = new BroadcastChannel(WILLKOMMEN_KANAL);
   kanal.onmessage = (e) => {
@@ -523,6 +584,12 @@ async function start(): Promise<void> {
     if (PACK_SPEICHER_SCHLUESSEL in aenderungen) {
       pack = kurzAusRoh(aenderungen[PACK_SPEICHER_SCHLUESSEL].newValue);
       aktualisiere?.(einst, pack);
+      // Kommt das Pack waehrend des Gates dazu (oder geht es), folgt der Zaehler gleich: ohne Pack 7 Schritte, mit Pack 9. Im Interview steht die Zahl fest (Fund 7).
+      const jetzt = platz.dataset.schritt as Schritt | undefined;
+      if (jetzt && jetzt !== 'ende' && !istInterview(jetzt) && !fortschrittZeile.hidden) {
+        seiten = interviewSeiten(pack !== null);
+        zeichneFortschritt(jetzt);
+      }
     }
     if ('einstieg' in aenderungen) void ladeEinstieg().then((e) => (einstieg = e));
   });

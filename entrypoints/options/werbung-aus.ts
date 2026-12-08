@@ -1,4 +1,4 @@
-// Einstellungsseite, "Mia’s control": Liste "Sites without my ads" (Session 17, Fund 3). Das Etikett-Menue der Werbung kann "Hide my ads on this
+// Einstellungsseite, "Mia’s extras": Liste "Sites without my ads" (Session 17, Fund 3). Das Etikett-Menue der Werbung kann "Hide my ads on this
 // site" in `kontrolle.werbungAus` ablegen; hier steht die Liste und jeder Eintrag laesst sich mit einem Knopf zuruecknehmen. Das Modul haengt seinen
 // Block per Code hinter den Schalter "My ads" (#kon-werbung-zeile) und fasst kontrolle.ts nicht an. Leere Liste: der Block bleibt verborgen.
 import { FEHLER_SPEICHERN } from '../../src/oberflaeche/gemeinsam';

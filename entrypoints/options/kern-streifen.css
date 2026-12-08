@@ -1,23 +1,5 @@
-/* Kern-Streifen der Einstellungsseite (Phase 7, Auftrag I3): drei kleine Bilder in einer Reihe, auch bei 360 px ohne Seitwaertsscrollen. */
-#kern-streifen {
-  margin: 0 0 12px;
-}
-
-.kern-bilder {
-  display: flex;
-  gap: 8px;
-}
-
-.kern-bilder img {
-  flex: 1 1 0;
-  min-width: 0;
-  max-height: 140px;
-  object-fit: cover;
-  border-radius: var(--v-r-m);
-  border: 2px solid var(--v-weiss);
-  box-shadow: 0 8px 18px -8px rgba(168, 50, 111, 0.45);
-}
-
-#kern-text {
-  margin: 8px 0 0;
-}
+/* Einstellungsseite in der Gestalt "Rose": Streifen mit den Kern-Bildern der Demo (Mia Pack). Bilder mit kleiner Ecke, Linie statt Schatten. */
+#kern-streifen { margin: 0; }
+.kern-bilder { display: flex; gap: var(--v-ab-8); }
+.kern-bilder img { flex: 1 1 0; min-width: 0; max-height: calc(var(--v-ab-64) * 2 + var(--v-ab-16)); object-fit: cover; border: var(--v-strich) solid var(--v-f-linie); border-radius: var(--v-ecke-steuer); }
+#kern-text { margin: var(--v-luft-8) 0 0; }

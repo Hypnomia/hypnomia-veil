@@ -284,3 +284,60 @@ test('I7: die Schreibfunktionen des Interviews (Zonen, Kleidung, Erwachsenen-Wah
   }
   assert.ok(faelle > 50);
 });
+
+// ---------- Nacht 7.12., Auftrag W: der Zaehler hat an keiner Stelle eine feste Zahl ----------
+import { readFileSync } from 'node:fs';
+const quelle = (p) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+
+test('Zaehler je Lage rechnet mit der echten Zahl: Gate und Interview ohne Pack 7 und 4, mit Pack 9 und 6, Wiederholen nur die Fragen', () => {
+  for (const [mitPack, fragen, gesamt] of [[false, 4, 7], [true, 6, 9]]) {
+    const n = interviewSeiten(mitPack);
+    assert.equal(n, fragen);
+    assert.deepEqual(fortschritt('warnung', false, n), { nr: 1, von: gesamt });
+    assert.deepEqual(fortschritt('einwilligung', false, n), { nr: 3, von: gesamt });
+    assert.deepEqual(fortschritt('interview-1', false, n), { nr: 4, von: gesamt });
+    assert.deepEqual(fortschritt(`interview-${fragen}`, false, n), { nr: gesamt, von: gesamt });
+    assert.deepEqual(fortschritt('interview-1', true, n), { nr: 1, von: fragen });
+    assert.deepEqual(fortschritt(`interview-${fragen}`, true, n), { nr: fragen, von: fragen });
+  }
+});
+
+test('Zaehler: im HTML steht kein Startwert der Bahn, in main.ts keine feste Zahl der Schritte oder Fragen (Gegenprobe: ein Startwert wird gefunden)', () => {
+  const startwert = (html) => /<progress\b[^>]*\b(max|value)\s*=/.test(html);
+  assert.equal(startwert(quelle('entrypoints/willkommen/index.html')), false, 'index.html: die Bahn hat max oder value');
+  assert.equal(startwert('<progress id="fortschritt" max="8" value="1"></progress>'), true); // Gegenprobe
+  // Die Bahn und der Text kommen aus fortschritt(...) mit der Zahl der Seiten; keine Zahlen-Literale in den Aufrufen
+  const feste = (js) => [...js.matchAll(/(?:schrittVon|frageVon)\(\s*[^)]*\b\d+\s*\)/g)].map((m) => m[0]);
+  assert.deepEqual(feste(quelle('entrypoints/willkommen/main.ts')), []);
+  assert.deepEqual(feste('TEXT.schrittVon(1, 9)').length, 1); // Gegenprobe
+  const haupt = quelle('entrypoints/willkommen/main.ts');
+  assert.match(haupt, /fortschrittBalken\.max\s*=\s*f\.von/);
+  assert.match(haupt, /fortschrittBalken\.value\s*=\s*f\.nr/);
+  assert.doesNotMatch(haupt, /fortschrittBalken\.max\s*=\s*\d/);
+});
+
+test('Ein Name je Sache: strictTitel und i5Titel kommen aus gemeinsam.ts (Gegenprobe: ein freier Titel wird gefunden)', async () => {
+  const { TEXT } = await import('../../src/einstieg/texte.ts');
+  const g = await import('../../src/oberflaeche/gemeinsam.ts');
+  assert.equal(TEXT.strictTitel, g.NAME_STRICT);
+  assert.equal(TEXT.i5Titel, g.NAME_ERWACHSEN);
+  assert.notEqual(TEXT.strictTitel, 'Strict');
+  const quelle2 = quelle('src/einstieg/texte.ts');
+  const frei = (q) => /(strictTitel|i5Titel):\s*'/.test(q);
+  assert.equal(frei(quelle2), false, 'texte.ts: ein Titel steht frei als Text');
+  assert.equal(frei("  strictTitel: 'Strict',"), true); // Gegenprobe
+});
+
+test('Warnseite: beide Knoepfe gleich stark (art voll, groesse gross); "I tapped the wrong one" rechnet Seitenzahl und Zaehler neu (Gegenproben)', () => {
+  const haupt = quelle('entrypoints/willkommen/main.ts');
+  const knopfArt = (q, id) => (q.match(new RegExp(`knopf\\('${id}',[^{]*\\{ art: '(\\w+)', groesse: '(\\w+)' \\}`)) ?? []).slice(1, 3).join('|');
+  assert.equal(knopfArt(haupt, 'warnung-ok'), 'voll|gross');
+  assert.equal(knopfArt(haupt, 'warnung-ruhig'), 'voll|gross');
+  assert.equal(knopfArt("knopf('warnung-ruhig', TEXT.x, { art: 'umriss', groesse: 'gross' }", 'warnung-ruhig'), 'umriss|gross'); // Gegenprobe
+  const zurueck = haupt.slice(haupt.indexOf("knopf('alter-zurueck'"), haupt.indexOf("frage.append("));
+  assert.match(zurueck, /seiten = interviewSeiten\(pack !== null\)/);
+  assert.match(zurueck, /zeichneFortschritt\('alter'\)/);
+  assert.match(zurueck, /ladePackKurz\(\)\.then/); // Firefox: das Pack wird beim Klick frisch gelesen, der Horcher kann zu spaet sein
+  assert.equal((zurueck.match(/zeichneFortschritt\('alter'\)/g) ?? []).length, 2);
+  assert.equal((zurueck.replace(/zeichneFortschritt\('alter'\);/g, '').match(/zeichneFortschritt/g) ?? []).length, 0); // Gegenprobe: die Zaehlung sieht nur diese Aufrufe
+});

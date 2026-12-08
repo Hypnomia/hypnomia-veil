@@ -128,7 +128,7 @@ async function entfernePack() {
   try {
     await s.goto(optionsUrl());
     await s.locator('#entfernen').waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
-    await reiter(s, 'Pack and sound');
+    await reiter(s, 'Mia Pack');
     if (await s.locator('#entfernen').isVisible()) {
       await s.locator('#entfernen').click();
       await s.locator('#entfernen-ja').click();

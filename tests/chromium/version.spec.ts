@@ -234,7 +234,7 @@ test('Testbau ohne Adresse: kein Netz; Links, Pause-Satz und Texte stehen auf de
       ['Patreon', links.patreon],
       ['SubscribeStar', links.subscribestar],
     ]);
-    await reiter(seite, 'About');
+    await reiter(seite, 'About and help');
     await expect(seite.locator('#ue-netz')).toBeVisible();
     await expect(seite.locator('#ue-pause')).toContainText('Pausing');
     expect(await seite.locator('#ue-links a').evaluateAll((as) => as.every((x) => x.getAttribute('rel')?.includes('noopener') && x.getAttribute('target') === '_blank'))).toBe(true);

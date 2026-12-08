@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { stimmungsWort } from '../../src/oberflaeche/gemeinsam.ts';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
+import { klickeSchalter } from './schalter-hilfe.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 150 s ueberschritten');
@@ -103,7 +104,7 @@ async function bis(beschreibung, fn, frist = 15_000) {
 const eigenschaft = (css, name) => driver.executeScript(`return document.querySelector(arguments[0])[arguments[1]]`, css, name);
 const text = async (css) => (await driver.executeScript(`return document.querySelector(arguments[0]).textContent.trim()`, css));
 
-// Phase 9 (Paket B, Fund 4): ohne Pack sind Adult sites, Mia’s control (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
+// Phase 9 (Paket B, Fund 4): ohne Pack sind Where I watch, Mia’s extras (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
 const oeffneZu = async () => {
   const frist = Date.now() + 15_000;
   for (;;) {
@@ -155,7 +156,9 @@ const markiert = (wahl) => driver.executeScript(`const k = document.querySelecto
 const REGLER = (wahl) => `#${wahl} input[type=range]`;
 // Preset-Karten: Klick aufs Label der Karte mit diesem Namen
 const stilWahl = (text) => wdKlick(By.xpath(`//div[@id='preset-karten']//label[.//strong[normalize-space(.)='${text}']]`));
-const strictKlick = () => wdKlick(By.xpath(`//label[.//input[@id='strict']]`));
+// Das Popup hat den Schalter noch als Kontrollkaestchen mit Label; die Einstellungsseite seit E9d als button[role=switch] (aria-checked, aria-disabled).
+const strictKlick = () => klickeSchalter(driver, '#strict'); // Popup: derselbe Baustein wie auf der Seite (Knopf mit role=switch)
+const strictKlickSeite = () => klickeSchalter(driver, '#strict');
 const tasten = async (css, key, n) => {
   const e = await driver.findElement(By.css(css));
   await e.sendKeys(...Array(n).fill(key));
@@ -165,6 +168,8 @@ const geklickt = (css) => driver.executeScript(`document.querySelector(arguments
 const gesperrt = (css) => driver.executeScript(`return document.querySelector(arguments[0])?.disabled ?? null`, css);
 const wertVon = (css) => driver.executeScript(`return document.querySelector(arguments[0]).value`, css);
 const geprueft = (css) => driver.executeScript(`return document.querySelector(arguments[0])?.checked ?? null`, css);
+const gesperrtSeite = (css) => driver.executeScript(`const e = document.querySelector(arguments[0]); return e ? e.getAttribute('aria-disabled') === 'true' : null`, css);
+const geprueftSeite = (css) => driver.executeScript(`const e = document.querySelector(arguments[0]); return e ? e.getAttribute('aria-checked') === 'true' : null`, css);
 
 // Neue Seite beobachten: Griffe vor dem Klick merken, danach den neuen Griff, seine Adresse lesen, schliessen, zurueckwechseln.
 async function neueSeiteNach(aktion) {
@@ -210,13 +215,18 @@ try {
   pruefe((await driver.getTitle()) === 'HYPNOMIA VEIL: Settings', 'Seitentitel "HYPNOMIA VEIL: Settings"');
   pruefe((await text('#status')).includes('On watch'), 'Status: On watch');
   pruefe((await text('#pause')) === 'Pause Mia', 'Pause-Knopf: Pause Mia');
-  // E4d1 (D1, D2): die Abschnitte stehen in sieben Reitern (Panels); Reihenfolge der Abschnitte ueber alle Panels.
+  // E4d1 (D1, D2): die Abschnitte stehen in acht Reitern (Panels); Reihenfolge der Abschnitte ueber alle Panels.
   const reihenfolge = await driver.executeScript(`return [...document.querySelectorAll('main [role=tabpanel] > section, main [role=tabpanel] > .gruppe')].map((s) => s.id)`);
-  // Phase 9 (Fund 4): ohne Pack steht die Pack-Karte im Reiter Pack and sound vor Sound; der Stil wohnt im eigenen Reiter Style.
-  const soll = ['abschnitt-stil', 'covering', 'erwachsen', 'kontrolle', 'stand', 'ton', 'ledger', 'ueber'];
+  // Phase 9 (Fund 4): E9d: acht Bereiche; Sound wohnt im Bereich Mia’s extras, die Pack-Karte im Bereich Mia Pack, die Ausnahmen und die Erwachsenenseiten im Bereich Where I watch.
+  const soll = ['uebersicht', 'abschnitt-stil', 'covering', 'kontrolle', 'ton', 'stand', 'ledger', 'ueber'];
   pruefe(JSON.stringify(reihenfolge) === JSON.stringify(soll), `Abschnitte in der Reihenfolge des Auftrags (${reihenfolge.length})`);
+  // Was die Liste frueher mit trug: die Abschnitte des Bereichs Where I watch (der Bereich ist ein div#wo, keine Gruppe) und die zwei Abschnitte von What I cover.
+  const woFolge = await driver.executeScript(`return [...document.querySelectorAll('#wo > section')].map((s) => s.id)`);
+  pruefe(JSON.stringify(woFolge) === JSON.stringify(['abschnitt-ausnahmen', 'erwachsen']), `Bereich Where I watch: Ausnahmen, dann Adult sites (${woFolge})`);
+  const abdeckFolge = await driver.executeScript(`return [...document.querySelectorAll('#covering > section')].map((s) => s.id)`);
+  pruefe(JSON.stringify(abdeckFolge) === JSON.stringify(['abschnitt-zonen', 'abschnitt-stimmung']), `Bereich What I cover: Zonen, dann Stimmung (${abdeckFolge})`);
   const links = await driver.executeScript(`return [...document.querySelectorAll('#sprung [role=tab]')].every((t) => !!document.getElementById(t.getAttribute('aria-controls'))) ? document.querySelectorAll('#sprung [role=tab]').length : -1`);
-  pruefe(links === 7, `Reiterleiste: ${links} Reiter, alle mit Panel`);
+  pruefe(links === 8, `Reiterleiste: ${links} Reiter, alle mit Panel`);
   pruefe((await driver.executeScript(`return document.querySelectorAll('#zonen-wahl .v-chip').length`)) === 10, '10 Zonen als Chips aufgebaut');
   pruefe((await driver.executeScript(`return document.querySelectorAll('#kleidung-frage [role=radio]').length`)) === 2, 'Kleidungsfrage mit zwei Antworten');
   pruefe((await driver.executeScript(`return ['#zonen', '[data-bedeckt]', 'input[data-zone]', '#stimmung', '#verweigern', '#freilegen', '#erw-an', '#ton-lautstaerke', 'input[name=stufe]'].filter((s) => document.querySelector(s)).length`)) === 0, 'F7: kein alter Schalter und kein altes Kaestchen im Dokument');
@@ -230,7 +240,7 @@ try {
   await bis('pause aus', async () => (await einst()).pause === false);
   pruefe(true, 'Pause-Knopf schreibt pause true und wieder false');
 
-  // ---- Stimmung (E4d2: Stufen mit Namen, Regler im Aufklapper "Exact value") ----
+  // ---- Stimmung (E4d2: Stufen mit Namen, Regler im Aufklapper "Fine-tune") ----
   await stufe('stimmung-wahl', 'Relaxed');
   await bis('schwelle 0.22 (Stufe)', async () => Math.abs((await einst()).schwelle - 0.22) < 1e-6);
   await stufe('stimmung-wahl', 'Suspicious');
@@ -279,9 +289,9 @@ try {
   pruefe(true, 'Preset: Blur, My face, black, words (mit Pack), Mosaic gespeichert');
 
   // ---- Strict ----
-  await strictKlick();
+  await strictKlickSeite();
   await bis('strict an', async () => (await einst()).strict === true);
-  await strictKlick();
+  await strictKlickSeite();
   await bis('strict aus', async () => (await einst()).strict === false);
   pruefe(true, 'Strict an und aus gespeichert');
 
@@ -332,12 +342,12 @@ try {
   await bis('pause an (2)', async () => (await einst()).pause === true);
   await stufe('stimmung-wahl', 'Relaxed');
   await bis('schwelle 0.22', async () => Math.abs((await einst()).schwelle - 0.22) < 1e-6);
-  await strictKlick();
+  await strictKlickSeite();
   await bis('strict an (2)', async () => (await einst()).strict === true);
   await zone('Mouth');
   await bis('mouth an', async () => (await einst()).zonen?.mouth?.an === true);
   await driver.switchTo().window(popup);
-  await bis('Popup zeigt Aenderungen', async () => (await text('#pause')) === 'Let Mia back in' && (await wertVon('#stimmung')) === '0.22' && (await geprueft('#strict')) && (await geprueft('#zonen input[data-zone="mouth"]')));
+  await bis('Popup zeigt Aenderungen', async () => (await text('#pause')) === 'Let Mia back in' && (await wertVon('#stimmung')) === '0.22' && (await geprueftSeite('#strict')) === true && (await geprueftSeite('#zonen [role=switch][data-zone="mouth"]')) === true);
   pruefe(true, 'Einstellungsseite aendert, das Popup zeigt Pause, Stimmung 0.22, Strict und Mund');
   await klick('#pause');
   await bis('pause aus (2)', async () => (await einst()).pause === false);
@@ -347,49 +357,49 @@ try {
   await strictKlick();
   await bis('strict aus (2)', async () => (await einst()).strict === false);
   await driver.switchTo().window(optionenSeite);
-  await bis('Seite zeigt Aenderungen', async () => (await text('#pause')) === 'Pause Mia' && (await text('#stimmung-wert')) === stimmungsWort(0.12) && !(await geprueft('#strict')));
+  await bis('Seite zeigt Aenderungen', async () => (await text('#pause')) === 'Pause Mia' && (await text('#stimmung-wert')) === stimmungsWort(0.12) && !(await geprueftSeite('#strict')));
   pruefe(true, 'Popup aendert, die Einstellungsseite zeigt Pause aus, Stimmung 0.12 und Strict aus');
 
   // ---- Adult sites: Gruppe Off, Tease, Hot, Explicit und zwei Schalter ----
   await entferne('pack');
   await driver.switchTo().window(optionenSeite);
-  const erwSchalter = (feld) => wdKlick(By.xpath(`//label[.//input[@id='${feld}']]`));
+  const erwSchalter = (feld) => klickeSchalter(driver, `#${feld}`);
   const erwSpeicher = async () => (await einst()).erwachsen ?? {};
   pruefe((await text('#erw-pack-hinweis')).includes('they’ll be ready'), 'Adult sites ohne Pack: Hinweis "ready"');
   pruefe(await sichtbar('#erw-stufe-wahl'), 'Gruppe der Erwachsenenseiten auch ohne Pack sichtbar');
-  pruefe((await markiert('erw-stufe-wahl')).includes('On') && (await geprueft('#erw-ersatz')) === false && (await geprueft('#erw-inhalt')) === true, 'Standard: On markiert (an), Replacement aus, Content an');
+  pruefe((await markiert('erw-stufe-wahl')).includes('On') && (await geprueftSeite('#erw-ersatz')) === false && (await geprueftSeite('#erw-inhalt')) === true, 'Standard: On markiert (an), Replacement aus, Content an');
   pruefe((await driver.executeScript(`return [...document.querySelectorAll('#erw-stufe-wahl [role=radio]')].map((k) => k.disabled).join()`)) === 'false,false,true,true,true', 'Ohne Pack (G1): Off und On waehlbar, die drei Stufen gesperrt');
   // ohne Pack: Off sperrt Full replacement, On gibt es frei, die Stufe bleibt stehen (Absicht von HEAD)
   await stufe('erw-stufe-wahl', 'Off');
   await bis('mode aus (ohne Pack)', async () => (await erwSpeicher()).an === false);
-  pruefe((await erwSpeicher()).stufe === 'hot' && (await gesperrt('#erw-ersatz')), 'Ohne Pack: Off schreibt nur an, die Stufe bleibt, Replacement gesperrt');
+  pruefe((await erwSpeicher()).stufe === 'hot' && (await gesperrtSeite('#erw-ersatz')), 'Ohne Pack: Off schreibt nur an, die Stufe bleibt, Replacement gesperrt');
   await stufe('erw-stufe-wahl', 'On');
   await bis('mode an (ohne Pack)', async () => (await erwSpeicher()).an === true);
-  pruefe((await erwSpeicher()).stufe === 'hot' && !(await gesperrt('#erw-ersatz')), 'Ohne Pack: On schreibt nur an, die Stufe bleibt, Replacement frei');
+  pruefe((await erwSpeicher()).stufe === 'hot' && !(await gesperrtSeite('#erw-ersatz')), 'Ohne Pack: On schreibt nur an, die Stufe bleibt, Replacement frei');
   await erwSchalter('erw-ersatz');
   await bis('ersatz an', async () => (await erwSpeicher()).komplettErsatz === true);
   await erwSchalter('erw-inhalt');
   await bis('inhalt aus', async () => (await erwSpeicher()).erkennenAmInhalt === false);
   await setze({ pack: packMit(['erwachsen:vorschau', 'erwachsen:ersatz']) });
   const popup2 = await oeffne('popup.html');
-  await bis('Popup erw gezeichnet', async () => (await geprueft('#erw-ersatz')) === true);
-  pruefe((await geprueft('#erw-inhalt')) === false, 'Popup zeigt Replacement an und Content aus wie die Seite');
+  await bis('Popup erw gezeichnet', async () => (await geprueftSeite('#erw-ersatz')) === true);
+  pruefe((await geprueftSeite('#erw-inhalt')) === false, 'Popup zeigt Replacement an und Content aus wie die Seite');
   await driver.switchTo().window(optionenSeite);
   await bis('Stufen frei', async () => (await driver.executeScript(`return [...document.querySelectorAll('#erw-stufe-wahl [role=radio]')].every((k) => !k.disabled)`)) === true);
   await stufe('erw-stufe-wahl', 'Off');
   await bis('mode aus', async () => (await erwSpeicher()).an === false);
   pruefe((await erwSpeicher()).stufe === 'hot', 'Off laesst die Stufe stehen');
-  await bis('ersatz gesperrt', async () => await gesperrt('#erw-ersatz'));
+  await bis('ersatz gesperrt', async () => await gesperrtSeite('#erw-ersatz'));
   await stufe('erw-stufe-wahl', 'Tease');
   await bis('mode an', async () => (await erwSpeicher()).an === true && (await erwSpeicher()).stufe === 'tease');
-  await bis('ersatz frei', async () => !(await gesperrt('#erw-ersatz')));
+  await bis('ersatz frei', async () => !(await gesperrtSeite('#erw-ersatz')));
   pruefe(true, 'Full replacement nur waehlbar, solange die Gruppe nicht auf Off steht');
   await driver.switchTo().window(popup2);
   await warte(700);
-  await wdKlick(By.xpath(`//label[.//input[@id='erw-inhalt']]`));
+  await klickeSchalter(driver, '#erw-inhalt'); // Popup: Schalter-Baustein button#erw-inhalt[role=switch]
   await bis('inhalt an (Popup)', async () => (await erwSpeicher()).erkennenAmInhalt === true);
   await driver.switchTo().window(optionenSeite);
-  await bis('Seite zeigt Content an', async () => (await geprueft('#erw-inhalt')) === true);
+  await bis('Seite zeigt Content an', async () => (await geprueftSeite('#erw-inhalt')) === true);
   pruefe(true, 'Popup aendert Content, die Seite folgt');
 
   // ---- Pack-Sperre vor dem Einstieg ----
@@ -457,7 +467,13 @@ try {
      f.onload = () => setTimeout(() => {
        const d = f.contentDocument;
        d.getElementById('kon-zeit-neu').click();
-       setTimeout(() => fertig({ breite: d.documentElement.scrollWidth, fenster: d.documentElement.clientWidth, liste: d.querySelectorAll('#ausnahmen-liste li').length }), 400);
+       // Standardbereich ist Overview: die Bereiche mit den Ausnahmen und den Zeiten werden im Rahmen geoeffnet und dort gemessen (der groesste Wert zaehlt)
+       const oeffne = (id) => { const p = d.getElementById(id).closest('[role=tabpanel]'); d.getElementById(p.getAttribute('aria-labelledby')).click(); return d.documentElement.scrollWidth; };
+       let breite = oeffne('ausnahmen-liste');
+       setTimeout(() => {
+         breite = Math.max(breite, oeffne('kon-zeit-neu'));
+         setTimeout(() => fertig({ breite: Math.max(breite, d.documentElement.scrollWidth), fenster: d.documentElement.clientWidth, liste: d.querySelectorAll('#ausnahmen-liste li').length }), 400);
+       }, 300);
      }, 500);
      document.body.append(f);`,
   );

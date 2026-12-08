@@ -108,7 +108,7 @@ async function oeffneSeite(l: Lauf, stoerung: Stoerung | null = null): Promise<P
   }
   await s.setViewportSize({ width: 1400, height: 1500 });
   await s.goto(`chrome-extension://${l.id}/options.html`);
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   await expect(s.locator('#preset-karten input').first()).toBeAttached();
   return s;
 }

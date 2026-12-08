@@ -128,7 +128,7 @@ async function stand(stoerung = null) {
   await setze({ einstellungen: { version: 1, preset: 'mosaik', zonen: GESICHT_AN } });
   await driver.navigate().refresh();
   await bis('Seite bereit', async () => js(`return !!document.querySelector('#preset-karten input')`));
-  await js(`const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.textContent === 'Cover style'); if (t && t.getAttribute('aria-selected') !== 'true') t.click();`);
+  await js(`const t = [...document.querySelectorAll('[role=tab]')].find((e) => e.textContent === 'Look'); if (t && t.getAttribute('aria-selected') !== 'true') t.click();`);
   await bis('Vorschau bereit', async () => { const h = await haken(); return h && h.angefordert; }, 60_000);
   if (stoerung) {
     // Abruf der Kostprobe umlenken (Netzfehler oder Muell statt eines Bilds); vor dem ersten Tipp auf die Schau

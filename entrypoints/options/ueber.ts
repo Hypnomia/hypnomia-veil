@@ -1,4 +1,4 @@
-// Einstellungsseite, Abschnitt "About" (Auftrag V, PHASE-6-AUFTRAEGE-SESSION-11.md Abschnitt 6): Version und Baudatum, Stand des Updates
+// Einstellungsseite, Bereich "About and help" (Auftrag V, PHASE-6-AUFTRAEGE-SESSION-11.md Abschnitt 6): Version und Baudatum, Stand des Updates
 // (Chrome: neueste Version mit Anleitung in vier Schritten; Firefox: "Firefox keeps me up to date by itself."), "Check now", Links der Marke.
 // Alle Texte nur per textContent; Links nur aus data/links.json und RELEASE_URL.
 import './ueber.css';
@@ -6,6 +6,7 @@ import links from '../../data/links.json';
 import type { AntwortVersion } from '../../src/nachrichten';
 import { RELEASE_URL } from '../../src/version/vertrag';
 import { hilfeAdresse, type HilfeAnker } from '../../src/hilfe/anker';
+import { NAME_UEBER } from '../../src/oberflaeche/gemeinsam';
 
 const abschnitt = document.getElementById('ueber');
 
@@ -26,7 +27,7 @@ function link(text: string, ziel: string): HTMLAnchorElement {
 
 // Saetze (Entwuerfe, Texter liest gegen).
 export const UEBER_TEXTE = {
-  titel: 'About and help',
+  titel: NAME_UEBER,
   mehr: 'More from me: pausing, help pages',
   hilfeAlle: 'All help pages',
   hilfeThemen: [
@@ -60,8 +61,13 @@ function neueVersion(neueste: string): string {
 }
 
 if (abschnitt) {
-  const titel = neu('h2', UEBER_TEXTE.titel);
+  // E9d: der Titel ist der Titel des Bereichs: das h1.titel im Kopf des Panels (`div.tafel-kopf`, Geruest der Seite) traegt hier die Kennung `ueber-titel`, auf die
+  // Tests und aria-labelledby zeigen. Ohne Kopf im Panel steht ein eigenes h1 als erstes Kind des Abschnitts.
+  const kopf = document.querySelector<HTMLElement>('#panel-ueber .tafel-kopf');
+  const titel = document.getElementById('ueber-titel') ?? kopf?.querySelector<HTMLElement>('h1.titel') ?? neu('h1', undefined, 'titel');
   titel.id = 'ueber-titel';
+  titel.textContent = UEBER_TEXTE.titel;
+  if (!titel.parentElement && kopf) kopf.prepend(titel);
   const zeileVersion = neu('p');
   const version = neu('span');
   version.id = 'ue-version';
@@ -130,7 +136,7 @@ if (abschnitt) {
   mehr.append(mehrTitel, pause, hilfeListe);
 
   // Das Interview (#abschnitt-interview, index.html) bleibt als letztes Kind stehen; grund-pack.ts blendet es nach dem Einstieg ein.
-  abschnitt.prepend(titel, zeile, stand, anleitung, netz, linkListe, mehr);
+  abschnitt.prepend(...(titel.parentElement ? [] : [titel]), zeile, stand, anleitung, netz, linkListe, mehr);
 
   // Firefox 128 kennt runtime.requestUpdateCheck nicht: dann gibt es keinen Knopf, nur den Status-Satz.
   const kannPruefen = !import.meta.env.FIREFOX || typeof (browser.runtime as unknown as { requestUpdateCheck?: unknown }).requestUpdateCheck === 'function';

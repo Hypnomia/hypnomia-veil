@@ -1,6 +1,6 @@
-// Firefox-Test Phase 5, Vertrag Session 9: Einstellungsseite, Abschnitt "Mia’s control" (Schalter, Auswahl, Minuten mit Grenzen, Warnung).
+// Firefox-Test Phase 5, Vertrag Session 9: Einstellungsseite, Bereich "Mia’s extras" (Schalter, Auswahl, Minuten mit Grenzen, Warnung).
 // Hilfsfunktionen wie tests/firefox/oberflaeche-erwachsen.test.mjs.
-import { Builder, By } from 'selenium-webdriver';
+import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
 import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
+import { schalterAn } from './schalter-hilfe.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 150 s ueberschritten');
@@ -102,7 +103,7 @@ async function bis(beschreibung, fn, frist = 15_000) {
 const eigenschaft = (css, name) => driver.executeScript(`return document.querySelector(arguments[0])[arguments[1]]`, css, name);
 const text = async (css) => (await driver.executeScript(`return document.querySelector(arguments[0]).textContent.trim()`, css));
 
-// Phase 9 (Paket B, Fund 4): ohne Pack sind Adult sites, Mia’s control (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
+// Phase 9 (Paket B, Fund 4): ohne Pack sind Where I watch, Mia’s extras (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
 const oeffneZu = async () => {
   const frist = Date.now() + 15_000;
   for (;;) {
@@ -145,15 +146,21 @@ try {
   await oeffne('options.html');
   await oeffneZu();
   await bis('Abschnitt gezeichnet', async () => (await text('#kon-pack-hinweis')).length > 0);
-  pruefe((await text('#kon-titel')) === 'Mia’s control', 'Ueberschrift "Mia’s control"');
+  pruefe((await text('#kon-titel')) === 'Mia’s extras', 'Ueberschrift "Mia’s extras"');
   pruefe((await text('#kon-pack-hinweis')).includes('Mia Pack'), 'ohne Pack Hinweis nennt das Pack');
-  pruefe((await eigenschaft('#kon-werbung', 'checked')) === false, 'Werbung standardmaessig aus (Opt-in, Entscheidung 179)');
+  pruefe((await schalterAn(driver, '#kon-werbung')) === false, 'Werbung standardmaessig aus (Opt-in, Entscheidung 179)');
   pruefe((await eigenschaft('#kon-blitz', 'value')) === 'selten', 'Blitzwoerter standardmaessig selten');
   await oeffneReiterFuer(driver, '#kon-blitz');
-  // Phase 11 E4a (Regel O6): Auswahlfeld nach der gemeinsamen Regel (kein Browser-Standard, Pfeil 16 px vom Rand, Text nie unter dem Pfeil).
-  const auswahl = await driver.executeScript(`const c = getComputedStyle(document.querySelector('#kon-blitz')); return { app: c.appearance, pr: parseFloat(c.paddingRight), pos: c.backgroundPosition, rad: c.borderTopLeftRadius, h: document.querySelector('#kon-blitz').getBoundingClientRect().height };`);
-  pruefe(auswahl.app === 'none' && auswahl.pr >= 44 && /16px/.test(auswahl.pos) && auswahl.rad === '12px' && auswahl.h >= 40, `Auswahlfeld nach Regel O6 (${JSON.stringify(auswahl)})`);
-  pruefe((await eigenschaft('#kon-leerlauf', 'checked')) === true, 'Spirale standardmaessig an');
+  // Phase 11 E4a (Regel O6), E9d (Nachtrag): das Auswahlfeld ist ein Baustein (div.v-auswahl > select.v-auswahl-feld): kein Browser-Standard, der Pfeil ein Rand-Winkel im ::after des Umschlags
+  // (Abstand = margin-right, Breite = width), Text nie unter dem Pfeil, Ecke aus dem Wert --v-ecke-steuer (nicht mehr 12 px), sichtbarer Fokusrahmen (wie tests/chromium/optik-auswahl.spec.ts).
+  const auswahl = await driver.executeScript(`const s = document.querySelector('#kon-blitz'); const c = getComputedStyle(s); const um = s.parentElement; const nach = um.classList.contains('v-auswahl') ? getComputedStyle(um, '::after') : null;
+    return { app: c.appearance, pr: parseFloat(c.paddingRight) + parseFloat(c.borderRightWidth), rad: c.borderTopLeftRadius, ecke: getComputedStyle(document.documentElement).getPropertyValue('--v-ecke-steuer').trim(), umschlag: !!nach, abstand: nach ? parseFloat(nach.marginRight) : NaN, breite: nach ? parseFloat(nach.width) : NaN, h: s.getBoundingClientRect().height };`);
+  pruefe(auswahl.app === 'none' && auswahl.umschlag && auswahl.abstand >= 12 && auswahl.pr >= auswahl.abstand + auswahl.breite + 8 && auswahl.rad === auswahl.ecke && auswahl.ecke !== '' && auswahl.h >= 44, `Auswahlfeld nach Regel O6 und Rose (${JSON.stringify(auswahl)})`);
+  await driver.executeScript(`document.querySelector('#kon-blitz').focus()`);
+  await driver.actions().keyDown(Key.SHIFT).sendKeys(Key.TAB).keyUp(Key.SHIFT).sendKeys(Key.TAB).perform();
+  const fokus = await driver.executeScript(`const e = document.activeElement; const c = getComputedStyle(e); return { id: e.id, rahmen: c.outlineStyle + ' ' + c.outlineWidth };`);
+  pruefe(fokus.id === 'kon-blitz' && /solid 2px/.test(fokus.rahmen), `Auswahlfeld: sichtbarer Fokusrahmen (${JSON.stringify(fokus)})`);
+  pruefe((await schalterAn(driver, '#kon-leerlauf')) === true, 'Spirale standardmaessig an');
   pruefe((await eigenschaft('#kon-minuten', 'value')) === '2', 'Spirale nach 2 Minuten');
 
   await klick('#kon-werbung');
@@ -191,9 +198,9 @@ try {
 
   // Session 10: Tab-Titel, Zeiger, Meldungen, Besuche (Standard aus), strenge Zeiten.
   const k = async () => (await einst()).kontrolle ?? {};
-  pruefe((await eigenschaft('#kon-tabtitel', 'checked')) === true, 'Tab-Titel ab Werk an');
+  pruefe((await schalterAn(driver, '#kon-tabtitel')) === true, 'Tab-Titel ab Werk an');
   pruefe((await eigenschaft('#kon-cursor', 'value')) === 'spirale', 'Zeiger ab Werk Spirale');
-  pruefe((await eigenschaft('#kon-besuche', 'checked')) === false, 'Besuche ab Werk aus');
+  pruefe((await schalterAn(driver, '#kon-besuche')) === false, 'Besuche ab Werk aus');
   await klick('#kon-tabtitel');
   await bis('tabtitel aus', async () => (await k()).tabtitel === false);
   await waehle('#kon-cursor', 'herz');

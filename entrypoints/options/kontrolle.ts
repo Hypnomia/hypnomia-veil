@@ -1,8 +1,10 @@
-// Einstellungsseite, Abschnitt "Mia’s control" (Phase 5, Vertrag Session 9, Orchestrator). Schalter fuer Werbe-Tausch, Blitzwoerter und
+// Einstellungsseite, Abschnitt "Mia’s extras" (Phase 5, Vertrag Session 9, Orchestrator). Schalter fuer Werbe-Tausch, Blitzwoerter und
 // Leerlauf-Spirale; wie der Abschnitt "Adult sites" auch ohne Pack einstellbar (wirkt erst mit Pack und Freischaltung). Die Warnung vor
 // Fotosensibilitaet erscheint, solange sie weder im Quiz noch auf der Spirale noch hier bestaetigt wurde.
-import { NAME_PACK_TON } from '../../src/oberflaeche/gemeinsam';
+import { NAME_PACK } from '../../src/oberflaeche/gemeinsam';
 import { speichere, zeigeSpeicherFehler } from './grund-speichern';
+import { haengeSchalter } from './schalter-ort';
+import { baueAuswahl } from '../../src/oberflaeche/bausteine/bausteine';
 import {
   BLITZ_HAEUFIGKEITEN,
   CURSOR_ARTEN,
@@ -27,18 +29,25 @@ function el<T extends HTMLElement>(id: string): T {
 }
 
 const hinweis = el<HTMLParagraphElement>('kon-pack-hinweis');
-const werbung = el<HTMLInputElement>('kon-werbung');
-const blitz = el<HTMLSelectElement>('kon-blitz');
-const leerlauf = el<HTMLInputElement>('kon-leerlauf');
+// E9d: die zwei Auswahlfelder sind Baustein-Felder (`baueAuswahl`, Regel O6). Kennung, Werte und Beschriftung kommen aus dem Feld der Seite (index.html), das hier
+// ersetzt wird; `change` speichert wie bisher (die Horcher haengen unten am Feld).
+function baueAuswahlStattFeld(id: string): HTMLSelectElement {
+  const alt = el<HTMLSelectElement>(id);
+  const zeile = alt.closest<HTMLElement>('.regel');
+  if (!zeile) return alt;
+  const titel = zeile.querySelector('label')?.textContent ?? '';
+  const h = baueAuswahl({ titel, optionen: [...alt.options].map((o) => ({ wert: o.value, text: o.textContent ?? '' })), wert: alt.value });
+  h.auswahl.id = id;
+  zeile.replaceChildren(h.element);
+  return h.auswahl;
+}
+const blitz = baueAuswahlStattFeld('kon-blitz');
 const minuten = el<HTMLInputElement>('kon-minuten');
 const minutenZeile = el<HTMLDivElement>('kon-minuten-zeile');
 const warnung = el<HTMLDivElement>('kon-warnung');
 const warnungOk = el<HTMLButtonElement>('kon-warnung-ok');
 // Session 10
-const tabtitel = el<HTMLInputElement>('kon-tabtitel');
-const cursor = el<HTMLSelectElement>('kon-cursor');
-const meldungen = el<HTMLInputElement>('kon-meldungen');
-const besuche = el<HTMLInputElement>('kon-besuche');
+const cursor = baueAuswahlStattFeld('kon-cursor');
 const zeitenListe = el<HTMLDivElement>('kon-zeiten');
 const zeitNeu = el<HTMLButtonElement>('kon-zeit-neu');
 
@@ -55,6 +64,47 @@ const TAGE: readonly { wert: number; name: string }[] = [
 // Neues Fenster: jeden Tag 21:00 bis 23:00 (die Person stellt es danach ein).
 const NEUE_ZEIT: StrengeZeit = { tage: [0, 1, 2, 3, 4, 5, 6], von: 21 * 60, bis: 23 * 60 };
 
+// E9d: die fuenf Schalter mit dem Baustein `haengeSchalter` an den Plaetzen `<kennung>-zeile` aus index.html. Titel und Hinweis sind die Texte von heute.
+// Der Baustein stellt den Schalter beim Druck selbst um; bei einem Speicherfehler setzt `sp` ihn auf den gespeicherten Stand zurueck (Fund 26).
+const SCHALTER_TEXTE = {
+  werbung: { titel: 'My ads', hinweis: 'Ad spaces on any site show my ads instead, always labeled as Mia’s ads.' },
+  leerlauf: { titel: 'Idle spiral', hinweis: 'Sit still too long and my spiral comes. Any move or key ends it.' },
+  tabtitel: { titel: 'My tab titles', hinweis: 'Leave a tab and I rename it. Come back and its own title returns.' },
+  meldungen: { titel: 'My little notes', hinweis: 'I leave a note when something happens. At most one note every 10 minutes.' },
+  besuche: { titel: 'Visits', hinweis: 'One of my pages in a new tab, at most every 2 hours. Never while you type or in full screen.' },
+} as const;
+const werbung = haengeSchalter('kon-werbung', {
+  ...SCHALTER_TEXTE.werbung,
+  beiAenderung: (wert) => {
+    // Wer den Schalter selbst bedient, hat geantwortet: die Frage verschwindet.
+    void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, werbung: wert, werbungGefragt: true } }), sp);
+  },
+});
+const leerlauf = haengeSchalter('kon-leerlauf', {
+  ...SCHALTER_TEXTE.leerlauf,
+  beiAenderung: (wert) => {
+    void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, leerlauf: wert } }), sp);
+  },
+});
+const tabtitel = haengeSchalter('kon-tabtitel', {
+  ...SCHALTER_TEXTE.tabtitel,
+  beiAenderung: (wert) => {
+    void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, tabtitel: wert } }), sp);
+  },
+});
+const meldungen = haengeSchalter('kon-meldungen', {
+  ...SCHALTER_TEXTE.meldungen,
+  beiAenderung: (wert) => {
+    void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, meldungen: wert } }), sp);
+  },
+});
+const besuche = haengeSchalter('kon-besuche', {
+  ...SCHALTER_TEXTE.besuche,
+  beiAenderung: (wert) => {
+    void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, besuche: wert } }), sp);
+  },
+});
+
 minuten.min = String(LEERLAUF_MIN_MINUTEN);
 minuten.max = String(LEERLAUF_MAX_MINUTEN);
 
@@ -62,15 +112,15 @@ let zuletzt: Einstellungen | null = null;
 // `erzwingen`: auch das Feld mit Fokus neu zeichnen (nach dem eigenen Speichern, damit die Anzeige den gespeicherten Wert zeigt).
 function zeichne(e: Einstellungen, erzwingen = false): void {
   zuletzt = e;
-  werbung.checked = e.kontrolle.werbung;
+  werbung.setze(e.kontrolle.werbung);
   if (erzwingen || document.activeElement !== blitz) blitz.value = e.kontrolle.blitz;
-  leerlauf.checked = e.kontrolle.leerlauf;
+  leerlauf.setze(e.kontrolle.leerlauf);
   if (erzwingen || document.activeElement !== minuten) minuten.value = String(e.kontrolle.leerlaufMinuten);
   minutenZeile.hidden = !e.kontrolle.leerlauf;
-  tabtitel.checked = e.kontrolle.tabtitel;
+  tabtitel.setze(e.kontrolle.tabtitel);
   if (erzwingen || document.activeElement !== cursor) cursor.value = e.kontrolle.cursor;
-  meldungen.checked = e.kontrolle.meldungen;
-  besuche.checked = e.kontrolle.besuche;
+  meldungen.setze(e.kontrolle.meldungen);
+  besuche.setze(e.kontrolle.besuche);
   // Die Liste nur neu bauen, wenn niemand gerade darin arbeitet (sonst verliert ein Zeitfeld den Fokus mitten in der Eingabe).
   if (erzwingen || !zeitenListe.contains(document.activeElement)) zeichneZeiten(e.kontrolle.zeiten);
 }
@@ -159,11 +209,11 @@ function zeichnePack(pack: PackKurz | null): void {
     (f) => !istFreigeschaltet(pack, f),
   );
   hinweis.textContent = teilweise
-    ? `Some of this needs a newer Mia Pack: add it under ${NAME_PACK_TON}. Pause Mia stops it all.`
+    ? `Some of this needs a newer Mia Pack: add it under ${NAME_PACK}. Pause Mia stops it all.`
     : mit
     ? 'I run all of this. You pick how much, and Pause Mia stops it all.'
     : pack
-      ? `This part needs a newer Mia Pack than yours. Add it under ${NAME_PACK_TON} to unlock it.`
+      ? `This part needs a newer Mia Pack than yours. Add it under ${NAME_PACK} to unlock it.`
       : 'Everything below Calm mode needs the Mia Pack. Set it now and it’ll be ready.';
 }
 
@@ -180,19 +230,10 @@ async function zeichneWarnung(): Promise<void> {
 function sp(e: Einstellungen): void {
   zeichne(e, true);
 }
-werbung.addEventListener('change', () => {
-  const wert = werbung.checked;
-  // Wer den Schalter selbst bedient, hat geantwortet: die Frage verschwindet.
-  void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, werbung: wert, werbungGefragt: true } }), sp);
-});
 blitz.addEventListener('change', () => {
   const wert = blitz.value as BlitzHaeufigkeit;
   if (!(BLITZ_HAEUFIGKEITEN as readonly string[]).includes(wert)) return;
   void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, blitz: wert } }), sp);
-});
-leerlauf.addEventListener('change', () => {
-  const wert = leerlauf.checked;
-  void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, leerlauf: wert } }), sp);
 });
 minuten.addEventListener('change', () => {
   const roh = minuten.value.trim();
@@ -208,22 +249,10 @@ minuten.addEventListener('change', () => {
 });
 // Nach dem Verlassen eines Feldes den gespeicherten Stand zeigen (Aenderungen aus anderen Fenstern, die waehrend des Fokus kamen).
 for (const feld of [blitz, minuten, cursor]) feld.addEventListener('blur', () => zuletzt && zeichne(zuletzt, true));
-tabtitel.addEventListener('change', () => {
-  const wert = tabtitel.checked;
-  void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, tabtitel: wert } }), sp);
-});
 cursor.addEventListener('change', () => {
   const wert = cursor.value as CursorArt;
   if (!(CURSOR_ARTEN as readonly string[]).includes(wert)) return;
   void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, cursor: wert } }), sp);
-});
-meldungen.addEventListener('change', () => {
-  const wert = meldungen.checked;
-  void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, meldungen: wert } }), sp);
-});
-besuche.addEventListener('change', () => {
-  const wert = besuche.checked;
-  void speichere((alt) => ({ kontrolle: { ...alt.kontrolle, besuche: wert } }), sp);
 });
 // Eine Zeile speichern: nur, wenn sie im Speicher noch so aussieht wie gezeichnet; sonst nichts aendern und neu zeichnen. Der letzte Tag
 // laesst sich nicht abwaehlen (ohne Tag gilt der alte Stand).

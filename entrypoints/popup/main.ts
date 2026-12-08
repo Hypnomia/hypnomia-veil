@@ -1,5 +1,7 @@
 // Popup: Statuszeile, Pause, Schwelle ("Mia's mood"), Stil, Strict, Zonen und Ausnahme fuer den aktuellen Host.
 // Alle Einstellungen laufen ueber src/einstellungen.ts (storage.local); der Schleier reagiert ueber storage.onChanged.
+import './design'; // zuerst: setzt die Lage (data-handy), bevor etwas gezeichnet wird
+import '../../src/oberflaeche/design/presets-rose.css';
 import { fensterNachVorn } from '../../src/fenster';
 import { passtAusnahme } from '../../scripts/ausnahmen-muster.mjs';
 import {
@@ -22,8 +24,32 @@ import { STEIGERUNG_SCHLUESSEL, anzeigeStufe, vervollstaendigeStand, type Steige
 import { STUFEN_TEXT, formatiereRest, hatErwachsenFunktionen, posePopup, waehleSatz } from '../../src/oberflaeche/erwachsen';
 import { zeigeChibi } from '../../src/oberflaeche/chibi-platz';
 import * as T from './texte';
-import { FEHLER_SPEICHERN, NAME_STRENG, STUFE_TEXT, ZONEN_NAMEN, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
-import { abdeckungStand, popupStufe } from '../../src/oberflaeche/abdeckung';
+import {
+  FEHLER_SPEICHERN,
+  NAME_ERSATZ,
+  NAME_ERWACHSEN,
+  NAME_GRIFF,
+  NAME_HITZE,
+  NAME_STIL,
+  NAME_STIMMUNG,
+  NAME_STRENG,
+  NAME_STRICT,
+  NAME_WO,
+  NAME_ZONEN,
+  STUFE_TEXT,
+  VIDEO_WAHL_GANZ,
+  VIDEO_WAHL_ZONEN,
+  ZONEN_NAMEN,
+  stimmungsWort,
+} from '../../src/oberflaeche/gemeinsam';
+import { STIMMUNG_HINWEIS } from '../../src/oberflaeche/bedienung-texte';
+import { TEXT as EINSTIEG_TEXT } from '../../src/einstieg/texte';
+import { abdeckungStand, griffVollSatz, popupStufe } from '../../src/oberflaeche/abdeckung';
+import { baueAuswahl, baueSchalter, type SchalterHandle } from '../../src/oberflaeche/bausteine/bausteine';
+import { markiereRadios, radioTastatur } from '../../src/oberflaeche/bausteine/dom';
+import { baueZeichen, baueZustand } from '../../src/oberflaeche/bausteine/rose';
+import { haengeSchalter } from './schalter-ort';
+import { zeichnePackOrt } from './pack-ort';
 import type { Texte } from '../../src/quiz/vertrag';
 import { PACK_SPEICHER_SCHLUESSEL, istFreigeschaltet, ladePackKurz, type PackKurz } from '../../src/pack/vertrag';
 import { presetDef, wahlBleibt } from '../../src/preset-def';
@@ -34,7 +60,6 @@ import { popupStilText, zonenHinweis } from '../../src/oberflaeche/preset-texte'
 import './einstieg-hinweis';
 import './version-hinweis';
 import './ledger-kurz';
-import './design';
 import './werbung-frage';
 import { aufEigenerListe, aufStandardListe, leseSeite, musterFuerSeite, zeichneDieseSeite } from './diese-seite';
 import { hilfeAdresse } from '../../src/hilfe/anker';
@@ -50,25 +75,25 @@ function el<T extends HTMLElement>(id: string): T {
 
 const statusZeile = el<HTMLParagraphElement>('status');
 const pauseKnopf = el<HTMLButtonElement>('pause');
+const pauseText = el<HTMLSpanElement>('pause-text');
 const stimmung = el<HTMLInputElement>('stimmung');
 const stimmungWert = el<HTMLOutputElement>('stimmung-wert');
-const strict = el<HTMLInputElement>('strict');
 const zonenListe = el<HTMLUListElement>('zonen');
 const ausnahmeKnopf = el<HTMLButtonElement>('ausnahme');
 const pauseZeile = el<HTMLParagraphElement>('pause-zeile');
-const pauseKuerzel = el<HTMLParagraphElement>('pause-kuerzel');
+const pauseKuerzel = el<HTMLElement>('pause-kuerzel');
 const abdeckungKurz = el<HTMLParagraphElement>('abdeckung-kurz');
 const aendernKnopf = el<HTMLButtonElement>('aendern');
 const gruppe = el<HTMLDivElement>('abdeckung-gruppe');
 const heiss = el<HTMLDivElement>('heiss');
-const heissFelder = [...document.querySelectorAll<HTMLInputElement>('input[name="stufe"]')];
+const heissGruppe = document.querySelector<HTMLDivElement>('#heiss .wahl')!;
 const gripSatz = el<HTMLParagraphElement>('grip-satz');
+const gripVoll = el<HTMLParagraphElement>('grip-voll');
 const packHinweis_ = el<HTMLParagraphElement>('pack-hinweis');
 const zonenHinweisZeile = el<HTMLParagraphElement>('zonen-hinweis');
 const presetBild = el<HTMLSpanElement>('preset-bild');
 const presetName = el<HTMLElement>('preset-name');
 const presetAendern = el<HTMLButtonElement>('preset-aendern');
-const videoSchalter = document.getElementById('video-zonen') as HTMLInputElement;
 const videoLangsam = document.getElementById('video-langsam') as HTMLParagraphElement;
 
 // Hinweis, wenn ein Video wegen Langsamkeit ganz verdeckt wurde (die Seite schreibt `videoLangsamUm`, hoechstens eine Minute alt).
@@ -85,14 +110,98 @@ const fehlerZeile = el<HTMLParagraphElement>('fehler');
 el<HTMLSpanElement>('ende-links').textContent = T.REGLER_ENDE_LINKS;
 el<HTMLSpanElement>('ende-rechts').textContent = T.REGLER_ENDE_RECHTS;
 
-const erwAn = el<HTMLInputElement>('erw-an');
-const erwErsatz = el<HTMLInputElement>('erw-ersatz');
-const erwErsatzZeile = el<HTMLLabelElement>('erw-ersatz-zeile');
-const erwInhalt = el<HTMLInputElement>('erw-inhalt');
+// Namen und feste Saetze: nur aus gemeinsam.ts, bedienung-texte.ts und texte.ts (Etappe 9, ein Name je Sache).
+const haupt = document.querySelector<HTMLElement>('main')!;
+el('stil-titel').textContent = NAME_STIL;
+el('stimmung-titel').textContent = NAME_STIMMUNG;
+el('stimmung-hinweis').textContent = STIMMUNG_HINWEIS;
+el('zonen-titel').textContent = NAME_ZONEN;
+el('zonen-unter-hinweis').textContent = T.ZONEN_UNTER_HINWEIS;
+el('wo-etikett').textContent = NAME_WO;
+el('erwachsen-titel').textContent = NAME_ERWACHSEN;
+el('heiss-titel').textContent = NAME_HITZE;
+el('grip-titel').textContent = NAME_GRIFF;
+// Zeichen an den Knoepfen (Zeichen aus dem einen Satz der Bausteine, kein eigenes SVG)
+el('hilfe').append(baueZeichen('info'));
+el('grip-hilfe').append(baueZeichen('info'));
+el('preset-aendern').setAttribute('aria-label', T.AENDERN_STIL_LABEL);
+// Der Zustand ueber der Blase: "Mia is on" mit dem Zeichen auge, bei Pause "Mia is paused" mit dem Zeichen pause.
+// Vor dem ersten Zeichnen zeigt der Zustand nichts (kein fester "Mia is on"); erst nach dem Lesen der Einstellungen.
+const zustand = baueZustand({ stand: 'an', text: '' });
+zustand.wurzel.id = 'mia-zustand';
+zustand.wurzel.hidden = true;
+el('mia-zustand-ort').replaceWith(zustand.wurzel);
+
+// Schalter: der eine Baustein `baueSchalter`, die Kennung des frueheren Kaestchens sitzt am Knopf. Der Schreibweg steht unten und bleibt wie er war.
+const strict = haengeSchalter('strict', {
+  titel: NAME_STRICT,
+  hinweis: EINSTIEG_TEXT.strictText,
+  beiAenderung: (wert) => void aendere(() => ({ strict: wert })),
+});
+const erwAnOrt = el<HTMLElement>('erw-an-zeile');
+const erwAn = haengeSchalter('erw-an', {
+  titel: NAME_ERWACHSEN,
+  hinweis: T.ERW_AN_HINWEIS,
+  // Der Wert wird beim Ereignis festgehalten (nicht erst in der Schreibkette gelesen): schnelle Folgeklicks ueberholen sich nicht.
+  beiAenderung: (wert) => void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, an: wert } })),
+});
+const erwErsatzZeile = el<HTMLElement>('erw-ersatz-zeile');
+const erwErsatz = haengeSchalter('erw-ersatz', {
+  titel: NAME_ERSATZ,
+  hinweis: T.ERSATZ_HINWEIS,
+  beiAenderung: (wert) => void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, komplettErsatz: wert } })),
+});
+const erwInhalt = haengeSchalter('erw-inhalt', {
+  titel: T.ERW_INHALT_TITEL,
+  hinweis: T.ERW_INHALT_HINWEIS,
+  beiAenderung: (wert) => void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, erkennenAmInhalt: wert } })),
+});
+// Videos: eine Auswahl mit zwei benannten Zustaenden (gespeichert wie heute `video: 'zonen' | 'ganz'`).
+const videoWahl = baueAuswahl({
+  titel: T.VIDEO_AUSWAHL_TITEL,
+  hinweis: T.VIDEO_HINWEIS,
+  optionen: [
+    { wert: 'zonen', text: VIDEO_WAHL_ZONEN },
+    { wert: 'ganz', text: VIDEO_WAHL_GANZ },
+  ],
+  wert: 'zonen',
+  beiAenderung: (wert) => {
+    const video: VideoModus = wert === 'zonen' ? 'zonen' : 'ganz';
+    void aendere(() => ({ video }));
+  },
+});
+videoWahl.auswahl.id = 'video-zonen';
+// Vor dem Lesen der Einstellungen gesperrt und ohne gewaehlten Wert (nie mit "zonen" vorbelegt); erst zeichne() setzt den wahren Wert.
+videoWahl.auswahl.disabled = true;
+videoWahl.auswahl.selectedIndex = -1;
+el('video-zeile').replaceChildren(videoWahl.element);
+// "How hot I get": drei gleich breite Wahlflaechen (Baustein-Klasse v-wahl-karte), gewaehlt mit Rand in der Akzentfarbe.
+const heissKnoepfe = T.HEISS_WAHL.map(([wert, text]) => {
+  const k = document.createElement('button');
+  k.type = 'button';
+  k.className = 'v-wahl-karte';
+  k.setAttribute('role', 'radio');
+  k.dataset.wert = wert;
+  const titel = document.createElement('strong');
+  titel.className = 'v-wahl-titel';
+  titel.textContent = text;
+  const haken = document.createElement('span');
+  haken.className = 'v-haken';
+  haken.setAttribute('aria-hidden', 'true');
+  k.append(titel, haken);
+  return k;
+});
+heissGruppe.append(...heissKnoepfe);
+radioTastatur(heissGruppe);
+markiereRadios(heissKnoepfe, null);
+const griffMarken = [...document.querySelectorAll<HTMLElement>('.griff-stufen > span')];
 const erwSchalter = el<HTMLDivElement>('erwachsen-schalter');
 const erwMehr = el<HTMLElement>('erwachsen-mehr');
+erwMehr.setAttribute('aria-label', NAME_ERSATZ);
 const erwHinweis = el<HTMLParagraphElement>('erwachsen-hinweis');
 const erwPackLink = el<HTMLButtonElement>('erwachsen-pack-link');
+const erwStand = el<HTMLSpanElement>('erw-stand');
+const erwTitel = el<HTMLElement>('erwachsen-titel');
 const erwChibi = el<HTMLImageElement>('erwachsen-chibi');
 const steigerungBlock = el<HTMLDivElement>('steigerung');
 const stufeZeile = el<HTMLParagraphElement>('stufe-zeile');
@@ -136,9 +245,15 @@ function zeigeStimmung(schwelle: number): void {
 function zeichne(e: Einstellungen): void {
   aktuell = e;
   document.documentElement.dataset.ruhig = String(e.ruhig);
+  // Pausenzustand: Zustand, Pause-Knopf und Pausenzeile zeigen die Lage; die Bloecke werden ueber die Farbe leiser (nie ueber Durchsichtigkeit).
+  haupt.dataset.pause = String(e.pause);
+  zustand.wurzel.hidden = false;
+  zustand.setze(e.pause ? 'pause' : 'an', e.pause ? T.ZUSTAND_PAUSE : T.ZUSTAND_AN);
   statusZeile.textContent = statusText(e);
 
-  pauseKnopf.textContent = e.pause ? 'Let Mia back in' : 'Pause Mia';
+  pauseText.textContent = e.pause ? 'Let Mia back in' : 'Pause Mia';
+  pauseKnopf.querySelector('svg')?.remove();
+  pauseKnopf.prepend(baueZeichen(e.pause ? 'spiel' : 'pause', true));
   pauseKnopf.setAttribute('aria-pressed', String(e.pause));
   // Fund 17: im Pausenzustand eine Zeile unter dem Knopf, die Karten darunter blasser (main:has im CSS).
   pauseZeile.textContent = e.pause ? T.PAUSE_ZEILE : '';
@@ -148,22 +263,39 @@ function zeichne(e: Einstellungen): void {
   zeigeStimmung(e.schwelle);
 
   zeichnePreset(e);
-  videoSchalter.checked = e.video === 'zonen';
-  strict.checked = e.strict;
+  videoWahl.auswahl.disabled = false;
+  videoWahl.setze(e.video === 'zonen' ? 'zonen' : 'ganz');
+  strict.setze(e.strict);
 
   for (const zone of ZONEN) {
-    const an = document.querySelector<HTMLInputElement>(`input[data-zone="${zone}"]`);
-    if (an) an.checked = e.zonen[zone].an;
-    const bedeckt = document.querySelector<HTMLInputElement>(`input[data-bedeckt="${zone}"]`);
-    if (bedeckt) {
-      bedeckt.checked = !!e.zonen[zone].bedeckt;
-      bedeckt.disabled = !e.zonen[zone].an;
+    const h = zonenSchalter[zone];
+    h.an.setze(e.zonen[zone].an);
+    if (h.bedeckt) {
+      h.bedeckt.setze(!!e.zonen[zone].bedeckt);
+      // Gesperrt, solange die Zone aus ist: aria-disabled, ein Druck aendert nichts und speichert nichts.
+      h.bedeckt.setzeGesperrt(!e.zonen[zone].an);
     }
   }
 
   zeichneKurz(e);
   zeichneDieseSeite(e, seite);
   zeichneErwachsen(e);
+  zeichnePackOrtJetzt();
+}
+
+// Platz #pack-ort (Pack-Zeile und Mias Notiz, pack-ort.ts): bei jedem Zeichnen des Zustands, nie aus dem Sekundentakt. Ungelesenes heisst `undefined`.
+function zeichnePackOrtJetzt(): void {
+  zeichnePackOrt({
+    ort: el<HTMLElement>('pack-ort'),
+    einstellungen: aktuell ?? undefined,
+    pack: packBekannt ? pack : undefined,
+    steigerung: standBekannt ? stand : undefined,
+    oeffneOptionen: (anker) => void oeffneOptionen(anker),
+    zeigeFehler: (text) => {
+      fehlerZeile.textContent = text ?? '';
+      fehlerZeile.hidden = text === null;
+    },
+  });
 }
 
 // Kurzzeile (E4t W6, W13): dieselbe Rechnung wie der Schleier (src/oberflaeche/abdeckung.ts). Ohne lesbaren Stand der Steigerung bleibt sie leer statt "nothing" zu sagen.
@@ -207,6 +339,7 @@ function zeichnePreset(e: Einstellungen): void {
   zonenHinweisZeile.textContent = zh;
   // Beschriftung und Ziel aus derselben Bedingung: mit Pack "settings" (#stand), ohne Pack "Get the Mia Pack" (#neu)
   packLink.textContent = pack ? T.PACK_KNOPF_MIT : T.PACK_KNOPF_OHNE;
+  packLink.hidden = !pack;
 }
 
 // ---------- Adult sites ----------
@@ -221,15 +354,21 @@ function zeichneErwachsen(e: Einstellungen): void {
   erwSchalter.hidden = !mitErw;
   erwMehr.hidden = !(mitErw && istFreigeschaltet(pack, 'erwachsen:ersatz'));
   // Die Saetze zu Adult-site mode nur mit `erwachsen:vorschau`; sonst bleibt der Hinweis verborgen (ausser ohne Pack).
-  erwHinweis.hidden = !ohnePack && !istFreigeschaltet(pack, 'erwachsen:vorschau');
-  erwPackLink.hidden = !ohnePack;
-  erwAn.checked = e.erwachsen.an;
-  erwErsatz.checked = e.erwachsen.komplettErsatz;
-  erwInhalt.checked = e.erwachsen.erkennenAmInhalt;
+  // Ohne Pack fuehrt nur die Pack-Zeile (pack-ort.ts) zum Pack: beide Verweise bleiben im HTML, sind aber verborgen. Der Satz ohne Pack entfaellt, nur die Pause hat ihren Satz.
+  // Mit Pack und der Freischaltung erwachsen:vorschau steht der Satz An/Aus wie am Startstand (die 600 px gelten nur ohne Pack); ohne Pack nur in der Pause.
+  erwHinweis.hidden = !e.pause && (ohnePack || !istFreigeschaltet(pack, 'erwachsen:vorschau'));
+  erwPackLink.textContent = T.PACK_KNOPF_OHNE;
+  erwPackLink.hidden = true;
+  erwStand.hidden = !ohnePack;
+  erwStand.textContent = e.erwachsen.an ? T.ERW_STAND_AN : T.ERW_STAND_AUS;
+  erwTitel.hidden = !ohnePack;
+  erwAn.setze(e.erwachsen.an);
+  erwErsatz.setze(e.erwachsen.komplettErsatz);
+  erwInhalt.setze(e.erwachsen.erkennenAmInhalt);
   // Fund 10: "How hot do I get?" als Dreier-Wahl, nur mit erwachsen:vorschau (wie auf der Einstellungsseite).
   heiss.hidden = !istFreigeschaltet(pack, 'erwachsen:vorschau');
-  for (const f of heissFelder) f.checked = f.value === e.erwachsen.stufe;
-  erwAn.closest('label')!.hidden = !istFreigeschaltet(pack, 'erwachsen:vorschau');
+  markiereRadios(heissKnoepfe, T.HEISS_WAHL.findIndex(([wert]) => wert === e.erwachsen.stufe));
+  erwAnOrt.hidden = !istFreigeschaltet(pack, 'erwachsen:vorschau');
   erwErsatzZeile.hidden = !istFreigeschaltet(pack, 'erwachsen:ersatz');
   steigerungBlock.hidden = !mitSteigerung;
   erwHinweis.textContent = T.erwachsenHinweis({ ohnePack, pause: e.pause, an: e.erwachsen.an });
@@ -269,7 +408,14 @@ function zeichneStufe(e: Einstellungen): void {
     strengZeile.textContent = '';
     strengText.textContent = '';
   }
+  // F2 (Antwort 7): der eine Satz, warum bei Stufe 4 fast alles verdeckt ist; erst wenn Einstellungen, Pack und Stand gelesen sind.
+  const voll = packBekannt && standBekannt ? griffVollSatz(e, pack, stand, jetzt) : null;
+  gripVoll.textContent = voll ?? '';
+  gripVoll.hidden = voll === null;
+  // Bei Stufe 4 steht der Satz der Voll-Lage AN STELLE des Griff-Satzes, nie beide.
+  gripSatz.hidden = voll !== null;
   if (!hat) return;
+  griffMarken.forEach((m, i) => (m.dataset.an = String(i < stufe)));
   gripSatz.textContent = T.GRIP_SATZ;
   const stufeKlein = STUFE_TEXT(stufe);
   stufeZeile.textContent = stufeKlein.charAt(0).toUpperCase() + stufeKlein.slice(1);
@@ -286,19 +432,6 @@ window.addEventListener('pagehide', () => {
   tickerId = null;
 });
 
-// Der Wert wird beim Ereignis festgehalten (nicht erst in der Schreibkette gelesen): schnelle Folgeklicks ueberholen sich nicht.
-erwAn.addEventListener('change', () => {
-  const wert = erwAn.checked;
-  void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, an: wert } }));
-});
-erwErsatz.addEventListener('change', () => {
-  const wert = erwErsatz.checked;
-  void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, komplettErsatz: wert } }));
-});
-erwInhalt.addEventListener('change', () => {
-  const wert = erwInhalt.checked;
-  void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, erkennenAmInhalt: wert } }));
-});
 // UX-Fund 7: die Pack-Knoepfe oeffnen die Einstellungsseite gleich beim Pack-Abschnitt (#neu ohne Pack, #stand mit Pack).
 // Ist die Einstellungsseite schon offen, wird dieser Tab nach vorn geholt und auf den Anker gesetzt (kein zweiter Tab); ohne neues Recht
 // sieht die Erweiterung die Adressen ihrer eigenen Seiten. Scheitert etwas, faellt es auf openOptionsPage() zurueck.
@@ -321,10 +454,12 @@ async function oeffneOptionen(anker: string, seite = '/options.html'): Promise<v
   }
 }
 erwPackLink.addEventListener('click', () => void oeffneOptionen('neu'));
-for (const f of heissFelder) {
-  f.addEventListener('change', () => {
-    if (!f.checked || !(STUFEN_WAHL as readonly string[]).includes(f.value)) return;
-    const wert = f.value as StufeWahl;
+for (const k of heissKnoepfe) {
+  k.addEventListener('click', () => {
+    const wahl = k.dataset.wert ?? '';
+    if (!(STUFEN_WAHL as readonly string[]).includes(wahl)) return;
+    const wert = wahl as StufeWahl;
+    markiereRadios(heissKnoepfe, heissKnoepfe.indexOf(k));
     void aendere((alt) => ({ erwachsen: { ...alt.erwachsen, stufe: wert } }));
   });
 }
@@ -355,34 +490,33 @@ async function ladeTexte(): Promise<void> {
 
 // ---------- Zonen aufbauen ----------
 
+const zonenSchalter = {} as Record<Zone, { an: SchalterHandle; bedeckt?: SchalterHandle }>;
+function schreibeZone(zone: Zone, istAn: boolean, wert: boolean): void {
+  void aendere((alt) => {
+    const z = { ...alt.zonen[zone] };
+    if (istAn) z.an = wert;
+    else z.bedeckt = wert;
+    return { zonen: { ...alt.zonen, [zone]: z } };
+  });
+}
 for (const zone of ZONEN) {
   const zeile = document.createElement('li');
-  const name = document.createElement('label');
-  name.className = 'schalter';
-  const an = document.createElement('input');
-  an.type = 'checkbox';
-  an.setAttribute('role', 'switch');
-  an.dataset.zone = zone;
-  const regler = document.createElement('span');
-  regler.className = 'regler';
-  regler.setAttribute('aria-hidden', 'true');
-  const text = document.createElement('span');
-  text.textContent = ZONEN_NAMEN[zone];
-  name.append(an, regler, text);
-  zeile.append(name);
-
+  const an = baueSchalter({ titel: ZONEN_NAMEN[zone], an: false, beiAenderung: (wert) => schreibeZone(zone, true, wert) });
+  an.knopf.dataset.zone = zone;
+  zeile.append(an.element);
+  const eintrag: { an: SchalterHandle; bedeckt?: SchalterHandle } = { an };
   if (BEDECKBARE_ZONEN.has(zone)) {
-    const auch = document.createElement('label');
-    auch.className = 'auch';
-    auch.title = 'Also cover this zone under clothes';
-    const bedeckt = document.createElement('input');
-    bedeckt.type = 'checkbox';
-    bedeckt.dataset.bedeckt = zone;
-    // UX-Fund 12: der Bildschirmleser nennt die Zone mit (wie auf der Einstellungsseite).
-    bedeckt.setAttribute('aria-label', `${ZONEN_NAMEN[zone]}: under clothes too`);
-    auch.append(bedeckt, document.createTextNode('under clothes too'));
-    zeile.append(auch);
+    const bedeckt = baueSchalter({ titel: T.BEDECKT_TITEL, an: false, beiAenderung: (wert) => schreibeZone(zone, false, wert) });
+    bedeckt.element.classList.add('auch');
+    bedeckt.element.title = T.BEDECKT_HILFE;
+    bedeckt.knopf.dataset.bedeckt = zone;
+    // UX-Fund 12: der Bildschirmleser nennt die Zone mit (wie auf der Einstellungsseite): der Name steht am Knopf selbst.
+    bedeckt.knopf.removeAttribute('aria-labelledby');
+    bedeckt.knopf.setAttribute('aria-label', `${ZONEN_NAMEN[zone]}: ${T.BEDECKT_TITEL}`);
+    zeile.append(bedeckt.element);
+    eintrag.bedeckt = bedeckt;
   }
+  zonenSchalter[zone] = eintrag;
   zonenListe.append(zeile);
 }
 
@@ -456,30 +590,6 @@ stimmung.addEventListener('change', () => {
 
 presetAendern.addEventListener('click', () => void oeffneOptionen('abschnitt-stil'));
 
-videoSchalter.addEventListener('change', () => {
-  const video: VideoModus = videoSchalter.checked ? 'zonen' : 'ganz';
-  void aendere(() => ({ video }));
-});
-
-strict.addEventListener('change', () => {
-  const wert = strict.checked;
-  void aendere(() => ({ strict: wert }));
-});
-
-zonenListe.addEventListener('change', (ereignis) => {
-  const feld = ereignis.target as HTMLInputElement;
-  const zone = (feld.dataset.zone ?? feld.dataset.bedeckt) as Zone | undefined;
-  if (!zone) return;
-  const istAn = !!feld.dataset.zone;
-  const wert = feld.checked;
-  void aendere((alt) => {
-    const z = { ...alt.zonen[zone] };
-    if (istAn) z.an = wert;
-    else z.bedeckt = wert;
-    return { zonen: { ...alt.zonen, [zone]: z } };
-  });
-});
-
 // Einstellungsseite des Packs oeffnen; das Popup schliesst sich danach von selbst (Firefox) bzw. wir schliessen es.
 packLink.addEventListener('click', () => void oeffneOptionen(pack ? 'stand' : 'neu'));
 
@@ -517,13 +627,15 @@ gripHilfe.href = hilfeAdresse('grip');
 gripHilfe.setAttribute('aria-label', T.GRIP_HILFE);
 gripHilfe.title = T.GRIP_HILFE;
 
-// Fund 15: das Kuerzel zur Pause steht leise unter dem Knopf, gelesen aus den Tastenbelegungen des Browsers (eine geaenderte Belegung
+// Fund 15: das Kuerzel zur Pause steht leise neben dem Knopf, gelesen aus den Tastenbelegungen des Browsers (eine geaenderte Belegung
 // stimmt dann auch). Leer, wenn es keine Belegung gibt (Android hat keine Kuerzel).
 void (async () => {
   try {
     const befehle = await browser.commands.getAll();
     const kuerzel = befehle.find((b) => b.name === 'pause-umschalten')?.shortcut ?? '';
-    pauseKuerzel.textContent = kuerzel ? T.PAUSE_KUERZEL(kuerzel) : '';
+    // Das Kuerzel steht als kleine Taste NEBEN dem Knopf (Geschwister, Fund 15); der Satz "or press ..." liegt im aria-label.
+    pauseKuerzel.textContent = kuerzel;
+    pauseKuerzel.setAttribute('aria-label', kuerzel ? T.PAUSE_KUERZEL(kuerzel) : '');
     pauseKuerzel.hidden = !kuerzel;
   } catch {
     pauseKuerzel.hidden = true;
@@ -572,7 +684,10 @@ const packHorcher = (aenderungen: Record<string, { newValue?: unknown }>, bereic
   if (bereich === 'local' && STEIGERUNG_SCHLUESSEL in aenderungen) {
     stand = vervollstaendigeStand(aenderungen[STEIGERUNG_SCHLUESSEL]?.newValue);
     standBekannt = true;
-    if (aktuell) zeichneStufe(aktuell);
+    if (aktuell) {
+      zeichneStufe(aktuell);
+      zeichnePackOrtJetzt();
+    }
   }
   if (bereich !== 'local' || !(PACK_SPEICHER_SCHLUESSEL in aenderungen)) return;
   const neu = aenderungen[PACK_SPEICHER_SCHLUESSEL]?.newValue as PackKurz | undefined;

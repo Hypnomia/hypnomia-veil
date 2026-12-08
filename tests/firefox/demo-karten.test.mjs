@@ -129,7 +129,7 @@ const kartenLabel = (id, vor = 'preset') => js(`return document.getElementById(a
 const schauKnopf = (id, vor = 'preset') => js(`return document.getElementById(arguments[1] + '-' + arguments[0]).closest('.preset-huelle').querySelector('.preset-schau')`, id, vor);
 const bausteinKnoepfe = (zeile) => js(`return [...document.querySelectorAll('#baukasten-' + arguments[0] + ' .v-bk-knopf')].map((e) => e.disabled)`, zeile);
 
-// Frischer Stand: Einstieg fertig, Einstellungen nach Wunsch, ohne Pack; Einstellungsseite neu geladen, Reiter "Cover style".
+// Frischer Stand: Einstieg fertig, Einstellungen nach Wunsch, ohne Pack; Einstellungsseite neu geladen, Reiter "Look".
 // `strikt` falsch: der Stand darf sich beim Oeffnen aendern (die Seite setzt ein Mia-Preset ohne Pack zurueck).
 async function stand(e, strikt = true) {
   for (let versuch = 0; versuch < 4; versuch++) {
@@ -138,7 +138,7 @@ async function stand(e, strikt = true) {
     if (e) await setze({ einstellungen: { version: 1, ...e } });
     await driver.navigate().refresh();
     await bis('Seite bereit', async () => js(`return !!document.querySelector('#preset-karten input')`));
-    await oeffneReiter('Cover style');
+    await oeffneReiter('Look');
     await warte(500);
     if (!e || !strikt || (await einst())?.preset === e.preset) return;
   }
@@ -157,7 +157,7 @@ async function importiereTestPack() {
   await annehmen.click();
   await bis('Pack importiert', async () => (await text('#pack-titel')) === TEST_PACK_TITEL);
   await warte(500);
-  await oeffneReiter('Cover style');
+  await oeffneReiter('Look');
 }
 async function entfernePack() {
   if (!(await speicher('pack'))) return;
@@ -253,8 +253,8 @@ try {
   await bis('Zone geschrieben', async () => (await einst()).zonen.face.an === !gesichtVor);
   pruefe(true, 'S4: die Zonen bleiben schreibbar');
   pruefe((await einst()).preset === 'custom' && gleich((await einst()).custom, { gesicht: 'blur', flaeche: 'mosaik', woerter: true }), 'S4: Custom und die Mischung bleiben');
-  await oeffneReiter('Cover style');
-  await tippe(await driver.findElement(By.css('#augenbalken-zeile')));
+  await oeffneReiter('Look');
+  await tippe(await driver.findElement(By.css('#augenbalken')));
   await bis('Eye bar geschrieben', async () => (await einst()).augenbalken === true);
   pruefe(true, 'S4: der Schalter Eye bar bleibt schreibbar');
 
@@ -282,14 +282,14 @@ try {
   pruefe((await text('#baukasten-face .v-hinweis')) === 'Just a black bar over the eyes. The rest of the face stays open.', `W5: bei Eye bar der Bar-Satz (${await text('#baukasten-face .v-hinweis')})`);
   await stand({ preset: 'custom', custom: mischung, zonen: ZONEN_FACE_AN, augenbalken: false });
   pruefe((await text('#baukasten-face .v-hinweis')) === HINWEIS_WAHL_BLEIBT, 'W5: bei Face an mit deckendem Baustein steht der Satz R6');
-  pruefe((await text('#preset-pack-hinweis')) === HINWEIS_WAHL_BLEIBT && !(await sichtbar('#wort-ohne-pack')), 'W5: Custom ohne Woerter: der Satz R6 steht unter der Wahl (kein W21)');
+  pruefe((await sichtbar('#preset-wahl-bleibt')) && (await text('#preset-wahl-bleibt')) === HINWEIS_WAHL_BLEIBT && !(await sichtbar('#preset-pack-hinweis')) && !(await sichtbar('#wort-ohne-pack')), 'W5: Custom ohne Woerter: der Satz R6 steht einmal, unter der angehakten Karte (kein W21)');
 
   // ======================= R6 und R7: gespeichertes person-blur ohne Pack =======================
   await stand({ preset: 'person-blur' });
   pruefe((await angehakt('#preset-person-blur')) === true && (await gesperrt('#preset-person-blur')) === true, 'R6: person-blur ist angehakt und disabled');
   pruefe((await js(`return document.getElementById('preset-person-blur').closest('label').classList.contains('gesperrt')`)) === true, 'R6: die Karte traegt die Klasse gesperrt');
   pruefe(await sichtbar('.preset-huelle:has(#preset-person-blur) .preset-schau'), 'R6: die Karte hat den Schau-Knopf');
-  pruefe((await text('#preset-pack-hinweis')) === HINWEIS_WAHL_BLEIBT, 'R6: der Satz R6 steht unter der Wahl');
+  pruefe((await sichtbar('#preset-wahl-bleibt')) && (await text('#preset-wahl-bleibt')) === HINWEIS_WAHL_BLEIBT && !(await sichtbar('#preset-pack-hinweis')), 'R6: der Satz R6 steht einmal, unter der angehakten Karte');
   pruefe((await angehakt('#preset-mosaik')) === false, 'R6: nie die Karte von Mosaic (die gespeicherte Wahl wirkt selbst)');
   const vorR6 = await alles();
   await js(`document.getElementById('preset-person-blur').click()`);
@@ -307,7 +307,7 @@ try {
   // gespeichertes mia-wort: wie bisher Mosaic angehakt, Satz der Mia-Sperre statt R6
   await stand({ preset: 'mia-wort' }, false);
   pruefe((await angehakt('#preset-mosaik')) === true && (await gesperrt('#preset-mia-wort')) === true, 'R6: gespeichertes mia-wort zeigt Mosaic angehakt');
-  pruefe((await text('#preset-pack-hinweis')) !== HINWEIS_WAHL_BLEIBT, 'R6: gespeichertes mia-wort bekommt nicht den Satz R6');
+  pruefe((await text('#preset-pack-hinweis')) !== HINWEIS_WAHL_BLEIBT && !(await sichtbar('#preset-wahl-bleibt')), 'R6: gespeichertes mia-wort bekommt nicht den Satz R6');
 
   // ======================= S2: mit dem Test-Pack sind die vier Stile und Custom frei =======================
   await stand({ preset: 'mosaik' });
@@ -322,7 +322,7 @@ try {
     await bis(`${k} gewaehlt`, async () => (await einst()).preset === k);
     pruefe(true, `S2: ${k} laesst sich mit dem Test-Pack waehlen`);
   }
-  pruefe((await text('#preset-pack-hinweis')) !== HINWEIS_WAHL_BLEIBT, 'S2: mit Pack steht der Satz R6 nicht');
+  pruefe((await text('#preset-pack-hinweis')) !== HINWEIS_WAHL_BLEIBT && !(await sichtbar('#preset-wahl-bleibt')), 'S2: mit Pack steht der Satz R6 nicht');
   for (const w of ['nothing', 'bar', 'mosaik', 'blur', 'schwarz']) pruefe((await js(`return document.querySelector('#baukasten-face .v-bk-knopf[data-id="' + arguments[0] + '"]').disabled`, w)) === false, `S2: Face ${w} ist mit dem Test-Pack frei`);
   for (const w of ['mia', 'sticker']) pruefe((await js(`return document.querySelector('#baukasten-face .v-bk-knopf[data-id="' + arguments[0] + '"]').disabled`, w)) === true, `S2: Face ${w} bleibt gesperrt`);
   await tippe(await js(`return document.querySelector('#baukasten-flaeche .v-bk-knopf[data-id="blur"]')`));

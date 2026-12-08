@@ -9,9 +9,10 @@ import { ANTWORT_MAX_MS, TESTHAKEN } from '../schleier/konstanten';
 import { vergissWecken, wecke } from '../schleier/pruefung';
 import { zerlegeMuster } from '../../scripts/ausnahmen-muster.mjs';
 import { aendereEinstellungen, ladeEinstellungen, type StufeWahl } from '../einstellungen';
-import { SEITEN_TOKENS } from '../oberflaeche/design/tokens';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
-import { augenpaar } from '../oberflaeche/design/motive';
+import { ROSE_WURZEL, roseFest } from '../schleier/rose-wurzel';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
+import { baueMarke, baueSchichtZeichen } from '../schleier/rose-marke';
+import { rose } from '../schleier/rose-farbe';
 import { logoSvg, type LogoName } from '../oberflaeche/design/logos';
 import { eigeneWurzel } from '../schleier/eigene';
 
@@ -22,46 +23,41 @@ export const GALERIE_BILDER = 12;
 export const ABBILD_ATTR: string = TESTHAKEN ? 'data-veil-ersatz-abbild' : '';
 const CHIBI_FRIST_MS = 8000;
 
-const CSS = `
+const CSS = roseFest(`
 :host { all: initial; }
-${SEITEN_TOKENS}
-/* Phase 8b ("Sakura Glas"): Grund im Verlauf, Kopf und Bereiche als Glas, Kacheln mit grossem Radius, Pause-Knopf wie ueberall. */
-.wurzel { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; background: var(--v-verlauf-grund); color: var(--v-text);
-  font: 400 15px/1.5 var(--v-schrift-text); }
+${ROSE_WURZEL}
+/* Etappe 9 (Rose): deckender Grund, Kopf und Bereiche als helle Flaechen mit Zierlinie, Marke im runden Feld, Pause als Zweitknopf mit Zeichen. */
+.wurzel { position: fixed; inset: 0; overflow-y: auto; overflow-x: hidden; background: var(--v-f-grund); color: var(--v-f-text);
+  font: var(--v-gw-text) var(--v-g-16)/var(--v-z-16) var(--v-fam-text); }
 * { box-sizing: border-box; }
-main { display: flex; flex-direction: column; gap: 18px; max-width: 980px; margin: 0 auto; padding: 24px 16px 32px; }
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-h1 { margin: 0; font: 800 15px/1.2 var(--v-schrift-display); letter-spacing: 0.14em; color: var(--v-rosa-800); }
-h2 { margin: 0 0 6px; font: 800 26px/1.2 var(--v-schrift-display); color: var(--v-text); letter-spacing: -0.01em; }
-h2.klein { font: 800 12px/1.2 var(--v-schrift-text); letter-spacing: 0.1em; text-transform: uppercase; color: var(--v-rosa-700); margin-bottom: 10px; }
-p { margin: 0 0 8px; }
-.leise { color: var(--v-leise); }
-section { padding: 18px; background: rgba(255, 255, 255, 0.7); border: 1px solid var(--v-glas-kante); border-radius: var(--v-r-l); box-shadow: var(--v-schatten); }
-.kopf { position: relative; overflow: hidden; display: flex; align-items: center; gap: 18px; background: var(--v-verlauf-kopf); }
-.kopf::after { content: ''; position: absolute; right: -50px; top: -60px; width: 200px; height: 200px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.6) 0%, transparent 70%); pointer-events: none; }
-.chibi img { display: block; max-width: 150px; max-height: 150px; width: auto; height: auto; filter: drop-shadow(0 10px 16px rgba(168, 50, 111, 0.3)); }
-.bilder { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; }
-.bilder img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--v-r-m); background: var(--v-lav-100);
-  border: 2px solid var(--v-weiss); box-shadow: 0 10px 22px -10px rgba(168, 50, 111, 0.5); }
-.knopf, .pause { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px 0 8px; margin: 0 8px 8px 0; border: 1px solid var(--v-rosa-200);
-  border-radius: var(--v-r-voll); background: var(--v-weiss); color: var(--v-rosa-800); font: 800 14px/1 var(--v-schrift-text); text-decoration: none; cursor: pointer;
-  box-shadow: var(--v-schatten-klein); }
-.knopf:hover, .pause:hover { background: var(--v-rosa-50); }
+main { display: flex; flex-direction: column; gap: var(--v-ab-16); max-width: 980px; margin: 0 auto; padding: var(--v-ab-24) var(--v-ab-16) var(--v-ab-32); }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-8); }
+h1 { margin: 0; font: var(--v-gw-stark) var(--v-g-16)/var(--v-z-16) var(--v-fam-text); color: var(--v-f-text); }
+h2 { margin: 0 0 var(--v-ab-8); font: var(--v-gw-text) var(--v-g-28)/var(--v-z-28) var(--v-fam-titel); color: var(--v-f-text); letter-spacing: var(--v-titel-laufweite); }
+h2.klein { font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); letter-spacing: normal; color: var(--v-f-text); margin-bottom: var(--v-ab-12); }
+p { margin: 0 0 var(--v-ab-8); }
+.leise { color: var(--v-f-text-leise); }
+section { padding: var(--v-ab-16); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-linie); border-radius: var(--v-ecke-flaeche); }
+.kopf { position: relative; overflow: hidden; display: flex; align-items: center; gap: var(--v-ab-16); background: var(--v-f-puder); }
+.chibi img { display: block; max-width: 150px; max-height: 150px; width: auto; height: auto; }
+.bilder { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--v-ab-12); }
+.bilder img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--v-ecke-steuer); background: var(--v-f-puder);
+  border: var(--v-strich) solid var(--v-f-linie); }
+.knopf, .pause { display: inline-flex; align-items: center; gap: var(--v-ab-8); min-height: var(--v-ziel); padding: 0 var(--v-ab-16) 0 var(--v-ab-8); margin: 0 var(--v-ab-8) var(--v-ab-8) 0;
+  border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); color: var(--v-f-text);
+  font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); text-decoration: none; cursor: pointer; transition: background-color var(--v-dauer) var(--v-kurve); }
+.knopf:hover, .pause:hover { background: var(--v-f-puder-zart); }
 header .pause { margin: 0 0 0 auto; white-space: nowrap; flex: none; }
 /* Session 17 (UX Fund 23): leiser zweiter Weg neben Pause, ohne Hervorhebung. */
-.ruhe { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--v-r-voll); background: transparent;
-  color: var(--v-leise); font: 700 13px/1 var(--v-schrift-text); cursor: pointer; white-space: nowrap; flex: none; }
-.ruhe:hover { background: var(--v-rosa-50); color: var(--v-rosa-800); }
-.ruhe:focus-visible { outline: 3px solid var(--v-lav-500); outline-offset: 2px; }
-@media (max-width: 400px) { header .v-augenpaar svg + svg { display: none; } h1 { font-size: 13px; letter-spacing: 0.1em; } }
-.pause { padding: 0 18px 0 10px; font-family: var(--v-schrift-display); background: linear-gradient(180deg, #ffffff 0%, var(--v-rosa-50) 100%); box-shadow: var(--v-schatten-pause); }
-.pause::before { content: ''; flex: none; width: 24px; height: 24px; border-radius: 50%; background: linear-gradient(#fff, #fff) 9px 7px / 2.5px 10px no-repeat,
-  linear-gradient(#fff, #fff) 13px 7px / 2.5px 10px no-repeat, var(--v-verlauf-akzent); }
-.knopf:focus-visible, .pause:focus-visible { outline: 3px solid var(--v-lav-500); outline-offset: 2px; }
-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; color: var(--v-leise); font-size: 13px; }
-@media (max-width: 480px) { .kopf { flex-direction: column; align-items: flex-start; } h2 { font-size: 22px; } }
-`;
+.ruhe { display: inline-flex; align-items: center; min-height: var(--v-ziel); padding: 0 var(--v-ab-16); border: var(--v-strich) solid transparent; border-radius: var(--v-ecke-steuer); background: transparent;
+  color: var(--v-f-text-leise); font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); cursor: pointer; white-space: nowrap; flex: none; transition: background-color var(--v-dauer) var(--v-kurve); }
+.ruhe:hover { background: var(--v-f-puder-zart); color: var(--v-f-text); }
+.ruhe:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+.pause { padding: 0 var(--v-ab-16) 0 var(--v-ab-12); border: var(--v-strich) solid var(--v-f-akzent); color: var(--v-f-akzent-tief); }
+.knopf:focus-visible, .pause:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+footer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-12); color: var(--v-f-text-leise); font-size: var(--v-g-14); }
+@media (max-width: 480px) { .kopf { flex-direction: column; align-items: flex-start; } h2 { font-size: var(--v-g-20); line-height: var(--v-z-20); } }
+`);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -135,8 +131,8 @@ export class Galerie {
     main.setAttribute('aria-label', 'Mia');
 
     const kopfzeile = el('header');
-    kopfzeile.append(augenpaar(26), el('h1', undefined, 'HYPNOMIA VEIL'));
-    void ladeSeitenSchriften();
+    kopfzeile.append(baueMarke(), el('h1', undefined, 'HYPNOMIA VEIL'));
+    void ladeSchichtSchriften();
 
     const kopf = el('section', 'kopf');
     this.chibiBox = el('div', 'chibi');
@@ -165,6 +161,7 @@ export class Galerie {
     const fuss = el('footer');
     const pause = el('button', 'pause', 'Pause Mia');
     pause.type = 'button';
+    pause.prepend(baueSchichtZeichen('pause', true));
     this.pauseKnopf = pause;
     // Phase 8b (Lesung S2/R Nr. 15): Pause steht oben im Kopf neben der Marke, auch bei 360 px ohne Scrollen erreichbar.
     kopfzeile.append(pause);
@@ -247,7 +244,7 @@ export class Galerie {
     setze('opacity', '1');
     setze('pointer-events', 'auto');
     setze('zoom', '1');
-    setze('background', '#fff5fa');
+    setze('background', rose('f-grund'));
     setze('z-index', '2147483647');
     this.soll = s.cssText;
     if (this.host.getAttribute('popover') !== 'manual') this.host.setAttribute('popover', 'manual');

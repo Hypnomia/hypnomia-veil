@@ -1,5 +1,5 @@
 // Chromium: Phase 11 Etappe 4a (Regel O6). Jedes Auswahlfeld (`select`) der Erweiterungsseiten hat dieselbe berechnete Gestaltung: Willkommen
-// (Interview Seite 6), Einstellungen (Mia's control) und Pack "Set me up". Gemessen bei 1280 und 360 Pixel Breite: Pfeil mit festem Abstand zum
+// (Interview Seite 6), Einstellungen (Mia's extras) und Pack "Set me up". Gemessen bei 1280 und 360 Pixel Breite: Pfeil mit festem Abstand zum
 // rechten Rand (mindestens 12 Pixel), Text nie unter dem Pfeil, Hoehe, Radius, Rand, Schrift, sichtbarer Fokusrahmen.
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -58,9 +58,13 @@ async function messeAuswahl(seite: Page): Promise<Mass[]> {
       .map((s) => {
         const c = getComputedStyle(s);
         const r = s.getBoundingClientRect();
-        const pos = c.backgroundPosition; // z. B. "calc(100% - 16px) 50%"
-        const abstand = /calc\(100% - ([\d.]+)px\)/.exec(pos);
-        const groesse = c.backgroundSize.split(' ')[0] ?? '';
+        // E9d: im Baustein (.v-auswahl) ist der Pfeil ein Rand-Winkel im ::after des Umschlags (Abstand = margin-right, Breite = width);
+        // ein Feld ohne Umschlag hat den Pfeil weiter als Hintergrundbild (z. B. "calc(100% - 16px) 50%") oder keinen eigenen (NaN, die Pruefung faellt).
+        const umschlag = s.parentElement?.classList.contains('v-auswahl') ? s.parentElement : null;
+        const nach = umschlag ? getComputedStyle(umschlag, '::after') : null;
+        const pos = c.backgroundPosition;
+        const abstand = nach ? { 1: nach.marginRight.replace('px', '') } : /calc\(100% - ([\d.]+)px\)/.exec(pos);
+        const groesse = nach ? nach.width : (c.backgroundSize.split(' ')[0] ?? '');
         const gestalt: Record<string, string> = {};
         const schluessel = [
           'appearance', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'borderTopWidth', 'borderTopStyle', 'borderTopColor',
@@ -95,7 +99,7 @@ function pruefeGleich(alle: Mass[], breite: number, erwartet: string[]): void {
     expect(m.textRechts, `${m.kennung}: Innenabstand rechts`).toBeGreaterThanOrEqual(m.pfeilAbstand + m.pfeilBreite + 8);
     expect(m.hoehe, `${m.kennung}: Hoehe`).toBeGreaterThanOrEqual(44); // E4e H2: Mindesthoehe 44 px bei jeder Breite (tokens.css), keine Ausnahme
     expect(m.hoehe, `${m.kennung}: Hoehe wie die anderen`).toBe(erstes.hoehe);
-    expect(m.gestalt.borderTopLeftRadius).toBe('12px');
+    expect(m.gestalt.borderTopLeftRadius).toBe('8px'); // E9d: --v-ecke-steuer 8 px (vorher 12 px)
   }
 }
 
@@ -110,7 +114,7 @@ async function fokusRahmen(seite: Page, sel: string): Promise<string> {
 }
 
 for (const breite of [1280, 360]) {
-  test(`Auswahlfelder: Willkommen (Interview Seite 6), Einstellungen (Mia's control) und Pack "Set me up" gleich gestaltet bei ${breite} px`, async () => {
+  test(`Auswahlfelder: Willkommen (Interview Seite 6), Einstellungen (Mia's extras) und Pack "Set me up" gleich gestaltet bei ${breite} px`, async () => {
     const hoehe = breite === 360 ? 780 : 800;
     test.setTimeout(150_000);
     const v = mitReitern(await context.newPage());
@@ -132,7 +136,7 @@ for (const breite of [1280, 360]) {
       await expect(w.locator('#iv-blitz')).toBeVisible();
       const willkommen = await messeAuswahl(w);
       pruefeGleich(willkommen, breite, ['iv-blitz']); // E4e I6: der Zeiger wird im Interview nicht mehr gefragt
-      expect(await fokusRahmen(w, '#iv-blitz')).toMatch(/solid 3px/);
+      expect(await fokusRahmen(w, '#iv-blitz')).toMatch(/solid 2px/);
       await entferne(w, ['pack']);
       await w.close();
       // 2. Einstellungen, Mia's control
@@ -141,19 +145,19 @@ for (const breite of [1280, 360]) {
       await o.goto(url('options.html'));
       await expect(o.locator('#pack-status')).not.toHaveText('');
       await oeffneZugeklapptes(o);
-      await reiter(o, 'Mia’s control');
+      await reiter(o, 'Mia’s extras');
       await expect(o.locator('#kon-blitz')).toBeVisible();
       const einstellungen = await messeAuswahl(o);
       pruefeGleich(einstellungen, breite, ['kon-blitz', 'kon-cursor']);
-      expect(await fokusRahmen(o, '#kon-blitz')).toMatch(/solid 3px/);
+      expect(await fokusRahmen(o, '#kon-blitz')).toMatch(/solid 2px/);
       // 3. Pack "Set me up" (Pack mit Blitz-Freischaltung)
       await schreibe(o, { pack: { ...PACK_KURZ, freischaltungen: ['kontrolle:blitz'] } });
-      await reiter(o, 'Pack and sound');
+      await reiter(o, 'Mia Pack');
       await expect(o.locator('#einrichten-blitz')).toBeVisible();
       const pack = (await messeAuswahl(o)).find((m) => m.kennung === 'einrichten-blitz');
       expect(pack, 'Auswahlfeld im Pack-Block gefunden').toBeTruthy();
       pruefeGleich([pack!, willkommen[0]!, einstellungen[0]!], breite, ['einrichten-blitz', 'iv-blitz', 'kon-blitz']);
-      expect(await fokusRahmen(o, '#einrichten-blitz')).toMatch(/solid 3px/);
+      expect(await fokusRahmen(o, '#einrichten-blitz')).toMatch(/solid 2px/);
       await entferne(o, ['pack']);
       await o.close();
       console.log(`optik-auswahl ${breite}: ${willkommen.length + einstellungen.length + 1} Auswahlfelder an drei Orten, Pfeilabstand ${pack!.pfeilAbstand} px, Hoehe ${pack!.hoehe} px`);

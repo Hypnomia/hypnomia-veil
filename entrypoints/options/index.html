@@ -5,256 +5,309 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="manifest.open_in_tab" content="true" />
     <title>HYPNOMIA VEIL: Settings</title>
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./seite.css" />
   </head>
-  <body>
-    <main>
-      <!-- Session 12, Auftrag O (UX-Funde 5, 11, 26, 29): die Leiste klebt oben und traegt den kleinen Pause-Knopf (derselbe Weg wie #pause) und die
-           Statuszeile fuer Speicherfehler (grund-speichern.ts). Phase 11 E4f (F1): "Help" steht im Kopf; die Leiste ist fest am oberen Rand ohne Platz im Fluss (die Karte darin
-           liegt darueber) und zeigt sich nur, wenn Pause oder ein Fehlersatz da ist, sonst waere sie eine leere Karte. Die Reiterzeile klebt
-           darunter. -->
-      <div id="leiste">
-        <div class="leiste-karte">
-          <div class="leiste-zeile">
-            <button id="pause-leiste" class="klein ruhig" type="button"></button>
-          </div>
-          <p id="speicher-meldung" class="fehler" role="alert" hidden></p>
+  <body class="v-seite">
+    <!-- E9d (Gestalt Rose, Startseite mit Zustand): EIN klebender Kopf. Marke, Zustand (uebersicht/grund.ts baut ihn mit baueZustand in #zustand-ort), "Help" und der
+         eine Pause-Knopf #pause; darunter der Fehlersatz des Speicherns (#speicher-meldung, grund-speichern.ts), sichtbar in jedem Bereich. Das Element #leiste
+         bleibt die Kennung des klebenden Kopfbands (Tests fragen sie); die zweite Leiste mit #pause-leiste entfaellt. -->
+    <div id="leiste" class="kopf-band">
+      <header class="kopf">
+        <div class="marke">
+          <img class="marke-bild" src="/icons/48.png" alt="" width="32" height="32" />
+          <span class="marke-name">Hypnomia Veil</span>
         </div>
-      </div>
-
-      <header>
-        <!-- E4f (F1): "Help" steht in der Kopfkarte, rechts in der Zeile der Marke (die Leiste traegt es nicht mehr). -->
-        <div class="marke-zeile">
-          <h1>HYPNOMIA VEIL</h1>
-          <a id="hilfe-link" class="hilfe-link" href="hilfe.html" target="_blank" rel="noopener">Help</a>
+        <div id="zustand-ort" class="zustand-ort"></div>
+        <div class="kopf-rechts">
+          <a id="hilfe-link" class="hilfe-link verweis" href="hilfe.html" target="_blank" rel="noopener">Help</a>
+          <button id="pause" class="v-knopf" data-art="voll" data-groesse="haupt" type="button" aria-pressed="false"><span class="v-knopf-text">Pause Mia</span></button>
         </div>
-        <p class="unter">Settings</p>
-        <p id="status" role="status" aria-live="polite"></p>
-        <p id="status-ausnahmen" class="hinweis"></p>
-        <button id="pause" class="gross" type="button"></button>
       </header>
+      <p id="speicher-meldung" class="fehler" role="alert" hidden></p>
+    </div>
 
-      <!-- Phase 11 E4d1 (Entscheidungen 245 und 279): sieben Reiter, ein Platz fuer die feste Vorschau. Reiter und Platz baut reiter.ts und
-           vorschau-platz.ts; alle Abschnitte stehen beim Laden vollstaendig im Dokument, nicht gewaehlte Reiter sind nur mit hidden ausgeblendet. -->
-      <div class="reiter-raster">
-        <nav id="sprung" class="reiter-nav" aria-label="Settings sections"></nav>
-        <aside id="vorschau-spalte" class="vorschau-spalte"></aside>
-        <div class="reiter-mitte">
+    <!-- Phase 11 E4d1 (Entscheidungen 245 und 279), E9d: acht Bereiche, ein Platz fuer die feste Vorschau. Reiter (reiter.ts mit baueReiterleiste) und Platz der Vorschau
+         (vorschau-platz.ts) baut Code; alle Abschnitte stehen beim Laden vollstaendig im Dokument, nicht gewaehlte Bereiche sind nur mit hidden ausgeblendet.
+         Reihenfolge im Dokument: Navigation, Vorschau, Inhalt (schmal steht die Vorschau als Streifen ueber dem Inhalt). Die alten Klassen reiter-raster, reiter-nav und
+         reiter-mitte bleiben neben den neuen (Tests fragen sie). -->
+    <div class="raster reiter-raster">
+      <nav id="sprung" class="nav reiter-nav" aria-label="Settings sections"></nav>
+      <aside id="vorschau-spalte" class="vorschau-spalte">
+        <!-- Platz fuer den Umschalter "With my Pack" der Vorschau (ohne Pack, baut vorschau-platz.ts/D) -->
+        <div id="vorschau-wahl-ort"></div>
+      </aside>
+      <main class="inhalt reiter-mitte">
 
-      <div id="panel-stil" class="reiter-panel" role="tabpanel" data-reiter="stil" aria-labelledby="reiter-stil" hidden>
-      <section aria-labelledby="stil-titel" id="abschnitt-stil">
-        <h2 id="stil-titel">Cover style</h2>
-        <div id="preset-karten"></div>
-        <label class="schalter" id="augenbalken-zeile">
-          <input id="augenbalken" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Eye bar</strong><small>a black bar over the eyes of every face I find; where my face goes, it covers the bar</small></span>
-        </label>
-        <p id="stil-hinweis" class="hinweis"></p>
-        <p id="preset-face-hinweis" class="hinweis" role="status" hidden></p>
-        <p id="preset-kein-gesicht" class="hinweis" hidden></p>
-        <p id="preset-pack-hinweis" class="hinweis"></p>
-        <p id="wort-ohne-pack" class="hinweis" hidden></p>
-        <div id="wort-themen" hidden>
-          <h3 id="wort-titel" class="regel-titel">My words</h3>
-          <p class="hinweis">Pick the topics my words come from: one, a few or all.</p>
-          <ul id="wort-chips" class="wort-chips" aria-labelledby="wort-titel"></ul>
-          <p id="wort-hinweis" class="hinweis"></p>
-        </div>
-        <label class="schalter">
-          <input id="video-zonen" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Only the naughty bits in videos</strong><small>On: just the naughty bits, in your cover style (a bit more battery). Off: the whole video.</small></span>
-        </label>
-      </section>
-      </div>
-
-      <div id="panel-zonen" class="reiter-panel" role="tabpanel" data-reiter="zonen" aria-labelledby="reiter-zonen" hidden>
-      <div id="covering" class="gruppe" role="group" aria-label="Covering">
-
-      <section aria-labelledby="stimmung-titel" id="abschnitt-stimmung">
-        <div class="regel">
-          <h2 id="stimmung-titel">Mia’s mood</h2>
-          <output id="stimmung-wert"></output>
-        </div>
-        <!-- E4d2: die Stufenwahl der Stimmung baut bedienung-stufen.ts hierhin (Baustein, Regler im Aufklapper "Exact value"). -->
-        <div id="stimmung-ort" class="bedienung-ort"></div>
-      </section>
-
-      <section aria-labelledby="zonen-titel" id="abschnitt-zonen">
-        <h2 id="zonen-titel">Zones</h2>
-        <!-- E4d2: Zonenwahl und Kleidungsfrage baut bedienung-zonen.ts hierhin (Bausteine, ein gemeinsamer gespeicherter Stand). -->
-        <div id="zonen-ort" class="bedienung-ort"></div>
-        <p id="zonen-hinweis" class="hinweis" hidden></p>
-        <div id="kleidung-ort" class="bedienung-ort"></div>
-        <label class="schalter">
-          <input id="strict" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Strict</strong><small>hide each page until I’ve checked it (a little slower)</small></span>
-        </label>
-      </section>
-
-      <section aria-labelledby="ausnahmen-titel" id="abschnitt-ausnahmen">
-        <h2 id="ausnahmen-titel">Sites I leave alone</h2>
-        <p class="hinweis">Add a site by its address and I’ll keep my hands off it, subdomains too. <span id="ausnahmen-standard"></span></p>
-        <form id="ausnahme-form" class="zeile">
-          <input id="ausnahme-feld" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Site to leave alone" placeholder="site to leave alone, like mybank.com" />
-          <button id="ausnahme-add" class="klein" type="submit">Leave it alone</button>
-        </form>
-        <p id="ausnahme-meldung" role="status" aria-live="polite"></p>
-        <ul id="ausnahmen-liste" class="liste"></ul>
-      </section>
-      </div>
-      </div>
-
-      <div id="panel-erwachsen" class="reiter-panel" role="tabpanel" data-reiter="erwachsen" aria-labelledby="reiter-erwachsen" hidden>
-      <section aria-labelledby="erw-titel" id="erwachsen">
-        <h2 id="erw-titel">Adult sites</h2>
-        <p id="erw-pack-hinweis" class="hinweis"></p>
-
-        <!-- E4d2 (F4): eine Gruppe Off, Tease, Hot, Explicit fuer `erwachsen.an` und `erwachsen.stufe`, gebaut von grund-erwachsen.ts. -->
-        <div id="erw-stufe-ort" class="bedienung-ort"></div>
-
-        <label class="schalter" id="erw-ersatz-zeile">
-          <input id="erw-ersatz" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Full replacement</strong><small>Careful: listed and your own sites show my gallery instead. Pause me, or put a site on my list of sites I leave alone, to see the real one.</small></span>
-        </label>
-        <label class="schalter">
-          <input id="erw-inhalt" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Spot adult pages by content</strong><small>only for quiz and reveal; no thumbnail swaps or gallery on pages I spot this way</small></span>
-        </label>
-
-        <h3>Your own sites</h3>
-        <p class="hinweis">I already know the big adult sites. Add any other site by its address and I’ll treat it the same.</p>
-        <form id="seite-form" class="zeile">
-          <input id="seite-feld" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Adult site address" placeholder="adult site, like example.com" />
-          <button id="seite-add" class="klein" type="submit">Treat as adult site</button>
-        </form>
-        <p id="seite-meldung" role="status" aria-live="polite"></p>
-        <ul id="seiten-liste" class="liste"></ul>
-
-        <h3 id="quiz-titel">Quiz</h3>
-        <!-- E4d2 (F3): Verweigern und Freilegen als Stufen mit Namen, gebaut von main.ts. -->
-        <div id="verweigern-ort" class="bedienung-ort"></div>
-        <div id="freilegen-ort" class="bedienung-ort"></div>
-      </section>
-
-      </div>
-
-      <div id="panel-extras" class="reiter-panel" role="tabpanel" data-reiter="extras" aria-labelledby="reiter-extras" hidden>
-      <!-- Phase 5 (Session 9): Kontrolle. Texte nach Texter und Gegenleser (TEXTE-PHASE-5-SESSION-9.md). -->
-      <section aria-labelledby="kon-titel" id="kontrolle">
-        <h2 id="kon-titel">Mia’s control</h2>
-        <!-- Phase 9 (Fund 8): Calm mode ist der erste Schalter und bleibt auch ohne Pack offen (Sicherheit). -->
-        <label class="schalter" id="ruhig-zeile">
-          <input id="ruhig" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Calm mode</strong><small>slower spiral, no moving or flashing words</small></span>
-        </label>
-        <p id="ruhig-system" class="hinweis" hidden>Your system asks for less motion, so Calm mode works either way, switch on or off.</p>
-        <p id="kon-pack-hinweis" class="hinweis"></p>
-
-        <label class="schalter" id="kon-werbung-zeile">
-          <input id="kon-werbung" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>My ads</strong><small>Ad spaces on any site show my ads instead, always labeled as Mia’s ads.</small></span>
-        </label>
-
-        <div class="regel" id="kon-blitz-zeile">
-          <label for="kon-blitz">Flash words</label>
-          <select id="kon-blitz">
-            <option value="aus">Off</option>
-            <option value="selten">Now and then</option>
-            <option value="oft">Often</option>
-          </select>
-        </div>
-        <p class="hinweis">Never while you type. Calm mode turns them off.</p>
-
-        <label class="schalter" id="kon-leerlauf-zeile">
-          <input id="kon-leerlauf" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Idle spiral</strong><small>Sit still too long and my spiral comes. Any move or key ends it.</small></span>
-        </label>
-        <div class="regel" id="kon-minuten-zeile">
-          <label for="kon-minuten">Idle minutes before my spiral</label>
-          <input id="kon-minuten" type="number" min="1" max="60" step="1" inputmode="numeric" />
+        <!-- ================= OVERVIEW ================= -->
+        <div id="panel-uebersicht" class="reiter-panel" role="tabpanel" data-reiter="uebersicht" aria-labelledby="reiter-uebersicht" hidden>
+          <section id="uebersicht" class="uebersicht" aria-labelledby="titel-uebersicht">
+            <div class="tafel-kopf">
+              <div><h1 class="titel" id="titel-uebersicht">Overview</h1></div>
+              <div class="mia mia-gross" data-mia="uebersicht">
+                <div class="blase">
+                  <p class="wer">Mia</p>
+                  <p id="status" class="stimme" role="status" aria-live="polite"></p>
+                  <p id="status-ausnahmen" class="hinweis"></p>
+                </div>
+                <img class="mia-bild" alt="" width="96" height="96" hidden />
+              </div>
+            </div>
+            <!-- die Zustandsliste baut uebersicht.ts (role=list, je Zeile Zeichen, Was, Wert und "Change") -->
+            <div id="stand-liste" class="stand-liste" role="list" aria-label="What Mia does right now"></div>
+            <!-- F2: Mias Satz, wenn der Griff auf Stufe 4 steht; ohne Satz verborgen -->
+            <p id="griff-voll" class="hinweis" role="status" hidden></p>
+            <!-- Platz fuer das Feld "Mia Pack" ohne Pack (baut pack-feld.ts/D) -->
+            <div id="pack-feld-ort"></div>
+            <div id="uebersicht-ledger" class="buch"></div>
+          </section>
         </div>
 
-        <!-- Session 10: Tab-Titel, Mauszeiger, Meldungen, Pflicht-Besuche, strenge Zeiten (Texter und Gegenleser, TEXTE-PHASE-5-SESSION-10.md). -->
-        <label class="schalter" id="kon-tabtitel-zeile">
-          <input id="kon-tabtitel" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>My tab titles</strong><small>Leave a tab and I rename it. Come back and its own title returns.</small></span>
-        </label>
-
-        <div class="regel" id="kon-cursor-zeile">
-          <label for="kon-cursor">Your pointer</label>
-          <select id="kon-cursor">
-            <option value="spirale">My pink spiral</option>
-            <option value="herz">My pink heart</option>
-            <option value="aus">Your normal pointer</option>
-          </select>
-        </div>
-        <p class="hinweis">Text fields keep the normal text pointer.</p>
-
-        <label class="schalter" id="kon-meldungen-zeile">
-          <input id="kon-meldungen" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>My little notes</strong><small>I leave a note when something happens. At most one note every 10 minutes.</small></span>
-        </label>
-
-        <label class="schalter" id="kon-besuche-zeile">
-          <input id="kon-besuche" type="checkbox" role="switch" />
-          <span class="regler" aria-hidden="true"></span>
-          <span class="text"><strong>Visits</strong><small>One of my pages in a new tab, at most every 2 hours. Never while you type or in full screen.</small></span>
-        </label>
-
-        <div id="kon-zeiten-block">
-          <h3 id="kon-zeiten-titel">Tight hours</h3>
-          <p class="hinweis" id="kon-zeiten-hinweis">Grip a level tighter, more flash words, a quiz before videos unless Adult sites is Off.</p>
-          <div id="kon-zeiten" role="list" aria-labelledby="kon-zeiten-titel"></div>
-          <button id="kon-zeit-neu" class="klein" type="button">Add tight hours</button>
+        <!-- ================= LOOK ================= -->
+        <div id="panel-stil" class="reiter-panel" role="tabpanel" data-reiter="stil" aria-labelledby="reiter-stil" hidden>
+          <section id="abschnitt-stil" aria-labelledby="stil-titel">
+            <div class="tafel-kopf">
+              <div><h1 class="titel" id="stil-titel">Look</h1></div>
+              <div class="mia mia-bereich" data-mia="stil">
+                <div class="blase">
+                  <p class="wer">Mia</p>
+                  <p id="stil-hinweis" class="stimme"></p>
+                </div>
+                <img class="mia-bild" alt="" width="96" height="96" hidden />
+              </div>
+            </div>
+            <div id="preset-karten"></div>
+            <p id="preset-face-hinweis" class="hinweis" role="status" hidden></p>
+            <p id="preset-kein-gesicht" class="hinweis" hidden></p>
+            <p id="preset-pack-hinweis" class="hinweis"></p>
+            <p id="wort-ohne-pack" class="hinweis" hidden></p>
+            <section class="abschnitt" aria-labelledby="bild-titel">
+              <h2 id="bild-titel" class="abschnitt-titel">On every picture</h2>
+              <div id="augenbalken-zeile" class="schalter-ort"></div>
+              <div id="wort-themen" hidden>
+                <h3 id="wort-titel" class="regel-titel">My words</h3>
+                <p class="hinweis">Pick the topics my words come from: one, a few or all.</p>
+                <ul id="wort-chips" class="wort-chips" aria-labelledby="wort-titel"></ul>
+                <p id="wort-hinweis" class="hinweis"></p>
+              </div>
+              <div id="video-zeile"></div>
+            </section>
+          </section>
         </div>
 
-        <div id="kon-warnung" class="warnblock" hidden>
-          <p id="kon-warnung-text">Before flash words and my spiral: not for you if you have photosensitive epilepsy or are prone to seizures.</p>
-          <button id="kon-warnung-ok" class="klein" type="button">I understand</button>
+        <!-- ================= WHAT I COVER ================= -->
+        <div id="panel-zonen" class="reiter-panel" role="tabpanel" data-reiter="zonen" aria-labelledby="reiter-zonen" hidden>
+          <div id="covering" class="gruppe" role="group" aria-label="Covering">
+            <div class="tafel-kopf">
+              <div><h1 class="titel" id="titel-zonen">What I cover</h1></div>
+              <div class="mia mia-bereich" data-mia="zonen">
+                <div class="blase">
+                  <p class="wer">Mia</p>
+                  <p id="mia-satz-zonen" class="stimme"></p>
+                </div>
+                <img class="mia-bild" alt="" width="96" height="96" hidden />
+              </div>
+            </div>
+
+            <section class="abschnitt" aria-labelledby="zonen-titel" id="abschnitt-zonen">
+              <h2 id="zonen-titel" class="abschnitt-titel">Zones</h2>
+              <!-- E4d2: Zonenwahl und Kleidungsfrage baut bedienung-zonen.ts hierhin (Bausteine, ein gemeinsamer gespeicherter Stand). -->
+              <div id="zonen-ort" class="bedienung-ort"></div>
+              <p id="zonen-hinweis" class="hinweis" hidden></p>
+              <div id="kleidung-ort" class="bedienung-ort"></div>
+            </section>
+
+            <section class="abschnitt" aria-labelledby="stimmung-titel" id="abschnitt-stimmung">
+              <div class="regel">
+                <h2 id="stimmung-titel" class="abschnitt-titel">How strict I am</h2>
+                <output id="stimmung-wert"></output>
+              </div>
+              <!-- E4d2: die Stufenwahl der Stimmung baut bedienung-stufen.ts hierhin (Baustein, Regler im Aufklapper "Fine-tune"). -->
+              <div id="stimmung-ort" class="bedienung-ort"></div>
+              <div id="strict-zeile" class="schalter-ort"></div>
+            </section>
+          </div>
         </div>
-      </section>
-      </div>
 
-      <div id="panel-pack" class="reiter-panel" role="tabpanel" data-reiter="pack" aria-labelledby="reiter-pack" hidden>
-      <!-- Phase 9 (Vertrag mit Paket C): die Pack-Karte baut pack-karte.ts (Paket C) in diesen leeren Abschnitt. Ohne Pack steht er vor "Sound",
-           mit Pack nach "Sound" (ordnung.ts ordnet um). -->
-      <section aria-labelledby="stand-titel" id="stand"></section>
-      <!-- Session 11 (PHASE-6-AUFTRAEGE-SESSION-11.md): Ton (Auftrag T), Mia’s Ledger (Auftrag L), Ueber/Version (Auftrag V).
-           Jeder Abschnitt wird von seinem Modul gefuellt (ton.ts, ledger.ts, ueber.ts); Auftrag S ordnet die Abschnitte, behaelt aber die ids. -->
-      <section id="ton" aria-labelledby="ton-titel"></section>
-      </div>
+        <!-- ================= WHERE I WATCH ================= -->
+        <div id="panel-erwachsen" class="reiter-panel" role="tabpanel" data-reiter="erwachsen" aria-labelledby="reiter-erwachsen" hidden>
+          <div id="wo" class="wo">
+            <div class="tafel-kopf">
+              <div><h1 class="titel" id="titel-erwachsen">Where I watch</h1></div>
+              <div class="mia mia-bereich" data-mia="erwachsen">
+                <div class="blase">
+                  <p class="wer">Mia</p>
+                  <p id="erw-pack-hinweis" class="stimme"></p>
+                </div>
+                <img class="mia-bild" alt="" width="96" height="96" hidden />
+              </div>
+            </div>
 
-      <div id="panel-ledger" class="reiter-panel" role="tabpanel" data-reiter="ledger" aria-labelledby="reiter-ledger" hidden>
-      <section id="ledger" aria-labelledby="ledger-titel"></section>
-      </div>
+            <section class="abschnitt" aria-labelledby="ausnahmen-titel" id="abschnitt-ausnahmen">
+              <h2 id="ausnahmen-titel" class="abschnitt-titel">Sites I leave alone</h2>
+              <p class="hinweis">Add a site by its address and I’ll keep my hands off it, subdomains too. <span id="ausnahmen-standard"></span></p>
+              <form id="ausnahme-form" class="zeile">
+                <input id="ausnahme-feld" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Site to leave alone" placeholder="site to leave alone, like mybank.com" />
+                <button id="ausnahme-add" class="klein" type="submit">Leave it alone</button>
+              </form>
+              <p id="ausnahme-meldung" role="status" aria-live="polite"></p>
+              <ul id="ausnahmen-liste" class="liste"></ul>
+            </section>
 
-      <div id="panel-ueber" class="reiter-panel" role="tabpanel" data-reiter="ueber" aria-labelledby="reiter-ueber" hidden>
-      <!-- Phase 9 (Fund 22): ueber.ts setzt Version, Links und Hilfe davor; das Interview (selten gebraucht) steht ganz unten in "About and help". -->
-      <section id="ueber" aria-labelledby="ueber-titel">
-        <div id="abschnitt-interview" class="ue-interview" hidden>
-          <p class="hinweis">Answer my questions again. Anything you don’t touch stays as it is.</p>
-          <button id="interview-neu" class="klein" type="button">Run the interview again</button>
+            <section class="abschnitt" aria-labelledby="erw-titel" id="erwachsen">
+              <h2 id="erw-titel" class="abschnitt-titel">Adult sites</h2>
+
+              <!-- E4d2 (F4): eine Gruppe Off, Tease, Hot, Explicit fuer `erwachsen.an` und `erwachsen.stufe`, gebaut von grund-erwachsen.ts. -->
+              <div id="erw-stufe-ort" class="bedienung-ort"></div>
+
+              <div id="erw-ersatz-zeile" class="schalter-ort"></div>
+              <div id="erw-inhalt-zeile" class="schalter-ort"></div>
+
+              <h3 id="seiten-titel" class="regel-titel">More adult sites</h3>
+              <p class="hinweis">I already know the big adult sites. Add any other site by its address and I’ll treat it the same.</p>
+              <form id="seite-form" class="zeile">
+                <input id="seite-feld" type="text" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Adult site address" placeholder="adult site, like example.com" />
+                <button id="seite-add" class="klein" type="submit">Treat as adult site</button>
+              </form>
+              <p id="seite-meldung" role="status" aria-live="polite"></p>
+              <ul id="seiten-liste" class="liste"></ul>
+
+              <h3 id="quiz-titel" class="regel-titel">Quiz</h3>
+              <!-- E4d2 (F3): Verweigern und Freilegen als Stufen mit Namen, gebaut von main.ts. -->
+              <div id="verweigern-ort" class="bedienung-ort"></div>
+              <div id="freilegen-ort" class="bedienung-ort"></div>
+            </section>
+          </div>
         </div>
-      </section>
-      </div>
 
+        <!-- ================= MIA'S EXTRAS ================= -->
+        <div id="panel-extras" class="reiter-panel" role="tabpanel" data-reiter="extras" aria-labelledby="reiter-extras" hidden>
+          <!-- Phase 5 (Session 9): Kontrolle. Texte nach Texter und Gegenleser (TEXTE-PHASE-5-SESSION-9.md). -->
+          <section id="kontrolle" aria-labelledby="kon-titel">
+            <div class="tafel-kopf">
+              <div><h1 class="titel" id="kon-titel">Mia’s extras</h1></div>
+              <div class="mia mia-bereich" data-mia="extras">
+                <div class="blase">
+                  <p class="wer">Mia</p>
+                  <p id="kon-pack-hinweis" class="stimme"></p>
+                </div>
+                <img class="mia-bild" alt="" width="96" height="96" hidden />
+              </div>
+            </div>
+
+            <!-- Phase 9 (Fund 8): Calm mode ist der erste Schalter, abgesetzt, und bleibt auch ohne Pack offen (Sicherheit). -->
+            <div id="ruhig-zeile" class="schalter-ort abgesetzt"></div>
+            <p id="ruhig-system" class="hinweis" hidden>Your system asks for less motion, so Calm mode works either way, switch on or off.</p>
+
+            <section class="abschnitt" aria-labelledby="kon-seiten-titel">
+              <h2 id="kon-seiten-titel" class="abschnitt-titel">On the pages</h2>
+              <div id="kon-werbung-zeile" class="schalter-ort"></div>
+
+              <div class="regel" id="kon-blitz-zeile">
+                <label for="kon-blitz">Flash words</label>
+                <select id="kon-blitz">
+                  <option value="aus">Off</option>
+                  <option value="selten">Now and then</option>
+                  <option value="oft">Often</option>
+                </select>
+              </div>
+              <p class="hinweis">Never while you type. Calm mode turns them off.</p>
+
+              <!-- Session 10: Mauszeiger (Texter und Gegenleser, TEXTE-PHASE-5-SESSION-10.md). -->
+              <div class="regel" id="kon-cursor-zeile">
+                <label for="kon-cursor">Your pointer</label>
+                <select id="kon-cursor">
+                  <option value="spirale">My pink spiral</option>
+                  <option value="herz">My pink heart</option>
+                  <option value="aus">Your normal pointer</option>
+                </select>
+              </div>
+              <p class="hinweis">Text fields keep the normal text pointer.</p>
+            </section>
+
+            <section class="abschnitt" aria-labelledby="kon-leer-titel">
+              <h2 id="kon-leer-titel" class="abschnitt-titel">When you idle or leave</h2>
+              <div id="kon-leerlauf-zeile" class="schalter-ort"></div>
+              <div class="regel" id="kon-minuten-zeile">
+                <label for="kon-minuten">Idle minutes before my spiral</label>
+                <input id="kon-minuten" type="number" min="1" max="60" step="1" inputmode="numeric" />
+              </div>
+
+              <div id="kon-tabtitel-zeile" class="schalter-ort"></div>
+              <div id="kon-meldungen-zeile" class="schalter-ort"></div>
+              <div id="kon-besuche-zeile" class="schalter-ort"></div>
+
+              <div id="kon-zeiten-block">
+                <h3 id="kon-zeiten-titel">Tight hours</h3>
+                <p class="hinweis" id="kon-zeiten-hinweis">Grip a level tighter, more flash words, a quiz before videos unless Adult sites is Off.</p>
+                <div id="kon-zeiten" role="list" aria-labelledby="kon-zeiten-titel"></div>
+                <button id="kon-zeit-neu" class="klein" type="button">Add tight hours</button>
+              </div>
+
+              <div id="kon-warnung" class="warnblock" hidden>
+                <p id="kon-warnung-text">Before flash words and my spiral: not for you if you have photosensitive epilepsy or are prone to seizures.</p>
+                <button id="kon-warnung-ok" class="klein" type="button">I understand</button>
+              </div>
+            </section>
+          </section>
+
+          <!-- Session 11 (PHASE-6-AUFTRAEGE-SESSION-11.md): Ton (Auftrag T) wohnt seit E9d in Mia’s extras; ton.ts fuellt den Abschnitt. -->
+          <section id="ton" aria-labelledby="ton-titel"></section>
         </div>
-      </div>
 
-      <footer>
-        <span>Pausing and uninstalling are always allowed.</span>
-      </footer>
-    </main>
+        <!-- ================= MIA PACK ================= -->
+        <div id="panel-pack" class="reiter-panel" role="tabpanel" data-reiter="pack" aria-labelledby="reiter-pack" hidden>
+          <div class="tafel-kopf">
+            <div><h1 class="titel" id="titel-pack">Mia Pack</h1></div>
+            <div class="mia mia-bereich" data-mia="pack">
+              <div class="blase">
+                <p class="wer">Mia</p>
+                <p id="mia-satz-pack" class="stimme"></p>
+              </div>
+              <img class="mia-bild" alt="" width="96" height="96" hidden />
+            </div>
+          </div>
+          <!-- Phase 9 (Vertrag mit Paket C): die Pack-Karte baut pack-karte.ts in diesen leeren Abschnitt. -->
+          <section aria-labelledby="stand-titel" id="stand"></section>
+        </div>
+
+        <!-- ================= MIA'S LEDGER ================= -->
+        <div id="panel-ledger" class="reiter-panel" role="tabpanel" data-reiter="ledger" aria-labelledby="reiter-ledger" hidden>
+          <div class="tafel-kopf">
+            <div><h1 class="titel" id="titel-ledger">Mia’s Ledger</h1></div>
+            <div class="mia mia-bereich" data-mia="ledger">
+              <div class="blase">
+                <p class="wer">Mia</p>
+                <p id="mia-satz-ledger" class="stimme"></p>
+              </div>
+              <img class="mia-bild" alt="" width="96" height="96" hidden />
+            </div>
+          </div>
+          <section id="ledger" aria-labelledby="ledger-titel"></section>
+        </div>
+
+        <!-- ================= ABOUT AND HELP ================= -->
+        <div id="panel-ueber" class="reiter-panel" role="tabpanel" data-reiter="ueber" aria-labelledby="reiter-ueber" hidden>
+          <div class="tafel-kopf">
+            <div><h1 class="titel" id="titel-ueber">About and help</h1></div>
+          </div>
+          <!-- Phase 9 (Fund 22): ueber.ts setzt Version, Links und Hilfe davor; das Interview (selten gebraucht) steht ganz unten in "About and help". -->
+          <section id="ueber" aria-labelledby="ueber-titel">
+            <!-- Platz fuer den Schalter "Mia’s notes about the Pack" (nach der Hilfe-Liste, baut notiz-schalter.ts/D) -->
+            <div id="notiz-schalter-zeile" class="schalter-ort"></div>
+            <div id="abschnitt-interview" class="ue-interview" hidden>
+              <p class="hinweis">Answer my questions again. Anything you don’t touch stays as it is.</p>
+              <button id="interview-neu" class="klein" type="button">Run the interview again</button>
+            </div>
+          </section>
+        </div>
+
+        <!-- Der Fuss steht in der Inhaltsspalte: stuende er unter dem Raster, schoebe er am Seitenende die klebende Navigation unter den Kopf (niedriges Fenster) -->
+        <footer class="fuss">
+          <span>Pausing and uninstalling are always allowed.</span>
+        </footer>
+      </main>
+    </div>
+
     <script type="module" src="./main.ts"></script>
   </body>
 </html>

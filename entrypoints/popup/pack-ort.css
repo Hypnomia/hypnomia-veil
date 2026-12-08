@@ -1,0 +1,107 @@
+/* Popup: Platz #pack-ort, Pack-Zeile und Mias Notiz (Demo C2). Nur Werte aus tokens-rose.css, Bedienbares sind Bausteine aus rose.css.
+   Knapp wie die Vorlage: die Zeile ist niedrig, die Notiz ein Absatz mit "Mia" als erstem Wort und die drei Knoepfe in einer Reihe darunter. */
+#pack-ort {
+  padding: var(--v-luft-4) var(--v-ab-16);
+  border-top: var(--v-strich) solid var(--v-f-linie);
+}
+
+/* Pack-Zeile: links die drei Proben ueber beide Reihen, rechts der Satz und darunter der Knopf */
+#pack-zeile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'satz satz'
+    'proben knopf';
+  align-items: center;
+  gap: var(--v-luft-4) var(--v-ab-12);
+}
+
+.pack-proben {
+  grid-area: proben;
+  display: flex;
+  gap: var(--v-ab-4);
+}
+
+.pack-probe svg {
+  display: block;
+  width: var(--v-ab-24);
+  height: auto;
+}
+
+.pack-zeile-satz {
+  grid-area: satz;
+  font-family: var(--v-fam-text);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-text);
+  color: var(--v-f-text);
+}
+
+#pack-zeile-knopf {
+  grid-area: knopf;
+  justify-self: start;
+}
+
+/* Mias Notiz: ihre Blase ohne Figur, darunter die Knoepfe. Text steht in --v-f-text, nie in Akzent auf der Blasenflaeche. */
+#pack-notiz {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--v-luft-4);
+}
+
+.notiz-blase {
+  padding: var(--v-luft-8) var(--v-ab-12);
+  background: var(--v-f-blase);
+  border: var(--v-strich) solid var(--v-f-blase-rand);
+  border-radius: var(--v-ecke-flaeche);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+}
+
+/* "Mia" und der Satz stehen in einem Absatz: beide Elemente laufen in einer Zeile weiter */
+#pack-notiz .wer {
+  display: inline;
+  margin: 0;
+  margin-inline-end: var(--v-ab-4);
+  color: var(--v-f-text);
+  font-family: var(--v-fam-text);
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-stark);
+}
+
+#pack-notiz .stimme {
+  display: inline;
+  margin: 0;
+  color: var(--v-f-text);
+  font-family: var(--v-fam-stimme);
+  font-style: italic;
+  font-size: var(--v-g-14);
+  line-height: var(--v-z-14);
+  font-weight: var(--v-gw-mittel);
+}
+
+/* Drei Knoepfe: bei 360 Breite am Rechner in einer Reihe (kleiner Innenabstand und Zwischenraum), schmaler und am Finger brechen sie um, nie laeuft etwas ueber */
+.notiz-knoepfe {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: var(--v-luft-4) var(--v-ab-4);
+}
+
+.notiz-knoepfe .v-knopf {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0 var(--v-ab-8);
+}
+
+/* Verborgene Elemente bleiben verborgen, auch wenn ihre Regel ein display traegt. */
+#pack-notiz .wer[hidden],
+#pack-notiz .stimme[hidden],
+#pack-zeile[hidden],
+#pack-notiz[hidden],
+.pack-proben[hidden],
+.notiz-knoepfe[hidden] {
+  display: none;
+}

@@ -1,4 +1,4 @@
-// Einheit: Phase 11 E4t, Festlegungen W4 bis W8, W13: ein Hinweis je Element (reine Funktionen ueber alle Zustaende), Warnsatz zu Full replacement (W4, beide Richtungen),
+// Einheit: Phase 11 E4t, Festlegungen W4 bis W8, W13: ein Hinweis je Element (reine Funktionen ueber alle Zustaende), Warnsatz zu Swap the whole site for my gallery (W4, beide Richtungen),
 // Kurzzeile des Popups (W6, W13: dieselbe Rechnung wie der Schleier), Stufennamen der Stimmung (W7, eine Quelle) und die Laengen der freigegebenen Hinweise.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -131,7 +131,7 @@ test('Erwachsenenseiten: Vorrang verworfen, Satz ohne Pack mit Link (nur Intervi
   assert.notEqual(ERWACHSEN_TEXTE.gesperrt, ERWACHSEN_TEXTE.gesperrtAltesPack);
 });
 
-test('W4: der Warnsatz zu Full replacement steht genau dann, wenn der Ersatz wirken wuerde (komplettErsatz UND an UND Pack mit erwachsen:ersatz)', () => {
+test('W4: der Warnsatz zu Swap the whole site for my gallery steht genau dann, wenn der Ersatz wirken wuerde (komplettErsatz UND an UND Pack mit erwachsen:ersatz)', () => {
   const p = pack('erwachsen:ersatz');
   for (const ersatz of [true, false]) for (const an of [true, false]) for (const pk of [null, pack(), p]) {
     const soll = ersatz && an && pk === p;
@@ -248,19 +248,20 @@ test('Wortlaute: kein Hinweis verspricht "hidden" oder "everything" fuer Vorscha
 
 // ---------- Einmalige Quelle: statische Texte der Seiten gleich den Konstanten ----------
 
-test('Quelle: Eye bar (Titel und Unterzeile) und die Ueberschriften der Einstellungsseite stehen in index.html wie in den Konstanten des Woerterbuchs', async () => {
+test('Quelle: Eye bar (Titel und Unterzeile) und die Ueberschriften der Einstellungsseite stehen wie in den Konstanten des Woerterbuchs', async () => {
   const { readFileSync } = await import('node:fs');
   const g = await import('../../src/oberflaeche/gemeinsam.ts');
   const opt = readFileSync(new URL('../../entrypoints/options/index.html', import.meta.url), 'utf8');
-  assert.ok(opt.includes(`<strong>${g.EYE_BAR_TITEL}</strong><small>${g.EYE_BAR_TEXT}</small>`));
+  // E9d: die Schalter baut `haengeSchalter` (kein `<strong>`/`<small>` mehr in index.html): Titel und Unterzeile der Eye bar stehen als Konstanten in grund.ts
+  // (der Name der Konstante oder ihr Wortlaut, Satzanfang gross erlaubt).
+  const grund = readFileSync(new URL('../../entrypoints/options/grund.ts', import.meta.url), 'utf8');
+  const gross = (t) => t[0].toUpperCase() + t.slice(1);
+  assert.ok(grund.includes('EYE_BAR_TITEL') || grund.includes(g.EYE_BAR_TITEL), 'Eye bar: Titel');
+  assert.ok(grund.includes('EYE_BAR_TEXT') || grund.includes(g.EYE_BAR_TEXT) || grund.includes(gross(g.EYE_BAR_TEXT)), 'Eye bar: Unterzeile');
+  // Das Element mit der Kennung traegt den Namen (die Reihenfolge der Attribute ist egal).
   for (const [id, name] of [['stil-titel', g.NAME_STIL], ['stimmung-titel', g.NAME_STIMMUNG], ['zonen-titel', g.NAME_ZONEN], ['erw-titel', g.NAME_ERWACHSEN], ['kon-titel', g.NAME_KONTROLLE], ['kon-zeiten-titel', g.NAME_STRENG]]) {
-    assert.ok(opt.includes(`id="${id}">${name}<`), `${id}: ${name}`);
+    assert.ok(new RegExp(`id="${id}"[^>]*>${name}<`).test(opt), `${id}: ${name}`);
   }
-  const pop = readFileSync(new URL('../../entrypoints/popup/index.html', import.meta.url), 'utf8');
-  for (const [id, name] of [['stil-titel', g.NAME_STIL], ['stimmung-titel', g.NAME_STIMMUNG], ['zonen-titel', g.NAME_ZONEN], ['erwachsen-titel', g.NAME_ERWACHSEN], ['heiss-titel', g.NAME_HITZE]]) {
-    assert.ok(pop.includes(`id="${id}">${name}<`), `Popup ${id}: ${name}`);
-  }
-  assert.ok(pop.includes(`<strong>${g.NAME_ERWACHSEN}</strong><small>on the sites I know`), 'Popup: der Schalter heisst wie die Ueberschrift (W9)');
 });
 
 test('X3: ist das Pack nicht gelesen, ist der Griff unbekannt und die Kurzzeile sagt nie "nothing" (leer, ausser Zonen oder Balken)', () => {
@@ -280,20 +281,33 @@ test('X6: statische Texte der index.html gleich den Konstanten (woertlich)', asy
   const { STIMMUNG_HINWEIS } = await import('../../src/oberflaeche/bedienung-texte.ts');
   const { TEXT } = await import('../../src/einstieg/texte.ts');
   const opt = readFileSync(new URL('../../entrypoints/options/index.html', import.meta.url), 'utf8');
-  const pop = readFileSync(new URL('../../entrypoints/popup/index.html', import.meta.url), 'utf8');
-  const VIDEO = 'On: just the naughty bits, in your cover style (a bit more battery). Off: the whole video.';
   const ERSATZ = 'Careful: listed and your own sites show my gallery instead. Pause me, or put a site on my list of sites I leave alone, to see the real one.';
   const INHALT = 'only for quiz and reveal; no thumbnail swaps or gallery on pages I spot this way';
-  const STRICT = TEXT.strictText; // hide each page until I’ve checked it (a little slower)
   const RUHIG = TEXT.ruhigText;
-  for (const [name, html] of [['Einstellungsseite', opt], ['Popup', pop]]) {
-    assert.ok(html.includes(`<small>${VIDEO}</small>`), `${name}: A82`);
-    assert.ok(html.includes(`<small>${INHALT}</small>`), `${name}: A94`);
-    assert.ok(html.includes(`<strong>Strict</strong><small>${STRICT}</small>`), `${name}: A88`);
-  }
-  assert.ok(pop.includes(`<p class="hinweis">${STIMMUNG_HINWEIS}</p>`), 'Popup: A33 (Stimmungshinweis)');
-  assert.ok(opt.includes(`<small>${ERSATZ}</small>`) && pop.includes(`<small>${ERSATZ}</small>`), 'A92 in beiden');
-  assert.ok(opt.includes(`<small>${RUHIG}</small>`), 'Calm mode: Unterzeile gleich TEXT.ruhigText (A99/B26)');
+  const gross = (t) => t[0].toUpperCase() + t.slice(1);
+  // Die Popup-Zeilen dieses Tests sind an Strom B umgezogen (popup-quelle-b.test.mjs). Die Einstellungsseite baut ihre Schalter seit E9d mit `haengeSchalter` (Titel und Hinweis als Konstanten in den
+  // Modulen, Satzanfang gross), darum liest sie der Test aus dem Quelltext der Module.
+  const quelle = (name) => readFileSync(new URL(`../../entrypoints/options/${name}`, import.meta.url), 'utf8');
+  const erwachsen = quelle('grund-erwachsen.ts');
+  assert.ok(erwachsen.includes(`'${ERSATZ}'`), 'A92 auf der Einstellungsseite (grund-erwachsen.ts)');
+  assert.ok(erwachsen.includes(`'${gross(INHALT)}'`), 'A94 auf der Einstellungsseite (grund-erwachsen.ts, Satzanfang gross)');
+  assert.ok(quelle('main.ts').includes(`'${gross(RUHIG)}'`), 'Calm mode: Unterzeile gleich TEXT.ruhigText mit grossem Satzanfang (A99/B26, main.ts)');
+  // Titel der drei Schalter, deren Name sich aendert (Bauer G baut `strict` und `video-zonen` in grund.ts): Quelle ist das Woerterbuch.
+  const g = await import('../../src/oberflaeche/gemeinsam.ts');
+  assert.ok(erwachsen.includes('NAME_ERSATZ'), 'Swap the whole site for my gallery: Titel aus dem Woerterbuch');
+  assert.equal(g.NAME_ERSATZ, 'Swap the whole site for my gallery');
+  const grund = quelle('grund.ts') + opt;
+  assert.ok(grund.includes('NAME_STRICT') || grund.includes(g.NAME_STRICT), 'A88: der Schalter heisst Hide pages until checked (grund.ts oder index.html)');
+  assert.ok(grund.includes('NAME_VIDEO') || grund.includes(g.NAME_VIDEO), 'A82: die Auswahl Videos (grund.ts oder index.html)');
+  // A88 (Pruefer P2, F1): der Hinweis des Schalters ist auf der Seite derselbe Satz wie im Interview und im Popup, aus der einen Konstante (kein zweites Literal).
+  assert.ok(quelle('grund.ts').includes('gross(EINSTIEG_TEXT.strictText)'), 'A88: der Hinweis kommt aus TEXT.strictText');
+  assert.ok(!quelle('grund.ts').includes(TEXT.strictText) && !opt.includes(TEXT.strictText), 'A88: kein zweites Literal des Hinweises auf der Einstellungsseite');
+  // A82: die Seite erklaert die Auswahl mit einem eigenen Satz (VIDEO_HINWEIS in grund.ts), der beide Woerter der Auswahl nennt; der alte Schaltersatz ist weg.
+  const videoHinweis = /export const VIDEO_HINWEIS = '([^']+)'/.exec(quelle('grund.ts'));
+  assert.ok(videoHinweis, 'A82: VIDEO_HINWEIS steht in grund.ts');
+  assert.ok(videoHinweis[1].includes(g.VIDEO_WAHL_ZONEN) && videoHinweis[1].includes(g.VIDEO_WAHL_GANZ), 'A82: der Hinweis nennt beide Wahlen');
+  assert.ok(quelle('grund.ts').includes('hinweis: VIDEO_HINWEIS'), 'A82: die Auswahl traegt den Hinweis');
+  assert.ok(!opt.includes('naughty bits in videos'), 'A82: der Schalter mit dem alten Namen ist weg');
   // das Literal von A33 steht im Popup nur dort; die Konstante ist die Quelle der Einstellungsseite und des Interviews
   assert.equal(TEXT.i4Text, STIMMUNG_HINWEIS, 'A33 gleich B28');
 });

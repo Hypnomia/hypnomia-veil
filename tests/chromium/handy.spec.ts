@@ -1,4 +1,4 @@
-// Chromium: Phase 11 E4f, Handy (Regeln H-a bis H-g): Einstellungsseite (sieben Reiter, ohne und mit Pack), Willkommensseite (Warnung, 18+,
+// Chromium: Phase 11 E4f, Handy (Regeln H-a bis H-g): Einstellungsseite (acht Bereiche, ohne und mit Pack), Willkommensseite (Warnung, 18+,
 // Einwilligung, alle Fragen des Interviews, Abschluss, ohne und mit Pack) und Popup (vier Zustaende, Maus und grober Zeiger ueber die CDP-Emulation)
 // bei 360 x 640, 320 x 568 und 412 x 915. Messung und Grenzen stehen in tests/gemeinsam/handy-mess.mjs (dort auch die eine Liste der Ausnahmen).
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AUFLAGEN_H_C, AUSNAHMEN_H_B, BREITEN, FEHLER_SKRIPT, FINGERZIEL, FOKUS_SKRIPT, MESS_SKRIPT, wertungFehler, wertungFehlerHG, wertungFokus, wertungSprung, wertungStelle, wertungMessung } from '../gemeinsam/handy-mess.mjs';
+import { AUFLAGEN_H_C, AUSNAHMEN_H_B, BREITEN, FEHLER_SKRIPT, FINGERZIEL, FOKUS_SKRIPT, MESS_SKRIPT, wertungFehler, wertungKopfZuwachs, wertungFehlerHG, wertungFokus, wertungSprung, wertungStelle, wertungMessung } from '../gemeinsam/handy-mess.mjs';
 import { REITER as REITERDATEN } from '../../entrypoints/options/reiter-daten';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -71,7 +71,7 @@ async function packBereit() {
   await schreibe(s, { einstieg: EINSTIEG_FERTIG });
   await s.reload();
   await s.waitForFunction(() => document.body.getAttribute('data-veil-ordnung') === 'bereit');
-  await s.locator('[role=tab]', { hasText: /^Pack and sound$/ }).click();
+  await s.locator('[role=tab]', { hasText: /^Mia Pack$/ }).click();
   await s.locator('#datei').setInputFiles(PACK_DATEI);
   await s.locator('#annehmen').click();
   await s.locator('#meldung').filter({ hasText: 'The pack is in' }).waitFor({ timeout: 60_000 });
@@ -216,6 +216,8 @@ test('H-e: Spur, "?"-Hilfe, Auswahlfeld und Kachel haben auf den drei Oberflaech
   const alle: Record<string, Record<string, { w: number; h: number; sel: string }[]>> = {};
   const nimm = async (s: Page, flaeche: string) => {
     await grobAn(s);
+    await s.waitForTimeout(250); // wie in pruefeAnsicht: das Popup setzt data-handy erst mit dem change-Ereignis der Medienabfrage (lage.ts folgeLage)
+    if (flaeche === 'popup') await expect(s.locator('html'), 'Popup steht in der Handy-Lage, bevor gemessen wird').toHaveAttribute('data-handy', '1');
     const m = await lauf(s, 'messeHandy', MESS_SKRIPT);
     for (const art of Object.keys(m.mass)) (alle[art] ??= {})[flaeche] = [...((alle[art] ??= {})[flaeche] ?? []), ...m.mass[art]];
   };
@@ -308,7 +310,7 @@ test('J10 bis J12: Scrollstellen 0 bis 400 (Schritt 4): grosse oder kleine Pause
         const t = wertungStelle(p);
         if (t) fehler.push(`${b} ${mitFehler ? 'mit' : 'ohne'} Fehlersatz: ${t}`);
         for (const x of wertungSprung(p, ref)) fehler.push(`${b} ${mitFehler ? 'mit' : 'ohne'} Fehlersatz: ${x}`);
-        if (y === 0 && mitFehler && Math.abs(p.platz - p.kartenHoehe) > 1) fehler.push(`${b}: Platz oben ${p.platz} px, Karte ${p.kartenHoehe} px`);
+        if (y === 0 && mitFehler) for (const x of wertungKopfZuwachs(p)) fehler.push(`${b}: ${x}`);
       }
       if (mitFehler && (b === 360 || b === 320)) {
         for (const reiter of REITER) {
@@ -390,7 +392,7 @@ test('G3: bei 360 steht "HYPNOMIA VEIL" in einer Zeile neben "Help", der Name de
   await s.waitForFunction(() => document.body.getAttribute('data-veil-ordnung') === 'bereit');
   await s.waitForTimeout(300);
   const m = await s.evaluate(() => {
-    const h1 = document.querySelector('header h1')!;
+    const h1 = document.querySelector('#leiste .marke-name')!;
     const r = document.createRange();
     r.selectNodeContents(h1);
     const zeilen = new Set([...r.getClientRects()].filter((q) => q.width > 0.5 && q.height > 0.5).map((q) => Math.round(q.top / 3))).size;

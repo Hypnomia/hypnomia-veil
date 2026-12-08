@@ -16,7 +16,8 @@ if (platz) {
   satz.id = 'version-satz';
   const knopf = document.createElement('button');
   knopf.id = 'version-anleitung';
-  knopf.className = 'klein';
+  knopf.className = 'v-knopf';
+  knopf.dataset.art = 'umriss';
   knopf.type = 'button';
   knopf.textContent = 'How to update';
   knopf.addEventListener('click', () => {
@@ -25,7 +26,8 @@ if (platz) {
   // Fund 27: was neu ist, steht in der Hilfe (Anker `updates`), Erweiterungsseite im neuen Tab.
   const neues = document.createElement('a');
   neues.id = 'version-neues';
-  neues.className = 'textlink';
+  neues.className = 'v-knopf';
+  neues.dataset.art = 'text';
   neues.href = hilfeAdresse('updates');
   neues.target = '_blank';
   neues.rel = 'noopener';

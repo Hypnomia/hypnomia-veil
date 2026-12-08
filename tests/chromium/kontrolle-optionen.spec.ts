@@ -1,4 +1,4 @@
-// Chromium: Phase 5, Vertrag Session 9. Einstellungsseite, Abschnitt "Mia’s control": Schalter und Auswahl wirken auf storage.local,
+// Chromium: Phase 5, Vertrag Session 9. Einstellungsseite, Bereich "Mia’s extras" (frueher "Mia’s control"): Schalter und Auswahl wirken auf storage.local,
 // Minuten werden begrenzt, die Warnung verschwindet nach "I understand" (und wenn sie im Quiz schon bestaetigt wurde), Hinweis je Pack.
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -47,7 +47,7 @@ test('Mia’s control: Standardwerte, Schalter, Auswahl und Minuten wirken auf s
     await seite.goto(optionsUrl());
     await zuruecksetzen(seite);
     await seite.reload();
-    await expect(seite.locator('#kon-titel')).toHaveText('Mia’s control');
+    await expect(seite.locator('#kon-titel')).toHaveText('Mia’s extras');
     // Phase 9 (Fund 4): ohne Pack ist die Karte zugeklappt, nur Calm mode bleibt offen; "Set them now" klappt sie auf.
     await reiterFuer(seite, '#ruhig');
     await expect(seite.locator('#ruhig')).toBeVisible();
@@ -68,7 +68,7 @@ test('Mia’s control: Standardwerte, Schalter, Auswahl und Minuten wirken auf s
     await expect(seite.locator('#kon-leerlauf')).toBeChecked();
     await expect(seite.locator('#kon-minuten')).toHaveValue('2');
 
-    await seite.locator('#kon-werbung-zeile').click();
+    await seite.locator('#kon-werbung').click();
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.kontrolle?.werbung).toBe(true);
     expect((await lies(seite, 'einstellungen'))?.kontrolle?.werbungGefragt).toBe(true);
     await seite.locator('#kon-blitz').selectOption('oft');
@@ -97,7 +97,7 @@ test('Mia’s control: Standardwerte, Schalter, Auswahl und Minuten wirken auf s
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.kontrolle?.leerlaufMinuten).toBe(2);
     await expect(seite.locator('#kon-minuten')).toHaveValue('2');
     // Spirale aus: Minuten-Zeile verschwindet.
-    await seite.locator('#kon-leerlauf-zeile').click();
+    await seite.locator('#kon-leerlauf').click();
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.kontrolle?.leerlauf).toBe(false);
     await reiterFuer(seite, '#kon-minuten-zeile');
     await expect(seite.locator('#kon-minuten-zeile')).toBeHidden();
@@ -163,15 +163,15 @@ test('Mia’s control Session 10: Tab-Titel, Zeiger, Meldungen, Besuche, strenge
     await expect(seite.locator('#kon-besuche')).not.toBeChecked();
     await expect(seite.locator('#kon-zeiten .zeit-zeile')).toHaveCount(0);
 
-    await seite.locator('#kon-tabtitel-zeile').click();
+    await seite.locator('#kon-tabtitel').click();
     await expect.poll(async () => (await kontrolle())?.tabtitel).toBe(false);
     await seite.locator('#kon-cursor').selectOption('herz');
     await expect.poll(async () => (await kontrolle())?.cursor).toBe('herz');
     await seite.locator('#kon-cursor').selectOption('aus');
     await expect.poll(async () => (await kontrolle())?.cursor).toBe('aus');
-    await seite.locator('#kon-meldungen-zeile').click();
+    await seite.locator('#kon-meldungen').click();
     await expect.poll(async () => (await kontrolle())?.meldungen).toBe(false);
-    await seite.locator('#kon-besuche-zeile').click();
+    await seite.locator('#kon-besuche').click();
     await expect.poll(async () => (await kontrolle())?.besuche).toBe(true);
 
     // Strenge Zeiten: neu (jeden Tag 21:00 bis 23:00), aendern, letzter Tag bleibt, hoechstens 3, entfernen.

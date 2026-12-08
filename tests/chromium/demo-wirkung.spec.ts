@@ -500,7 +500,8 @@ test('F8 erstes Pack (Import mit stil:mia-patch): person-blur, person-mosaik, mo
           // keine Behauptung, der Stil sei umgestellt oder Face eingeschaltet worden
           expect(meldung, label).not.toContain(TEXT_FERTIG_STIL);
           expect(meldung, label).not.toContain(TEXT_FERTIG_STIL_FACE_AUS);
-          expect(meldung, label).not.toContain('Your cover style is now');
+          expect(meldung, label).not.toContain('Your style is now');
+          expect(meldung, label).not.toContain('Your cover style is now'); // alter Wortlaut (vor E9d), bleibt als Gegenprobe
           expect(meldung, label).not.toContain('Face is on');
         } else {
           expect(e.preset, label).toBe('mia-wort');

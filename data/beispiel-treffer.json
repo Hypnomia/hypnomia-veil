@@ -12,7 +12,7 @@
    "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"
   }
  },
- "gitCommit": "7d98719412bd548c47dc00bd0e70c92b043f95e9",
+ "gitCommit": "9c5757887dc3cb77943f7da9081e84c5fd6a0a49",
  "browser": "chromium 156.0.8078.4",
  "bilder": [
   {
@@ -21,6 +21,8 @@
    "sha256": "df0fbb1c2b343595c8adb9ba48c3c8ba5f38d7d099f6d8a8713ce25f91395f35",
    "breite": 640,
    "hoehe": 960,
+   "ersterDurchgangMitGesicht": 11,
+   "ersterDurchgangOhneGesicht": 8,
    "trefferMitGesicht": [
     {
      "zone": "breast",
@@ -252,6 +254,8 @@
    "sha256": "25e860a5047f2c9b673231adad0b710227206be9335ec700e46713ec494d9e13",
    "breite": 640,
    "hoehe": 960,
+   "ersterDurchgangMitGesicht": 5,
+   "ersterDurchgangOhneGesicht": 5,
    "trefferMitGesicht": [
     {
      "zone": "buttocks",
@@ -373,6 +377,8 @@
    "sha256": "c8a85d7aff0272ef73c691e02a5e7474bfe9139b29fcd011f68224c5daba882b",
    "breite": 640,
    "hoehe": 960,
+   "ersterDurchgangMitGesicht": 8,
+   "ersterDurchgangOhneGesicht": 5,
    "trefferMitGesicht": [
     {
      "zone": "breast",
@@ -467,6 +473,28 @@
       45
      ],
      "quelle": "yunet"
+    },
+    {
+     "zone": "feet",
+     "bedeckt": false,
+     "score": 0.467,
+     "box": [
+      11,
+      690,
+      216,
+      245
+     ]
+    },
+    {
+     "zone": "feet",
+     "bedeckt": false,
+     "score": 0.341,
+     "box": [
+      175,
+      714,
+      207,
+      232
+     ]
     }
    ],
    "trefferOhneGesicht": [
@@ -527,6 +555,28 @@
       183,
       256
      ]
+    },
+    {
+     "zone": "feet",
+     "bedeckt": false,
+     "score": 0.467,
+     "box": [
+      11,
+      690,
+      216,
+      245
+     ]
+    },
+    {
+     "zone": "feet",
+     "bedeckt": false,
+     "score": 0.341,
+     "box": [
+      175,
+      714,
+      207,
+      232
+     ]
     }
    ]
   },
@@ -536,6 +586,8 @@
    "sha256": "4644250dd110f1dbb700a21502fcdf7450cedb1d85c711065aa065100e638134",
    "breite": 720,
    "hoehe": 960,
+   "ersterDurchgangMitGesicht": 8,
+   "ersterDurchgangOhneGesicht": 5,
    "trefferMitGesicht": [
     {
      "zone": "breast",

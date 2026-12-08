@@ -52,7 +52,7 @@ const ruht = async (s: Page) => {
   return (await haken(s))!;
 };
 
-// Frischer Stand: Einstieg fertig, Einstellungen, ohne Pack; die Seite zeigt den Reiter "Cover style".
+// Frischer Stand: Einstieg fertig, Einstellungen, ohne Pack; die Seite zeigt den Reiter "Look".
 async function oeffneSeite(e: Record<string, unknown> | null, breite = 1400): Promise<Page> {
   const v = await context.newPage();
   await v.goto(url('hilfe.html'));
@@ -63,7 +63,7 @@ async function oeffneSeite(e: Record<string, unknown> | null, breite = 1400): Pr
   const s = mitReitern(await context.newPage());
   await s.setViewportSize({ width: breite, height: 1500 });
   await s.goto(url('options.html'));
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   await expect(s.locator('#preset-karten input').first()).toBeAttached();
   return s;
 }
@@ -74,7 +74,7 @@ const bausteinSchau = (s: Page, zeile: string, wert: string) => s.locator(`#bauk
 // Demo-Sperre (Entscheidung 322): ohne Pack ist Custom nicht waehlbar und der Baukasten schreibt nichts. Wer waehlt, importiert vorher das Test-Pack (Pack da, nichts freigeschaltet).
 async function mitTestPack(s: Page): Promise<void> {
   await importiereDatei(s, ordner, await baueTestPackNurDa(), 'test-nur-da.miapack', TEST_PACK_TITEL);
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
 }
 const gewaehlt = (s: Page, zeile: string) => s.locator(`#baukasten-${zeile} .v-bk-knopf[aria-checked="true"]`);
 
@@ -107,6 +107,9 @@ test('S1: Karte, Zeilen, Speichern (je Tipp ein Schreiben), Vorschau, Face folgt
   const s = await oeffneSeite(null);
   await expect(s.locator('input[name="preset"]')).toHaveCount(13);
   await expect(s.locator('#preset-gruppe-custom')).toHaveText('Your own mix');
+  // E9d (Demo C1): ohne Pack steht Custom unter "Needs the Mia Pack"; dort traegt die Untergruppe den Titel (die Gruppe oben bleibt, verborgen, mit ihrem Titel)
+  await expect(s.locator('.preset-pack-kasten #preset-gruppe-pack-custom')).toHaveText('Your own mix');
+  await expect(s.locator('#preset-gruppe-pack-custom')).toBeVisible();
   await expect(s.locator('#preset-custom-ort')).toBeHidden();
   await mitTestPack(s);
   await karte(s, 'custom').click();
@@ -142,17 +145,17 @@ test('S1: Karte, Zeilen, Speichern (je Tipp ein Schreiben), Vorschau, Face folgt
   await reiter(s, 'What I cover');
   await s.locator('#zonen-wahl [data-id="koerper"]').click();
   await expect.poll(async () => (await einst(s)).zonen.face.an).toBe(false);
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   await expect(gewaehlt(s, 'face')).toHaveAttribute('data-id', 'nothing');
   await reiter(s, 'What I cover');
   await s.locator('#zonen-wahl [data-id="koerper-gesicht"]').click();
   await expect.poll(async () => (await einst(s)).zonen.face.an).toBe(true);
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   await expect(gewaehlt(s, 'face')).toHaveAttribute('data-id', 'mosaik');
   // Eye bar bei Face aus: Bar
   await baustein(s, 'face', 'nothing').click();
   await expect.poll(async () => (await einst(s)).zonen.face.an).toBe(false);
-  await s.locator('#augenbalken-zeile').click();
+  await s.locator('#augenbalken').click();
   await expect.poll(async () => (await einst(s)).augenbalken).toBe(true);
   await expect(gewaehlt(s, 'face')).toHaveAttribute('data-id', 'bar');
   // Words nicht bedienbar: Flaeche Blur, Gesicht Mosaic, Face aus
@@ -239,7 +242,8 @@ test('S2: ohne Pack starten gesperrte Karten und Bausteine die Schau, der Speich
   await expect.poll(async () => (await haken(s))?.schau).toBe(false);
   await schauKarte(s, 'sticker').click();
   await expect.poll(async () => (await haken(s))?.schau).toBe(true);
-  await s.locator('#video-zonen').locator('xpath=ancestor::label').click();
+  // E9d: Videos ist eine Auswahl (frueher ein Schalter): die andere Wahl nehmen, wie der Klick auf den Schalter es tat.
+  await s.locator('#video-zonen').selectOption((await s.locator('#video-zonen').inputValue()) === 'zonen' ? 'ganz' : 'zonen');
   await expect.poll(async () => (await haken(s))?.schau).toBe(false);
   await mitTestPack(s); // ab hier waehlt der Test Custom und schreibt mit dem Baukasten: Pack da (ohne Mia-Freischaltung)
   await karte(s, 'custom').click();
@@ -315,7 +319,7 @@ test('A5 (E7): das Kartenbild von Custom folgt der Mischung, die gilt (ohne Pack
     const s = mitReitern(await context.newPage());
     await s.setViewportSize({ width: 1400, height: 1500 });
     await s.goto(url('options.html'));
-    await reiter(s, 'Cover style');
+    await reiter(s, 'Look');
     const mitPack = await s.locator('label.preset-karte:has(#preset-custom) .preset-bild').innerHTML();
     await s.close();
     expect(mitPack).not.toBe(mosaik);
@@ -348,7 +352,7 @@ test('S3: mit dem Pruefer-Pack gibt es keine Sperre und keine Schau, My face und
   const s = mitReitern(await context.newPage());
   await s.setViewportSize({ width: 1400, height: 1500 });
   await s.goto(url('options.html'));
-  await reiter(s, 'Cover style');
+  await reiter(s, 'Look');
   await expect(s.locator('.preset-schau:visible')).toHaveCount(0);
   await karte(s, 'custom').click();
   await expect.poll(async () => (await einst(s)).preset).toBe('custom');

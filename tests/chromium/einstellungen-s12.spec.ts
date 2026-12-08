@@ -1,13 +1,13 @@
 // Chromium: Phase 6, Session 12, Auftrag O (UX-Funde der Einstellungsseite). Jeder Fund mit echten Klicks und einer Messzahl:
-// klebende Leiste mit Pause (5, 29), Stimmungswort (6), Kontraste (9, 10), Fingerziele bei 360 px (11), Woerterbuch (14),
-// Ueberschriften (15), Strict in "What I cover" (16), Chip Interview (17), Tonprobe in der Pause (24), Ledger ohne Pack (25),
+// klebender Kopf mit der einen Pause (5, 29; seit E9d ohne zweiten kleinen Pause-Knopf), Stimmungswort (6), Kontraste (9, 10), Fingerziele bei 360 px (11), Woerterbuch (14),
+// Ueberschriften (15), "Hide pages until checked" in "What I cover" (16), Chip Interview (17), Tonprobe in der Pause (24), Ledger ohne Pack (25),
 // Speicherfehler (26), Datum (28).
-import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FEHLER_SPEICHERN, datumLang, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
+import { FEHLER_SPEICHERN, NAME_KONTROLLE, NAME_LEDGER, NAME_PACK, NAME_STIL, NAME_STRICT, NAME_UEBER, NAME_WO, datumLang, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
 import { LEDGER_MEHR, LEDGER_MEHR_NEUER, ZAEHLER_NAMEN, stufeWert } from '../../src/ledger/texte';
 import { TON_TEXTE } from '../../src/ton/texte';
 import { oeffneZugeklapptes, mitReitern, reiter, reiterFuer, REITER_NAMEN, stufenKnopf, oeffneAuf, markiert, zonenChip } from './einstellungen-ordnung';
@@ -52,6 +52,20 @@ const kontrastIn = (seite: Page, a: string, b: string) =>
     [a, b],
   );
 
+// E9d: Knoepfe, Felder und Bahnen der Gestalt Rose haben im Ruhezustand oft keinen eigenen Grund (transparent). Der Kontrast gilt gegen den Grund, auf dem sie liegen: der erste
+// Vorfahr mit deckender Farbe, sonst der Seitengrund (strenger als der alte Griff nach dem Abschnitt, der jetzt selbst keinen Grund hat).
+const grundVon = (ort: Locator) =>
+  ort.evaluate((e) => {
+    let x: Element | null = e;
+    while (x) {
+      const c = getComputedStyle(x).backgroundColor;
+      const z = c.match(/[\d.]+/g) ?? [];
+      if (c !== 'transparent' && !(z.length === 4 && Number(z[3]) === 0)) return c;
+      x = x.parentElement;
+    }
+    return getComputedStyle(document.body).backgroundColor;
+  });
+
 // Ledger-Stand mit Nullen (der Hintergrund legt ihn erst beim ersten Ereignis an); Tag heute, damit nichts umgerollt wird.
 const ZAEHLER = ['zensiert', 'quizGeloest', 'quizFalsch', 'quizVerweigert', 'erwachsenMinuten', 'werbung', 'blitzwoerter', 'spiralen', 'besuche'];
 const nullen = () => Object.fromEntries(ZAEHLER.map((z) => [z, 0]));
@@ -87,50 +101,47 @@ async function frischeSeite(vorher: Record<string, unknown> = {}, breite = 0): P
   if (breite) await seite.setViewportSize({ width: breite, height: 800 });
   await seite.reload();
   await expect(seite.locator('#pack-status')).not.toHaveText('');
-  // Phase 9 (Fund 4): ohne Pack sind Adult sites, Mia’s control und Sound zugeklappt; diese Tests bedienen sie wie die Person nach "Set them now".
+  // Phase 9 (Fund 4): ohne Pack sind Adult sites, Mia’s extras und Sound zugeklappt; diese Tests bedienen sie wie die Person nach "Set them now".
   await oeffneZugeklapptes(seite);
   return seite;
 }
 
-test('Fund 5 und 29: die Leiste klebt oben, nach dem Scrollen sichtbar, Pause darin schreibt pausiert', async () => {
+test('Fund 5 und 29: der Kopf klebt oben, nach dem Scrollen sichtbar, die eine Pause darin schreibt pausiert', async () => {
   const seite = await frischeSeite({ einstieg: EINSTIEG_FERTIG });
   try {
-    // E4d1: es ist nur ein Reiter sichtbar (What I cover ist der hoechste ohne Pack, gemessen 1027 px bei 800 px Fensterhoehe); gescrollt wird, bis der grosse Pause-Knopf aus dem Bild ist.
-    // Ein niedriges Fenster (500 px) gibt dem Reiter genug Scrollweg, damit der grosse Pause-Knopf auch nach dem Wechsel des Status aus dem Bild bleibt.
+    // E4d1: es ist nur ein Reiter sichtbar; gescrollt wird in einem hohen Bereich. E9d: Look (die Stilkarten) ist der sichere hohe Bereich, What I cover ist ohne die Ausnahmen kuerzer.
+    // Ein niedriges Fenster (500 px) gibt dem Reiter genug Scrollweg.
     await seite.setViewportSize({ width: 1280, height: 500 });
-    await reiter(seite, 'What I cover');
+    await reiter(seite, NAME_STIL);
     await seite.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => seite.evaluate(() => window.scrollY)).toBeGreaterThan(300);
     const lage = await seite.evaluate(() => {
       const r = document.getElementById('leiste')!.getBoundingClientRect();
       return { oben: r.top, hoehe: r.height, scroll: window.scrollY };
     });
-    console.log(`einstellungen-s12: Leiste nach Scroll ${Math.round(lage.scroll)} px: oben ${lage.oben}, Hoehe ${Math.round(lage.hoehe)}`);
+    console.log(`einstellungen-s12: Kopf nach Scroll ${Math.round(lage.scroll)} px: oben ${lage.oben}, Hoehe ${Math.round(lage.hoehe)}`);
     expect(Math.abs(lage.oben)).toBeLessThanOrEqual(1);
-    // J6: der grosse Knopf Pause ist aus dem Bild gescrollt: die kleine Pause steht sichtbar am oberen Rand und ist bedienbar (die Mitte trifft den Knopf);
-    // ganz oben (grosser Knopf im Bild, kein Fehlersatz) ist die Karte verborgen.
-    const kleinLage = () => seite.evaluate(() => {
-      const g = document.getElementById('pause')!.getBoundingClientRect();
-      const p = document.getElementById('pause-leiste')!.getBoundingClientRect();
+    // J6 (E9d): es gibt nur noch den einen Knopf #pause im klebenden Kopf (kein #pause-leiste, keine .leiste-karte). Nach dem Scrollen steht er sichtbar am oberen Rand und ist
+    // bedienbar (die Mitte trifft den Knopf); ganz oben steht er ebenso im Bild (die Karte, die ganz oben verborgen war, gibt es nicht mehr).
+    await expect(seite.locator('#pause-leiste')).toHaveCount(0);
+    await expect(seite.locator('.leiste-karte')).toHaveCount(0);
+    const pauseLage = () => seite.evaluate(() => {
+      const p = document.getElementById('pause')!.getBoundingClientRect();
       const e = p.width > 0 ? document.elementFromPoint(p.left + p.width / 2, p.top + p.height / 2) : null;
-      return { grossAus: g.bottom <= 0 || g.top >= innerHeight, kleinBreit: p.width, kleinOben: p.top, trifft: e?.id === 'pause-leiste', karte: getComputedStyle(document.querySelector('.leiste-karte')!).display };
+      return { breit: p.width, oben: p.top, trifft: !!e?.closest('#pause') };
     });
-    // Das Produkt nimmt hidden der kleinen Pause erst im Rueckruf des IntersectionObserver weg (naechstes Bild); gemessen Breite groesser 0 nach 20 bis 26 ms (45 Seiten), nie ausgeblieben.
-    // Vorher las der Test 1 bis 5 ms nach scrollTo und lief dem Rueckruf voraus. Jetzt wartet er (Grenze 2 s) und liest danach EINEN Stand fuer alle vier Pruefungen.
-    await expect.poll(async () => (await kleinLage()).kleinBreit, { message: 'kleine Pause erscheint nach dem Scrollen', timeout: 2000 }).toBeGreaterThan(0);
-    const unten = await kleinLage();
-    expect(unten.grossAus, 'grosser Knopf aus dem Bild').toBe(true);
-    expect(unten.kleinBreit, 'kleine Pause sichtbar').toBeGreaterThan(0);
-    expect(unten.kleinOben, 'kleine Pause am oberen Rand').toBeLessThan(80);
-    expect(unten.trifft, 'kleine Pause bedienbar (nichts liegt darueber)').toBe(true);
+    const unten = await pauseLage();
+    expect(unten.breit, 'Pause sichtbar').toBeGreaterThan(0);
+    expect(unten.oben, 'Pause am oberen Rand').toBeLessThan(80);
+    expect(unten.trifft, 'Pause bedienbar (nichts liegt darueber)').toBe(true);
     await seite.evaluate(() => window.scrollTo(0, 0));
-    await expect.poll(async () => (await kleinLage()).karte, 'ganz oben ist die Karte verborgen').toBe('none');
+    await expect.poll(async () => (await pauseLage()).trifft, 'ganz oben ist die Pause ebenso bedienbar').toBe(true);
     await seite.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await expect.poll(async () => (await kleinLage()).kleinBreit).toBeGreaterThan(0);
-    await expect(seite.locator('#pause-leiste')).toBeInViewport();
+    await expect.poll(async () => (await pauseLage()).breit).toBeGreaterThan(0);
+    await expect(seite.locator('#pause')).toBeInViewport();
     await expect(seite.locator('#sprung [role=tab]').first()).toBeInViewport();
-    // Pause in der Leiste: gleicher Weg wie #pause, gleiche Woerter, aria-pressed
-    await expect(seite.locator('#pause-leiste')).toHaveText('Pause Mia');
+    // die Pause: gleiche Woerter, aria-pressed
+    await expect(seite.locator('#pause')).toHaveText('Pause Mia');
     // Nr. 10: der Klick nimmt den Hintergrundweg (runtime.sendMessage typ "pause" mit absolutem Zielwert), nicht den Ersatzweg ueber den Speicher
     await seite.evaluate(() => {
       const rt = (globalThis as any).chrome.runtime;
@@ -141,21 +152,20 @@ test('Fund 5 und 29: die Leiste klebt oben, nach dem Scrollen sichtbar, Pause da
         return echt(n, ...rest);
       };
     });
-    await seite.locator('#pause-leiste').click();
+    await seite.locator('#pause').click();
     await expect.poll(async () => (await einst(seite)).pause).toBe(true);
     expect(await seite.evaluate(() => (globalThis as any).__pause)).toEqual([true]);
-    await expect(seite.locator('#pause-leiste')).toHaveText('Let Mia back in');
-    await expect(seite.locator('#pause-leiste')).toHaveAttribute('aria-pressed', 'true');
     await expect(seite.locator('#pause')).toHaveText('Let Mia back in');
-    await seite.locator('#pause-leiste').click();
+    await expect(seite.locator('#pause')).toHaveAttribute('aria-pressed', 'true');
+    await seite.locator('#pause').click();
     await expect.poll(async () => (await einst(seite)).pause).toBe(false);
     expect(await seite.evaluate(() => (globalThis as any).__pause)).toEqual([true, false]);
-    // Sprungziel rutscht nicht unter die Leiste: Reiter "About" anklicken, Ueberschrift liegt unter der Leiste
-    await seite.locator('#sprung [role=tab]', { hasText: 'About' }).click();
+    // Sprungziel rutscht nicht unter den Kopf: Reiter "About and help" anklicken, Ueberschrift liegt unter dem Kopf
+    await seite.locator('#sprung [role=tab]', { hasText: NAME_UEBER }).click();
     await expect.poll(() => seite.evaluate(() => Math.round(document.getElementById('ueber-titel')!.getBoundingClientRect().top))).toBeGreaterThan(60);
     const leistenUnten = await seite.evaluate(() => document.getElementById('leiste')!.getBoundingClientRect().bottom);
     const titelOben = await seite.evaluate(() => document.getElementById('ueber-titel')!.getBoundingClientRect().top);
-    console.log(`einstellungen-s12: About-Titel oben ${Math.round(titelOben)}, Leiste unten ${Math.round(leistenUnten)}`);
+    console.log(`einstellungen-s12: About-Titel oben ${Math.round(titelOben)}, Kopf unten ${Math.round(leistenUnten)}`);
     expect(titelOben).toBeGreaterThanOrEqual(leistenUnten);
   } finally {
     await seite.close();
@@ -173,15 +183,38 @@ test('Fund 5 bei 360 px: Reiterleiste als waagrecht scrollbare Zeile, Seite ohne
     expect(m.ox).toBe('auto');
     expect(m.sw).toBeGreaterThan(m.cw);
     expect(m.seite).toBeLessThanOrEqual(m.fenster);
-    expect(m.hoehe).toBeLessThan(90);
+    // Festlegung 25 (E9d): am Handy klebt nur die zweite Zeile des Kopfs (Zustand und Pause), die Markenzeile rollt weg. Gemessen wird darum, was nach dem Rollen stehen bleibt
+    // (vorher: die ganze Kopfhoehe < 90, jetzt ist der ganze Kopf zwei Zeilen hoch).
     await seite.evaluate(() => window.scrollTo(0, 2000));
-    await expect(seite.locator('#pause-leiste')).toBeInViewport();
+    await expect.poll(() => seite.evaluate(() => window.scrollY), { message: 'die Seite ist gerollt' }).toBeGreaterThan(100);
+    await expect(seite.locator('#pause')).toBeInViewport(); // E9d: die eine Pause im klebenden Kopf
+    await expect
+      .poll(
+        () =>
+          seite.evaluate(() => {
+            const kopf = document.getElementById('leiste')!.getBoundingClientRect();
+            const pause = document.getElementById('pause')!;
+            const q = pause.getBoundingClientRect();
+            const treffer = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+            const sprung = document.getElementById('sprung')!.getBoundingClientRect();
+            const erster = document.querySelector('#sprung [role=tab]')!.getBoundingClientRect();
+            return {
+              kopfUnten: Math.round(kopf.bottom),
+              unter90: kopf.bottom < 90,
+              pauseBedienbar: !!treffer && (treffer === pause || pause.contains(treffer)),
+              sprungAnKopf: Math.abs(sprung.top - kopf.bottom) <= 1,
+              ersterImBild: erster.top >= kopf.bottom - 1 && erster.bottom <= innerHeight + 1,
+            };
+          }),
+        { message: 'nach dem Rollen: Kopf-Unterkante unter 90, #pause bedienbar, erster Reiter direkt darunter im Bild' },
+      )
+      .toMatchObject({ unter90: true, pauseBedienbar: true, sprungAnKopf: true, ersterImBild: true });
   } finally {
     await seite.close();
   }
 });
 
-test('Fund 6: Stimmung als Wort im Kopf und als aria-valuetext des Reglers "Exact value", die Stufen tragen dieselben Woerter', async () => {
+test('Fund 6: Stimmung als Wort im Kopf und als aria-valuetext des Reglers "Fine-tune", die Stufen tragen dieselben Woerter', async () => {
   const seite = await frischeSeite();
   try {
     const regler = '#stimmung-wahl input[type=range]';
@@ -218,7 +251,7 @@ test('Fund 9 und 10: Kontraste aus getComputedStyle (Knopftext 4,5:1, Schalterba
   const seite = await frischeSeite({ einstieg: EINSTIEG_FERTIG });
   try {
     // Knopftext "Add" auf seinem Grund
-    const knopf = await seite.locator('#ausnahme-add').evaluate((e) => ({ f: getComputedStyle(e).color, g: getComputedStyle(e).backgroundColor }));
+    const knopf = { f: await seite.locator('#ausnahme-add').evaluate((e) => getComputedStyle(e).color), g: await grundVon(seite.locator('#ausnahme-add')) };
     const k1 = await kontrastIn(seite, knopf.f, knopf.g);
     // Bahn im Zustand aus gegen den weissen Kartengrund, Feldrand gegen den Kartengrund
     // Nr. 9: gemessen wird gegen Kartengrund UND Seitengrund (#fff5fa), Knopftext ueber alle sichtbaren button.klein
@@ -227,21 +260,41 @@ test('Fund 9 und 10: Kontraste aus getComputedStyle (Knopftext 4,5:1, Schalterba
     const knoepfeKr: string[][] = [];
     for (const name of REITER_NAMEN) {
       await reiter(seite, name);
-      knoepfeKr.push(...(await seite.locator('button.klein').evaluateAll((l) => l.filter((e) => e.getClientRects().length > 0).map((e) => [getComputedStyle(e).color, getComputedStyle(e).backgroundColor]))));
+      knoepfeKr.push(
+        ...(await seite.locator('button.klein').evaluateAll((l) =>
+          l
+            .filter((e) => e.getClientRects().length > 0)
+            .map((e) => {
+              let x: Element | null = e;
+              let g = getComputedStyle(document.body).backgroundColor;
+              while (x) {
+                const c = getComputedStyle(x).backgroundColor;
+                const z = c.match(/[\d.]+/g) ?? [];
+                if (c !== 'transparent' && !(z.length === 4 && Number(z[3]) === 0)) {
+                  g = c;
+                  break;
+                }
+                x = x.parentElement;
+              }
+              return [getComputedStyle(e).color, g];
+            }),
+        )),
+      );
     }
-    await reiter(seite, 'Cover style');
+    await reiter(seite, NAME_STIL);
     const kmin = Math.min(...(await Promise.all(knoepfeKr.map(([f, g]) => kontrastIn(seite, f!, g!)))));
     console.log(`einstellungen-s12: ${knoepfeKr.length} sichtbare button.klein, kleinster Textkontrast ${kmin.toFixed(2)}`);
     expect(knoepfeKr.length).toBeGreaterThan(2);
     expect(kmin).toBeGreaterThanOrEqual(4.5);
-    expect(await kontrastIn(seite, (await seite.locator('#strict + .regler').evaluate((e) => getComputedStyle(e).backgroundColor)), seitenGrund)).toBeGreaterThanOrEqual(3);
+    // E9d: die Bahn des Schalters ist `#strict .v-bahn` (Aus: Flaeche mit Rand); ihre sichtbare Kante ist der Rand, gemessen wird er (wie vorher die Bahn) gegen den Seitengrund.
+    expect(await kontrastIn(seite, (await seite.locator('#strict .v-bahn').evaluate((e) => getComputedStyle(e).borderTopColor)), seitenGrund)).toBeGreaterThanOrEqual(3);
     expect(await kontrastIn(seite, (await seite.locator('#ausnahme-feld').evaluate((e) => getComputedStyle(e).borderTopColor)), seitenGrund)).toBeGreaterThanOrEqual(3);
-    const bahn = await seite.locator('#strict + .regler').evaluate((e) => ({ b: getComputedStyle(e).backgroundColor, k: getComputedStyle(e.closest('section')!).backgroundColor }));
+    const bahn = { b: await seite.locator('#strict .v-bahn').evaluate((e) => getComputedStyle(e).borderTopColor), k: await grundVon(seite.locator('#strict')) };
     const k2 = await kontrastIn(seite, bahn.b, bahn.k);
-    const feld = await seite.locator('#ausnahme-feld').evaluate((e) => ({ r: getComputedStyle(e).borderTopColor, k: getComputedStyle(e.closest('section')!).backgroundColor }));
+    const feld = { r: await seite.locator('#ausnahme-feld').evaluate((e) => getComputedStyle(e).borderTopColor), k: await grundVon(seite.locator('#ausnahme-feld').locator('xpath=..')) };
     const k3 = await kontrastIn(seite, feld.r, feld.k);
     await seite.locator('#kon-blitz').scrollIntoViewIfNeeded();
-    const auswahl = await seite.locator('#kon-blitz').evaluate((e) => ({ r: getComputedStyle(e).borderTopColor, k: getComputedStyle(e.closest('section')!).backgroundColor }));
+    const auswahl = { r: await seite.locator('#kon-blitz').evaluate((e) => getComputedStyle(e).borderTopColor), k: await grundVon(seite.locator('#kon-blitz').locator('xpath=..')) };
     const k4 = await kontrastIn(seite, auswahl.r, auswahl.k);
     console.log(`einstellungen-s12: Kontraste Knopftext ${k1.toFixed(2)}, Bahn aus ${k2.toFixed(2)}, Textfeldrand ${k3.toFixed(2)}, Auswahlrand ${k4.toFixed(2)}`);
     expect(k1).toBeGreaterThanOrEqual(4.5);
@@ -252,7 +305,7 @@ test('Fund 9 und 10: Kontraste aus getComputedStyle (Knopftext 4,5:1, Schalterba
     // (die Farbe des Reiters wechselt weich: erst messen, wenn der Wechsel durch ist)
     await expect
       .poll(async () => {
-        const chip = await seite.locator('#sprung [role=tab][aria-selected=true]').evaluate((e) => ({ f: getComputedStyle(e).color, g: getComputedStyle(e).backgroundColor }));
+        const chip = { f: await seite.locator('#sprung [role=tab][aria-selected=true]').evaluate((e) => getComputedStyle(e).color), g: await grundVon(seite.locator('#sprung [role=tab][aria-selected=true]')) };
         return kontrastIn(seite, chip.f, chip.g);
       })
       .toBeGreaterThanOrEqual(4.5);
@@ -276,10 +329,10 @@ test('Fund 11: bei 360 px sind Chips, Listenknoepfe und Kaestchen mindestens 44 
   );
   try {
     await seite.locator('#kon-zeit-neu').click();
-    // Runde 3, N6: der Pause-Knopf der Leiste erscheint erst nach dem Scrollen.
-    await reiter(seite, 'What I cover');
+    // Runde 3, N6 (E9d): die eine Pause im klebenden Kopf ist auch nach dem Scrollen sichtbar (den zweiten Knopf der Leiste gibt es nicht mehr).
+    await reiter(seite, NAME_STIL);
     await seite.evaluate(() => window.scrollTo(0, 1500));
-    await expect(seite.locator('#pause-leiste')).toBeVisible();
+    await expect(seite.locator('#pause')).toBeVisible();
     // E4d1: sichtbar ist nur ein Reiter; die Mindesthoehe gilt fuer alles Sichtbare in jedem Reiter, gesammelt mit einem Klick auf jeden Reiter.
     const hoehen: Record<string, { n: number; min: number }> = {};
     for (const name of REITER_NAMEN) {
@@ -298,9 +351,10 @@ test('Fund 11: bei 360 px sind Chips, Listenknoepfe und Kaestchen mindestens 44 
           // E4d2: die Kaestchen "even when clothed" sind durch die Bausteine ersetzt (Stufen, Karten, Chips, "?", Aufklapper)
           bausteine: h('.v-stufe, .v-wahl-karte, .v-chip, .v-frage, .v-auf-kopf'),
           wochentage: h('.zeit-tage label'),
-          schalter: h('label.schalter'),
+          // E9d: der Schalter ist der Knopf `.v-schalter-knopf` (statt `label.schalter`)
+          schalter: h('.v-schalter-knopf'),
           knoepfe: h('button.klein'),
-          pause: h('#pause-leiste'),
+          pause: h('#pause'),
         };
       });
       for (const [k, v] of Object.entries(je)) {
@@ -324,7 +378,7 @@ test('Fund 14: ein Wort je Ding, keine "skip" oder "exception" im sichtbaren Tex
     await schreibe(seite, { ledger: ledgerStand({ hoechsteStufe: 3 }) });
     await seite.reload();
     await expect(seite.locator('#pack-status')).not.toHaveText('');
-    // E4d1: sichtbar ist immer nur ein Reiter; der sichtbare Text ist der aller sieben Reiter, je Reiter mit einem Klick geoeffnet.
+    // E4d1: sichtbar ist immer nur ein Reiter; der sichtbare Text ist der aller acht Reiter, je Reiter mit einem Klick geoeffnet.
     let sichtbarRoh = '';
     for (const name of REITER_NAMEN) {
       await reiter(seite, name);
@@ -337,11 +391,12 @@ test('Fund 14: ein Wort je Ding, keine "skip" oder "exception" im sichtbaren Tex
     const chips = await seite.locator('#sprung [role=tab]').allTextContents();
     console.log(`einstellungen-s12: Ueberschriften ${JSON.stringify(h2)}, Chips ${JSON.stringify(chips)}`);
     expect(h2).toContain('Sites I leave alone');
-    // Phase 9 (Fund 5): eine Pack-Karte "Mia Pack" statt zwei Karten.
-    expect(h2).toContain('Mia Pack');
-    expect(chips).toContain('Pack and sound');
+    // Phase 9 (Fund 5): eine Pack-Karte "Mia Pack" statt zwei Karten. E9d: der Titel jedes Bereichs ist der h1.titel im Kopf des Panels (nicht mehr ein h2 in der Karte).
+    const h1 = await seite.locator('h1').allTextContents();
+    expect(h1).toContain(NAME_PACK);
+    expect(chips).toContain(NAME_PACK);
     expect(chips).toContain('What I cover');
-    expect(chips).toContain('About');
+    expect(chips).toContain(NAME_UEBER);
     expect(chips).not.toContain('Pack');
     expect(chips).not.toContain('Left alone');
     expect(sichtbar).not.toContain('your pack');
@@ -373,18 +428,22 @@ test('Fund 15: Abschnittstitel groesser als Unterueberschriften, in Textfarbe, n
   }
 });
 
-test('Fund 16: Strict ist ein Schalter in "What I cover", kein eigener Abschnitt und kein eigener Reiter', async () => {
+test('Fund 16: "Hide pages until checked" ist ein Schalter in "What I cover", kein eigener Abschnitt und kein eigener Reiter', async () => {
   const seite = await frischeSeite();
   try {
     await expect(seite.locator('#abschnitt-strict')).toHaveCount(0);
-    await expect(seite.locator('#abschnitt-zonen label.schalter:has(#strict)')).toHaveCount(1);
+    // E9d: der Schalter steht als letzte Zeile in "How strict I am" (`#abschnitt-stimmung`), im Bereich What I cover
+    await expect(seite.locator('#covering #abschnitt-stimmung #strict')).toHaveCount(1);
+    await expect(seite.locator('#strict-zeile .v-titeltext')).toHaveText(NAME_STRICT);
     expect(await seite.locator('#sprung [role=tab]').allTextContents()).not.toContain('Strict');
+    expect(await seite.locator('#sprung [role=tab]').allTextContents()).not.toContain(NAME_STRICT);
     expect(await seite.locator('h2').allTextContents()).not.toContain('Strict');
-    await seite.locator('#abschnitt-zonen label.schalter:has(#strict)').click();
+    expect(await seite.locator('h2').allTextContents()).not.toContain(NAME_STRICT);
+    await seite.locator('#abschnitt-stimmung #strict').click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(true);
-    await seite.locator('#abschnitt-zonen label.schalter:has(#strict)').click();
+    await seite.locator('#abschnitt-stimmung #strict').click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(false);
-    console.log('einstellungen-s12: Strict im Abschnitt "What I cover" geklickt, Speicher true dann false');
+    console.log('einstellungen-s12: "Hide pages until checked" im Bereich "What I cover" geklickt, Speicher true dann false');
   } finally {
     await seite.close();
   }
@@ -395,7 +454,7 @@ test('Fund 22 (Phase 9): das Interview wohnt ganz unten in "About and help", vor
   try {
     await expect(seite.locator('#abschnitt-interview')).toBeHidden();
     await schreibe(seite, { einstieg: EINSTIEG_FERTIG });
-    await reiter(seite, 'About');
+    await reiter(seite, NAME_UEBER);
     await expect(seite.locator('#abschnitt-interview')).toBeVisible();
     await expect(seite.locator('#interview-neu')).toHaveText('Run the interview again');
     // E4d1 (D5): der alte verborgene Anker-Chip entfaellt mit der Sprungleiste; es gibt ihn nicht mehr.
@@ -432,7 +491,7 @@ test('Fund 24: Tonprobe bleibt in der Pause frei, der Klick zeigt den Satz', asy
 test('Fund 25: Ledger ohne Pack nur mit gezaehlten Zeilen und Sammelzeile, mit Pack alles', async () => {
   const seite = await frischeSeite({ einstieg: EINSTIEG_FERTIG });
   try {
-    await reiter(seite, 'Ledger');
+    await reiter(seite, NAME_LEDGER);
     const sichtbareZeilen = () => seite.locator('#ledger .ledger-liste > li:not([hidden])').count();
     await expect(seite.locator('#ledger-mehr')).toBeVisible();
     await expect(seite.locator('#ledger-mehr')).toHaveText(LEDGER_MEHR);
@@ -500,17 +559,19 @@ test('Fund 26: je Element erscheint der Satz in der Leiste, der Wert springt zur
     };
     const wert = (css: string) => seite.locator(css).inputValue();
     const gewaehlt = (css: string) => seite.locator(css).isChecked();
-    const schalterFehler = async (name: string, css: string, label: string) => {
+    // E9d: jeder Schalter ist der Knopf mit seiner Kennung (role=switch, aria-checked); der Klick geht auf den Knopf, der Rueckfall muss ihn auf den gespeicherten Stand stellen.
+    const schalterFehler = async (name: string, css: string) => {
       const vorher = await gewaehlt(css);
-      await fehlerBei(name, () => seite.locator(label).click(), async () => {
+      await fehlerBei(name, () => seite.locator(css).click(), async () => {
         await expect(seite.locator(css), name).toBeChecked({ checked: vorher });
+        await expect(seite.locator(css), name).toHaveAttribute('aria-checked', String(vorher));
       });
     };
-    await schalterFehler('Strict', '#strict', 'label.schalter:has(#strict)');
-    await schalterFehler('Calm mode', '#ruhig', 'label.schalter:has(#ruhig)');
-    await schalterFehler('My ads', '#kon-werbung', 'label.schalter:has(#kon-werbung)');
-    await schalterFehler('Tab-Titel', '#kon-tabtitel', '#kon-tabtitel-zeile');
-    await schalterFehler('Ton', '#ton-an', 'label.schalter:has(#ton-an)');
+    await schalterFehler('Hide pages until checked', '#strict');
+    await schalterFehler('Calm mode', '#ruhig');
+    await schalterFehler('My ads', '#kon-werbung');
+    await schalterFehler('Tab-Titel', '#kon-tabtitel');
+    await schalterFehler('Ton', '#ton-an');
     await seite.locator('#kon-blitz').scrollIntoViewIfNeeded();
     const blitzVorher = await wert('#kon-blitz');
     await fehlerBei('Blitz-Auswahl', async () => void (await seite.locator('#kon-blitz').selectOption('oft')), async () => {
@@ -570,14 +631,14 @@ test('Fund 26: je Element erscheint der Satz in der Leiste, der Wert springt zur
       (globalThis as any).__aend = 0;
       new MutationObserver((l) => ((globalThis as any).__aend += l.length)).observe(document.getElementById('speicher-meldung')!, { childList: true, characterData: true, subtree: true });
     });
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect(meldung).toHaveText(FEHLER_SPEICHERN);
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect.poll(() => seite.evaluate(() => (globalThis as any).__aend)).toBeGreaterThanOrEqual(4);
     await expect(meldung).toHaveText(FEHLER_SPEICHERN);
     // Speichern geht wieder: Meldung verschwindet, Schalter haelt
     await speichernKaputt(seite, false);
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(true);
     await expect(meldung).toBeHidden();
     await expect(seite.locator('#strict')).toBeChecked();
@@ -595,7 +656,7 @@ test('Fund 12: "I understand" der Warnung scheitert nicht still', async () => {
       sl.set = () => Promise.reject(new Error('Test'));
     });
     await seite.locator('#kon-warnung-ok').scrollIntoViewIfNeeded();
-    await reiter(seite, 'Mia’s control');
+    await reiter(seite, NAME_KONTROLLE);
     await expect(seite.locator('#kon-warnung')).toBeVisible();
     await seite.locator('#kon-warnung-ok').click();
     await expect(seite.locator('#speicher-meldung')).toHaveText(FEHLER_SPEICHERN);
@@ -632,22 +693,53 @@ test('Fund 3, 4, 5, 6: Reiter stehen am Desktop ganz im Bild, bei 360 px mit Feh
     // Nr. 4 und 6 bei 360 px mit zweizeiligem Fehlersatz
     await seite.setViewportSize({ width: 360, height: 800 });
     await speichernKaputt(seite, true);
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect(seite.locator('#speicher-meldung')).toBeVisible();
     // E4d1: bei 360 px klebt die Reiterzeile unter der Leiste; beide zusammen duerfen nichts verdecken.
     const leiste = () => seite.evaluate(() => Math.max(document.getElementById('leiste')!.getBoundingClientRect().bottom, document.getElementById('sprung')!.getBoundingClientRect().bottom));
     const hoehe = await seite.evaluate(() => Math.round(document.getElementById('leiste')!.getBoundingClientRect().height));
     console.log(`einstellungen-s12: 360 px Leiste mit Fehlersatz ${hoehe} px, scroll-padding-top ${await seite.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)}`);
-    await seite.locator('#sprung [role=tab]', { hasText: 'About' }).first().click();
+    await seite.locator('#sprung [role=tab]', { hasText: NAME_UEBER }).first().click();
     await expect.poll(async () => (await seite.evaluate(() => document.getElementById('ueber-titel')!.getBoundingClientRect().top)) >= (await leiste())).toBe(true);
-    // Fokus per Tastatur nach oben (Shift+Tab): fokussiertes Element liegt unter der Leiste, nicht dahinter
-    await seite.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    // Fokus per Tastatur nach oben (Shift+Tab): fokussiertes Element liegt unter Leiste und Reiterzeile, nicht dahinter.
+    // Lauf 6: das Feld #ausnahme-feld wohnt im Bereich Where I watch; bei offenem About war focus() wirkungslos. Jetzt im offenen hohen Bereich, Fokus bewiesen.
+    await reiter(seite, NAME_WO);
+    await expect(seite.locator('#ausnahme-feld')).toBeVisible();
     await seite.locator('#ausnahme-feld').focus();
-    await seite.keyboard.press('Shift+Tab');
-    await seite.waitForTimeout(150);
-    const lage = await seite.evaluate(() => ({ el: document.activeElement!.getBoundingClientRect().top, leiste: Math.max(document.getElementById('leiste')!.getBoundingClientRect().bottom, document.getElementById('sprung')!.getBoundingClientRect().bottom) }));
-    console.log(`einstellungen-s12: Fokus oben ${Math.round(lage.el)}, Leiste unten ${Math.round(lage.leiste)}`);
-    expect(lage.el).toBeGreaterThanOrEqual(lage.leiste);
+    expect(await seite.evaluate(() => document.activeElement?.id), 'der Fokus steht wirklich im Feld #ausnahme-feld').toBe('ausnahme-feld');
+    await seite.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await expect.poll(() => seite.evaluate(() => window.scrollY), 'der Bereich ist hoch genug zum Scrollen').toBeGreaterThan(100);
+    expect(await seite.evaluate(() => document.activeElement?.id), 'Scrollen nimmt den Fokus nicht weg').toBe('ausnahme-feld');
+    const name = () =>
+      seite.evaluate(() => {
+        const a = document.activeElement as HTMLElement | null;
+        if (!a || a === document.body) return 'BODY';
+        return a.id ? `#${a.id}` : `${a.tagName.toLowerCase()} "${(a.textContent ?? '').trim().slice(0, 30)}"`;
+      });
+    let oben = false;
+    for (let schritt = 1; schritt <= 80 && !oben; schritt++) {
+      await seite.keyboard.press('Shift+Tab');
+      const lage = await seite.evaluate(() => {
+        const a = document.activeElement as HTMLElement;
+        const r = a.getBoundingClientRect();
+        return {
+          body: a === document.body,
+          top: r.top,
+          inLeiste: !!a.closest('#leiste') || !!a.closest('#sprung'),
+          leiste: Math.max(document.getElementById('leiste')!.getBoundingClientRect().bottom, document.getElementById('sprung')!.getBoundingClientRect().bottom),
+        };
+      });
+      const wer = await name();
+      expect(lage.body, `Schritt ${schritt}: der Fokus ist nicht auf body gefallen (${wer})`).toBe(false);
+      if (lage.inLeiste) {
+        console.log(`einstellungen-s12: Shift+Tab Schritt ${schritt}: ${wer} in Leiste oder Reiterzeile, oben ${Math.round(lage.top)}`);
+        expect(lage.top, `Schritt ${schritt}: ${wer} aus Leiste oder Reiterzeile steht voll im Fenster`).toBeGreaterThanOrEqual(0);
+        oben = true;
+      } else {
+        expect(lage.top, `Schritt ${schritt}: ${wer} liegt unter Leiste (${Math.round(lage.leiste)} px) und Reiterzeile, nicht dahinter`).toBeGreaterThanOrEqual(lage.leiste);
+      }
+    }
+    expect(oben, 'Shift+Tab hat in 80 Schritten Leiste oder Reiterzeile erreicht (ein Element oberhalb des Fensters)').toBe(true);
   } finally {
     await seite.close();
   }
@@ -672,7 +764,7 @@ test('360 px mit klebender Leiste und Fehlersatz: kein waagrechter Ueberlauf', a
   const seite = await frischeSeite({ einstieg: EINSTIEG_FERTIG }, 360);
   try {
     await speichernKaputt(seite, true);
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect(seite.locator('#speicher-meldung')).toBeVisible();
     const m = await seite.evaluate(() => ({ w: document.documentElement.scrollWidth, c: document.documentElement.clientWidth, leiste: document.getElementById('leiste')!.scrollWidth, leisteC: document.getElementById('leiste')!.clientWidth }));
     console.log(`einstellungen-s12: 360 px mit Fehlersatz scrollWidth ${m.w}, clientWidth ${m.c}, Leiste ${m.leiste}/${m.leisteC}`);
@@ -688,29 +780,27 @@ test('Runde 3 (zweite UX-Lesung N3 bis N12): Fokus, Escape, Leiste, Ablage-Satz,
   try {
     // Lesung Runde 3, Nr. 3 (E4d1): direkt nach dem Laden ist genau ein Reiter gewaehlt.
     await expect.poll(() => seite.locator('#sprung [role=tab][aria-selected="true"]').count()).toBe(1);
-    // N6: oben ist nur der grosse Pause-Knopf zu sehen, nach dem Scrollen der kleine in der Leiste.
-    await expect(seite.locator('#pause-leiste')).toBeHidden();
-    // E4d1: der Reiter What I cover ist der hoechste ohne Pack und gibt genug Scrollweg fuer die folgenden Schritte.
-    await reiter(seite, 'What I cover');
-    // Lesung Runde 3, Nr. 2: steht der grosse Knopf nur noch zur Haelfte im Bild, ist der kleine schon da.
-    await seite.evaluate(() => {
-      const r = document.getElementById('pause')!.getBoundingClientRect();
-      window.scrollTo(0, window.scrollY + r.top + r.height / 2);
-    });
-    await expect(seite.locator('#pause-leiste')).toBeVisible();
+    // N6 (E9d): es gibt nur die eine Pause im klebenden Kopf; sie ist oben im Bild und bleibt es nach dem Scrollen (den kleinen Knopf der Leiste gibt es nicht mehr).
+    await expect(seite.locator('#pause-leiste')).toHaveCount(0);
+    await expect(seite.locator('#pause')).toBeInViewport();
+    // E9d: der Reiter Look ist der sichere hohe Bereich und gibt genug Scrollweg fuer die folgenden Schritte.
+    await reiter(seite, NAME_STIL);
+    // Lesung Runde 3, Nr. 2 (E9d): auch nach einem Teilstueck des Scrollwegs und ganz unten steht die Pause im Bild.
+    await seite.evaluate(() => window.scrollTo(0, 400));
+    await expect(seite.locator('#pause')).toBeInViewport();
     await seite.evaluate(() => window.scrollTo(0, 1500));
-    await expect(seite.locator('#pause-leiste')).toBeVisible();
+    await expect(seite.locator('#pause')).toBeInViewport();
     // N5: bei 1280 px ist die Leiste niedriger als vorher (128 px), der Chip des aktuellen Abschnitts ist markiert.
     const hoehe = await seite.evaluate(() => Math.round(document.getElementById('leiste')!.getBoundingClientRect().height));
-    // Lesung Runde 3, Nr. 4 (E4d1): die sieben Reiter stehen am Desktop in einer Spalte untereinander (eine Spalte statt hoechstens zwei Chip-Zeilen).
+    // Lesung Runde 3, Nr. 4 (E4d1): die acht Reiter stehen am Desktop in einer Spalte untereinander (eine Spalte statt hoechstens zwei Chip-Zeilen).
     const zeilen = await seite.evaluate(() => {
       const tabs = [...document.querySelectorAll('#sprung [role=tab]')].map((a) => a.getBoundingClientRect());
       return { zeilen: new Set(tabs.map((r) => Math.round(r.top))).size, spalten: new Set(tabs.map((r) => Math.round(r.left))).size };
     });
-    expect(zeilen).toEqual({ zeilen: 7, spalten: 1 });
+    expect(zeilen).toEqual({ zeilen: 8, spalten: 1 });
     expect(hoehe).toBeLessThan(128);
-    await seite.locator('#sprung [role=tab]', { hasText: 'Ledger' }).click();
-    await expect(seite.locator('#sprung [role=tab]', { hasText: 'Ledger' })).toHaveAttribute('aria-selected', 'true');
+    await seite.locator('#sprung [role=tab]', { hasText: NAME_LEDGER }).click();
+    await expect(seite.locator('#sprung [role=tab]', { hasText: NAME_LEDGER })).toHaveAttribute('aria-selected', 'true');
     expect(await seite.locator('#sprung [role=tab][aria-selected="true"]').count()).toBe(1);
     // N4: Escape schliesst die Frage des Ledgers, der Fokus kehrt zum Knopf zurueck.
     await seite.locator('#ledger-loeschen').click();
@@ -720,7 +810,7 @@ test('Runde 3 (zweite UX-Lesung N3 bis N12): Fokus, Escape, Leiste, Ablage-Satz,
     await expect(seite.locator('#ledger-loeschen')).toBeFocused();
     // N3 und N4: Pack-Rueckfrage, "Keep it" und Escape geben den Fokus an "Remove Mia Pack" zurueck.
     await schreibe(seite, { pack: packMit(['stil:mia-patch']) });
-    await reiter(seite, 'Pack and sound');
+    await reiter(seite, NAME_PACK);
     await expect(seite.locator('#entfernen')).toBeVisible();
     await seite.locator('#entfernen').click();
     await expect(seite.locator('#entfernen-nein')).toBeFocused();
@@ -737,11 +827,19 @@ test('Runde 3 (zweite UX-Lesung N3 bis N12): Fokus, Escape, Leiste, Ablage-Satz,
     await expect(seite.locator('#meldung')).toBeFocused();
     // N7: mit Maus (pointer: fine) steht der Ablage-Satz da.
     await expect(seite.locator('#ablage-text')).toBeVisible();
-    // N8 (E4d2): eine gesperrte Karte der Gruppe der Erwachsenenseiten ist blass (ohne Pack sind die drei Stufen gesperrt).
-    const blass = await seite.locator('#erw-stufe-wahl [role=radio]:disabled').first().evaluate((e) => Number(getComputedStyle(e).opacity));
-    expect(blass).toBeLessThan(0.7);
+    // N8 (E4d2), E9d: eine gesperrte Stufe der Gruppe der Erwachsenenseiten sieht gesperrt aus (ohne Pack sind die drei Stufen gesperrt). Die Rose sperrt ueber den Strichrand
+    // (`.v-stufe:disabled`) und die leisere Textfarbe, nicht ueber Deckkraft (R10 verbietet sie): gemessen werden `disabled`, gestrichelter Rand, volle Deckkraft und der
+    // Kontrast der leiseren Farbe gegen den Grund (mindestens 4,5).
+    const gesperrt = seite.locator('#erw-stufe-wahl [role=radio]:disabled').first();
+    const blass = await gesperrt.evaluate((e) => ({ deckkraft: Number(getComputedStyle(e).opacity), rand: getComputedStyle(e).borderTopStyle, farbe: getComputedStyle(e).color, grund: getComputedStyle(e).backgroundColor }));
+    expect(blass.rand, 'gesperrte Stufe: gestrichelter Rand').toBe('dashed');
+    expect(blass.deckkraft, 'gesperrte Stufe: keine Deckkraft (R10)').toBe(1);
+    expect(await kontrastIn(seite, blass.farbe, blass.grund), 'gesperrte Stufe: leisere Farbe lesbar').toBeGreaterThanOrEqual(4.5);
+    if ((await seite.locator('#erw-stufe-wahl [role=radio]:not(:disabled)').count()) > 0) {
+      expect(await seite.locator('#erw-stufe-wahl [role=radio]:not(:disabled)').first().evaluate((e) => getComputedStyle(e).borderTopStyle), 'eine freie Stufe hat keinen gestrichelten Rand').not.toBe('dashed');
+    }
     // N3: "I understand" der Warnkarte gibt den Fokus an die Blitzwort-Auswahl.
-    await reiter(seite, 'Mia’s control');
+    await reiter(seite, NAME_KONTROLLE);
     await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove(['quizWarnungGesehen', 'spiraleWarnungGesehen']));
     await expect(seite.locator('#kon-warnung')).toBeVisible();
     await seite.locator('#kon-warnung-ok').click();
@@ -760,7 +858,7 @@ test('Runde 3 (zweite UX-Lesung N3 bis N12): Fokus, Escape, Leiste, Ablage-Satz,
     await seite.locator('#interview-neu').click();
     await expect(seite).toHaveURL(/willkommen\.html#interview$/);
     expect(context.pages().length).toBe(tabsVorher);
-    console.log(`einstellungen-s12: Runde 3 Leiste 1280 px ${hoehe} px hoch, ${zeilen.zeilen} Reiter-Zeilen, ${regler.length} Regler bei 360 px >= 44 px, Kaestchen-Deckkraft ${blass}`);
+    console.log(`einstellungen-s12: Runde 3 Leiste 1280 px ${hoehe} px hoch, ${zeilen.zeilen} Reiter-Zeilen, ${regler.length} Regler bei 360 px >= 44 px, Rand der gesperrten Stufe ${blass.rand}`);
   } finally {
     await seite.close();
   }

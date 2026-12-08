@@ -11,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as T from '../../entrypoints/popup/texte.ts';
 import { createServer } from 'node:http';
+import { GRIFF_VOLL_SATZ } from '../../src/oberflaeche/abdeckung.ts';
 import { FEHLER_SPEICHERN, STIMMUNG_WOERTER, stimmungsWort } from '../../src/oberflaeche/gemeinsam.ts';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
 
@@ -156,7 +157,8 @@ try {
   pruefe((await text('#preset-name')) === 'Mosaic', 'ohne Pack gilt Mosaik (Name in der Zeile)');
   pruefe((await driver.findElements(By.css('#preset-bild svg'))).length === 1, 'Vorschau der Figur steht da');
   pruefe((await driver.findElements(By.css('input[name="stil"]'))).length === 0, 'keine Stil-Knoepfe im Popup');
-  pruefe((await text('#pack-link')).length > 0, 'Verweis auf die Einstellungsseite ist da');
+  await bis('Pack-Zeile gezeichnet', async () => (await text('#pack-zeile-knopf')).length > 0);
+  pruefe((await text('#pack-zeile-knopf')).length > 0, 'Verweis auf die Einstellungsseite ist da (Pack-Zeile, der eine Weg ohne Pack)');
   await setzePreset('blur');
   await bis('Blur', async () => (await text('#preset-name')) === 'Blur');
   pruefe(true, 'Blur in storage.local, das Popup folgt');
@@ -186,12 +188,12 @@ try {
   await imSeitenkontext(`await api.storage.local.remove('pack');`);
   await bis('wieder Mosaik', async () => (await text('#preset-name')) === 'Mosaic');
   await setzePreset('mosaik');
-  // E4t W9: "Change cover style" passt bei der Breite des Popups (hoechstens 360 px) in eine Zeile, auch neben dem laengsten Stilnamen ohne Pack.
+  // E4t W9: der Knopf "Change" (Name fuer Hilfstechnik: "Change Look") passt bei der Breite des Popups (hoechstens 360 px) in eine Zeile, auch neben dem laengsten Stilnamen ohne Pack.
   for (const p of ['mosaik', 'person-mosaik', 'mosaik-wort']) {
     await setzePreset(p);
     await warte(200);
-    const m = await driver.executeScript(`const b = document.getElementById('preset-aendern'); const r = document.createRange(); r.selectNodeContents(b); return { zeilen: r.getClientRects().length, rechts: Math.round(b.getBoundingClientRect().right), text: b.textContent, breit: Math.round(document.body.getBoundingClientRect().width) };`);
-    pruefe(m.text === 'Change cover style' && m.zeilen === 1 && m.rechts <= 360, `W9 (${p}): "${m.text}" in ${m.zeilen} Zeile, rechter Rand ${m.rechts} px, Popup ${m.breit} px breit`);
+    const m = await driver.executeScript(`const b = document.getElementById('preset-aendern'); const r = document.createRange(); r.selectNodeContents(b); return { zeilen: r.getClientRects().length, rechts: Math.round(b.getBoundingClientRect().right), text: b.textContent, label: b.getAttribute('aria-label'), breit: Math.round(document.body.getBoundingClientRect().width) };`);
+    pruefe(m.text.trim() === 'Change' && m.label === T.AENDERN_STIL_LABEL && m.zeilen === 1 && m.rechts <= 360, `W9 (${p}): "${m.text}" in ${m.zeilen} Zeile, rechter Rand ${m.rechts} px, Popup ${m.breit} px breit`);
     console.log(`firefox: W9 Messung ${p}: ${m.zeilen} Zeile, rechts ${m.rechts} px, Popup ${m.breit} px`);
   }
   await setzePreset('mosaik');
@@ -202,17 +204,17 @@ try {
   const lage = await driver.executeScript(`const k = document.getElementById('alle-einstellungen').getBoundingClientRect(); const p = document.getElementById('pause').getBoundingClientRect(); return { kBis: k.bottom, pTop: p.top };`);
   pruefe(lage.kBis <= 80 && lage.kBis < lage.pTop, `Fund 8: All settings liegt bis y ${Math.round(lage.kBis)} px, ueber Pause (${Math.round(lage.pTop)} px)`);
   // Fund 27: Breite hoechstens 360 px, Schrift mindestens 12,5 px
-  const mass = await driver.executeScript(`const w = [...document.querySelectorAll('.hinweis, .enden, .schalter small, .auch, footer')].map((e) => parseFloat(getComputedStyle(e).fontSize)); return { breite: document.body.getBoundingClientRect().width, klein: Math.min(...w) };`);
+  const mass = await driver.executeScript(`const w = [...document.querySelectorAll('.hinweis, .enden, .v-schalter-text .v-hinweis, .auch, footer')].map((e) => parseFloat(getComputedStyle(e).fontSize)); return { breite: document.body.getBoundingClientRect().width, klein: Math.min(...w) };`);
   pruefe(mass.breite <= 360 && mass.klein >= 12.5, `Fund 27: Breite ${mass.breite} px, kleinste Schrift ${mass.klein} px`);
   // Fund 12: sechs Kaestchen mit Zonennamen
-  const namen = await driver.executeScript(`return [...document.querySelectorAll('#zonen input[data-bedeckt]')].map((e) => e.getAttribute('aria-label'))`);
+  const namen = await driver.executeScript(`return [...document.querySelectorAll('#zonen [data-bedeckt]')].map((e) => e.getAttribute('aria-label'))`);
   pruefe(namen.length === 6 && namen.every((n) => /^[A-Z][a-z]+: under clothes too$/.test(n)) && new Set(namen).size === 6, `Fund 12: ${namen.length} Namen (${namen[0]})`);
   // Fund 9 und 10: Kontraste (WCAG)
   const kontraste = await driver.executeScript(`const l = (c) => { const m = c.match(/[\\d.]+/g).map(Number); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
     const k = (a, b) => { const x = l(a), y = l(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-    const knopf = document.querySelector('button.klein'); const weiss = getComputedStyle(document.querySelector('section')).backgroundColor;
-    const f = (e, p) => getComputedStyle(e)[p]; const feld = document.querySelector('.wahl input:not(:checked) + span'); const gew = document.querySelector('.wahl input:checked + span');
-    return { knopf: k(f(knopf, 'color'), f(knopf, 'backgroundColor')), bahn: k(f(document.querySelector('.schalter input:not(:checked) + .regler'), 'backgroundColor'), weiss), rand: k(f(feld, 'borderTopColor'), weiss), randFeld: k(f(feld, 'borderTopColor'), f(feld, 'backgroundColor')), gewRand: k(f(gew, 'borderTopColor'), weiss), gewFuellung: k(f(gew, 'borderTopColor'), f(gew, 'backgroundColor')) };`);
+    const knopf = document.querySelector('button.v-knopf[data-art="umriss"]'); const weiss = getComputedStyle(document.body).backgroundColor;
+    const f = (e, p) => getComputedStyle(e)[p]; const feld = document.querySelector('.v-wahl-karte[aria-checked="false"]'); const gew = document.querySelector('.v-wahl-karte[aria-checked="true"]');
+    return { knopf: k(f(knopf, 'color'), f(knopf, 'backgroundColor')), bahn: k(f(document.querySelector('.v-schalter-knopf[aria-checked="false"] .v-bahn'), 'borderTopColor'), weiss), rand: k(f(feld, 'borderTopColor'), weiss), randFeld: k(f(feld, 'borderTopColor'), f(feld, 'backgroundColor')), gewRand: k(f(gew, 'borderTopColor'), weiss), gewFuellung: k(f(gew, 'borderTopColor'), f(gew, 'backgroundColor')) };`);
   pruefe(kontraste.knopf >= 4.5 && kontraste.bahn >= 3 && kontraste.rand >= 3 && kontraste.randFeld >= 3 && kontraste.gewRand >= 3 && kontraste.gewFuellung >= 3, `Fund 9/10: ${Object.entries(kontraste).map(([n, v]) => n + ' ' + v.toFixed(2)).join(', ')}`);
   // Fund 6: Stimmungswort mit echten Tasten
   await oeffneGruppe();
@@ -225,23 +227,23 @@ try {
   // Schnelle Folgeklicks (Pack mit allen Freischaltungen): drei Klicks im selben Augenblick
   await imSeitenkontext(`await api.storage.local.set({ pack: { id: 'test', version: '1.0.0', titel: 'Test', freischaltungen: ['stil:mia-patch', 'erwachsen:vorschau', 'erwachsen:ersatz'], bilder: 3, groesse: 100, importiert: 1 } });`);
   await bis('Erwachsenen-Schalter da', async () => await driver.findElement(By.css('#erw-an')).isDisplayed().catch(() => false) || (await eigenschaft('#erwachsen-schalter', 'hidden')) === false);
-  const vor = await driver.executeScript(`return [document.getElementById('erw-an').checked, document.getElementById('erw-ersatz').checked, document.querySelector('input[data-zone="mouth"]').checked];`);
-  await driver.executeScript(`document.getElementById('erw-an').click(); document.getElementById('erw-ersatz').click(); document.querySelector('input[data-zone="mouth"]').click();`);
+  const vor = await driver.executeScript(`return [document.getElementById('erw-an').getAttribute('aria-checked') === 'true', document.getElementById('erw-ersatz').getAttribute('aria-checked') === 'true', document.querySelector('[data-zone="mouth"]').getAttribute('aria-checked') === 'true'];`);
+  await driver.executeScript(`document.getElementById('erw-an').click(); document.getElementById('erw-ersatz').click(); document.querySelector('[data-zone="mouth"]').click();`);
   await bis('drei Klicks gespeichert', async () => {
     const e = await speicher('einstellungen');
     return e && e.erwachsen?.an === !vor[0] && e.erwachsen?.komplettErsatz === !vor[1] && e.zonen?.mouth?.an === !vor[2];
   });
-  const nach = await driver.executeScript(`return [document.getElementById('erw-an').checked, document.getElementById('erw-ersatz').checked, document.querySelector('input[data-zone="mouth"]').checked];`);
+  const nach = await driver.executeScript(`return [document.getElementById('erw-an').getAttribute('aria-checked') === 'true', document.getElementById('erw-ersatz').getAttribute('aria-checked') === 'true', document.querySelector('[data-zone="mouth"]').getAttribute('aria-checked') === 'true'];`);
   pruefe(nach.every((w, i) => w === !vor[i]), 'schnelle Folgeklicks: Speicher und Anzeige zeigen alle drei');
   // Fund 7: Verweis des Erwachsenen-Pack-Knopfs ist ohne Pack da; mit Pack fuehrt pack-link zu #stand (unten)
   // Fund 26: Speichern scheitert, Fehlersatz, Schalter springt zurueck (Seitenwelt ueberschreibt set)
   const ueberschrieben = await driver.executeScript(`try { const a = (window.wrappedJSObject && window.wrappedJSObject.browser) || window.browser; a.storage.local.set = () => Promise.reject(new Error('kaputt')); return true; } catch (e) { return String(e); }`);
   if (ueberschrieben === true) {
     await oeffneGruppe();
-    const strictVor = await driver.executeScript(`return document.getElementById('strict').checked`);
-    await driver.findElement(By.css('label.schalter:has(#strict)')).click();
+    const strictVor = await driver.executeScript(`return document.getElementById('strict').getAttribute('aria-checked') === 'true'`);
+    await driver.findElement(By.css('#strict')).click();
     await bis('Fehlersatz', async () => (await text('#fehler')) === FEHLER_SPEICHERN);
-    pruefe((await driver.executeScript(`return document.getElementById('strict').checked`)) === strictVor, 'Fund 26: Fehlersatz, Strict springt auf den gespeicherten Stand zurueck');
+    pruefe((await driver.executeScript(`return document.getElementById('strict').getAttribute('aria-checked') === 'true'`)) === strictVor, 'Fund 26: Fehlersatz, Strict springt auf den gespeicherten Stand zurueck');
   } else {
     pruefe(false, `Fund 26: Speicher-Override nicht moeglich (${ueberschrieben})`);
   }
@@ -327,18 +329,34 @@ try {
     await oeffneGruppe();
     pruefe(await driver.findElement(By.css('#zonen')).isDisplayed(), 'Fund 2: "Change" klappt die Zonen auf');
     await schliesseGruppe();
+    // Auf- und Zuklappen schreibt nichts in `einstellungen` (Mutation: Zuklappen schaltet nebenbei eine Zone aus)
+    {
+      const vorher = JSON.stringify(await speicher('einstellungen'));
+      await oeffneGruppe();
+      await schliesseGruppe();
+      await warte(1000);
+      const nachher = JSON.stringify(await speicher('einstellungen'));
+      pruefe(vorher === nachher, `Change: Auf- und Zuklappen laesst einstellungen unveraendert (${vorher === nachher ? 'gleich' : `vorher ${vorher}, nachher ${nachher}`})`);
+    }
 
     // Fund 15: das Kuerzel, wie der Browser es meldet; Fund 17 und 16
     const kuerzel = await imSeitenkontext(`const b = await api.commands.getAll(); return b.find((x) => x.name === 'pause-umschalten')?.shortcut ?? '';`);
-    pruefe(kuerzel !== '' && (await text('#pause-kuerzel')) === T.PAUSE_KUERZEL(kuerzel), `Fund 15: Kuerzel "${await text('#pause-kuerzel')}" (Browser: ${kuerzel})`);
+    pruefe(kuerzel !== '' && (await text('#pause-kuerzel')) === kuerzel && (await driver.findElement(By.css('#pause-kuerzel')).getAttribute('aria-label')) === T.PAUSE_KUERZEL(kuerzel) && (await driver.executeScript(`const k = document.getElementById('pause-kuerzel').getBoundingClientRect(); const p = document.getElementById('pause').getBoundingClientRect(); return k.left >= p.right - 1 && k.top < p.bottom && k.bottom > p.top && !document.getElementById('pause').contains(document.getElementById('pause-kuerzel'))`)), `Fund 15: Kuerzel "${await text('#pause-kuerzel')}" (Browser: ${kuerzel})`);
     pruefe(!(await driver.findElement(By.css('#pause-zeile')).isDisplayed()), 'Fund 17: ohne Pause keine Pausenzeile');
     await driver.findElement(By.css('#pause')).click();
     await bis('Pausenzeile', async () => (await text('#pause-zeile')) === T.PAUSE_ZEILE);
-    const dimm = await bis('Karten blasser', async () => (await driver.executeScript(`return Number(getComputedStyle(document.getElementById('stil-karte')).opacity)`)) < 1 && true);
-    pruefe(dimm === true && Math.abs((await driver.executeScript(`return Number(getComputedStyle(document.getElementById('stil-karte')).opacity)`)) - 0.7) < 0.01, 'Fund 17: im Pausenzustand Pausenzeile und Karten mit Deckkraft 0,7');
+    // Zustandssatz: pausiert genau ZUSTAND_PAUSE, sichtbar
+    await bis('Zustand pausiert', async () => (await text('#mia-zustand')) === T.ZUSTAND_PAUSE);
+    pruefe(await driver.findElement(By.css('#mia-zustand')).isDisplayed(), 'Zustandssatz: pausiert steht genau "' + T.ZUSTAND_PAUSE + '"');
+    // Erwartung geaendert (Rose): kein Dimmen mit Deckkraft 0,7, sondern leisere Farbe des Stilnamens bei Deckkraft 1
+    const leiseFarbe = await driver.executeScript(`const p = document.createElement('i'); p.style.color = 'var(--v-f-text-leise)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c;`);
+    const dimm = await bis('Stilname leiser', async () => (await driver.executeScript(`return getComputedStyle(document.getElementById('preset-name')).color`)) === leiseFarbe);
+    pruefe(dimm === true && (await driver.executeScript(`return Number(getComputedStyle(document.getElementById('stil-karte')).opacity)`)) === 1 && (await driver.executeScript(`return document.querySelector('main').dataset.pause`)) === 'true', 'Fund 17: im Pausenzustand Pausenzeile und leisere Farbe der Karte (Deckkraft 1)');
     await driver.findElement(By.css('#pause')).click();
     await bis('Pause aus', async () => (await speicher('einstellungen'))?.pause === false);
     await bis('Pausenzeile weg', async () => !(await driver.findElement(By.css('#pause-zeile')).isDisplayed()));
+    await bis('Zustand ruhig', async () => (await text('#mia-zustand')) === T.ZUSTAND_AN);
+    pruefe(await driver.findElement(By.css('#mia-zustand')).isDisplayed(), 'Zustandssatz: ruhig steht genau "' + T.ZUSTAND_AN + '"');
     const href = (id) => driver.executeScript(`const a = document.getElementById(arguments[0]); return [a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')];`, id);
     const un = await href('deinstallieren');
     const ve = await href('version');
@@ -360,21 +378,22 @@ try {
     pruefe(true, 'Fund 12: Ja speichert werbung und werbungGefragt, die Karte verschwindet');
     pruefe((await text('#pack-link')) === T.PACK_KNOPF_MIT && (await driver.executeScript(`return !!document.getElementById('pack-link').closest('footer')`)), 'Fund 1/18: mit Pack steht "Mia Pack settings" im Fuss');
     await bis('How hot da', async () => driver.findElement(By.css('#heiss')).isDisplayed());
-    await driver.findElement(By.css('#heiss label:has(input[value="tease"])')).click();
+    await driver.findElement(By.css('#heiss [data-wert="tease"]')).click();
     await bis('Tease gespeichert', async () => (await speicher('einstellungen'))?.erwachsen?.stufe === 'tease');
-    await driver.findElement(By.css('#heiss label:has(input[value="explicit"])')).click();
+    await driver.findElement(By.css('#heiss [data-wert="explicit"]')).click();
     await bis('Explicit gespeichert', async () => (await speicher('einstellungen'))?.erwachsen?.stufe === 'explicit');
-    pruefe(await driver.executeScript(`return document.querySelector('#heiss input[value="explicit"]').checked`), 'Fund 10: How hot wird gespeichert und angezeigt');
+    pruefe(await driver.executeScript(`return document.querySelector('#heiss [data-wert="explicit"]').getAttribute('aria-checked') === 'true'`), 'Fund 10: How hot wird gespeichert und angezeigt');
     const gh = await href('grip-hilfe');
     pruefe(gh[0] === 'hilfe.html#grip' && gh[1] === '_blank' && gh[2].includes('noopener') && (await text('#grip-satz')) === T.GRIP_SATZ, `Fund 10: My grip mit "?" auf ${gh[0]} und dem Satz`);
     await imSeitenkontext(`await api.storage.local.remove(['pack', 'einstellungen']);`);
-    await bis('ohne Pack wieder', async () => (await text('#pack-link')) === T.PACK_KNOPF_OHNE);
-    pruefe((await text('#erwachsen-pack-link')) === 'Get the Mia Pack', 'Fund 1: ohne Pack heissen beide Knoepfe "Get the Mia Pack"');
+    await bis('ohne Pack wieder', async () => (await text('#pack-zeile-knopf')) === T.PACK_KNOPF_OHNE);
+    pruefe(!(await driver.findElement(By.css('#pack-link')).isDisplayed()) && !(await driver.findElement(By.css('#erwachsen-pack-link')).isDisplayed()), 'Fund 1: ohne Pack ein Weg (Pack-Zeile "Get the Mia Pack"), beide alten Verweise verborgen');
   }
 
   // Fund 7 und Nr 8: Pack-Knoepfe fuehren zu #neu und #stand; die offene Einstellungsseite wird wiederverwendet (kein zweiter Tab)
   const tabsVor = await driver.getAllWindowHandles();
-  await driver.findElement(By.css('#pack-link')).click();
+  await bis('Pack-Zeile gezeichnet', async () => (await text('#pack-zeile-knopf')) === T.PACK_KNOPF_OHNE);
+  await driver.findElement(By.css('#pack-zeile-knopf')).click();
   const options = await bis('Einstellungsseite geoeffnet', async () => (await driver.getAllWindowHandles()).find((h) => !tabsVor.includes(h)));
   await driver.switchTo().window(options);
   await bis('Einstellungsseite #neu', async () => (await driver.getCurrentUrl()).endsWith('/options.html#neu'));
@@ -386,9 +405,10 @@ try {
   await driver.switchTo().window(popup).catch(() => {});
   const popup2 = await oeffne('popup.html');
   await bis('Popup 2 gezeichnet', async () => (await text('#status')).length > 0);
-  await driver.findElement(By.css('#erwachsen-pack-link')).click();
+  await bis('Pack-Zeile gezeichnet', async () => (await text('#pack-zeile-knopf')) === T.PACK_KNOPF_OHNE);
+  await driver.findElement(By.css('#pack-zeile-knopf')).click();
   await bis('Einstellungsseite wiederverwendet', async () => (await driver.getAllWindowHandles()).length <= nachErstem);
-  pruefe((await driver.getAllWindowHandles()).length <= nachErstem, 'Nr 8: erwachsen-pack-link nutzt den offenen Options-Tab (Tabs ' + (await driver.getAllWindowHandles()).length + ')');
+  pruefe((await driver.getAllWindowHandles()).length <= nachErstem, 'Nr 8: pack-zeile-knopf nutzt den offenen Options-Tab (Tabs ' + (await driver.getAllWindowHandles()).length + ')');
   await imSeitenkontext(`await api.storage.local.set({ pack: { id: 'test', version: '1.0.0', titel: 'Test', freischaltungen: ['stil:mia-patch'], bilder: 3, groesse: 100, importiert: 1 } });`).catch(() => {});
   await driver.switchTo().window(options);
   await driver.executeScript(`location.hash = '';`);
@@ -424,8 +444,9 @@ try {
   await bis('Pause geht vor ohne Pack', async () => (await text('#erwachsen-hinweis')) === T.ERW_HINWEIS_PAUSE);
   pruefe(true, 'X2: ohne Pack in der Pause steht der Satz der Pause');
   await setzeE({ pause: false });
-  await bis('ohne Pack', async () => (await text('#erwachsen-hinweis')) === T.ERW_HINWEIS_OHNE_PACK);
-  pruefe(true, 'X2: ohne Pack ausserhalb der Pause steht der Satz ohne Pack');
+  // Erwartung geaendert (ein Weg zum Pack, Vorlage Runde 10 o=7): ohne Pack und ohne Pause ist der Hinweis verborgen, der Stand steht als Wort in #erw-stand
+  await bis('ohne Pack', async () => !(await driver.findElement(By.css('#erwachsen-hinweis')).isDisplayed()));
+  pruefe(/^(On|Off)$/.test(await text('#erw-stand')), 'X2: ohne Pack ausserhalb der Pause kein Satz, der Stand steht als Wort');
   await packSetzen(['zensur:steigerung', 'kontrolle:zeitplan']);
   await setzeE({ kontrolle: { zeiten: GANZER_TAG } });
   await bis('Kurzzeile Griff', async () => (await kurz()) === T.ABDECKUNG_NUR_GRIFF);
@@ -433,6 +454,32 @@ try {
   await packSetzen(['kontrolle:zeitplan']);
   await bis('Kurzzeile leer ohne Steigerung', async () => (await kurz()) === null);
   pruefe(true, 'X4: strenge Zeit ohne Steigerung: Zeile leer und verborgen (weder "nothing" noch C45)');
+  // F2 im Popup: mit Pack samt zensur:steigerung ersetzt #grip-voll den Satz #grip-satz nur auf Stufe 4, nicht in der Pause, auch bei Stufe 3 in strenger Zeit
+  const standS = (stufe) => ({ version: 1, stufe, minutenSeitAnstieg: 0, naechsterAnstiegNach: 15, abbauAb: Date.now(), letzteMinute: -1, pauseSeit: null });
+  const setzeStufe = (stufe) => imSeitenkontext(`await api.storage.local.set({ steigerung: args[0] });`, standS(stufe));
+  const sichtbar = (css) => driver.findElement(By.css(css)).isDisplayed();
+  const griffZustand = async (stufe) => {
+    await bis(`Stufe ${stufe}`, async () => (await text('#stufe-zeile')) === `Level ${stufe} of 4`);
+    return { voll: await sichtbar('#grip-voll'), satz: await sichtbar('#grip-satz'), text: await text('#grip-voll') };
+  };
+  await packSetzen(['zensur:steigerung', 'kontrolle:zeitplan']);
+  await setzeE({});
+  for (const stufe of [0, 1, 2, 3]) {
+    await setzeStufe(stufe);
+    const z = await griffZustand(stufe);
+    pruefe(!z.voll && z.satz, `F2: Stufe ${stufe} zeigt #grip-satz und nicht #grip-voll`);
+  }
+  await setzeStufe(4);
+  const z4 = await griffZustand(4);
+  pruefe(z4.voll && !z4.satz && z4.text === GRIFF_VOLL_SATZ, 'F2: Stufe 4 zeigt genau GRIFF_VOLL_SATZ und verbirgt #grip-satz');
+  await setzeE({ pause: true });
+  await bis('Pause: Satz weg', async () => !(await sichtbar('#grip-voll')));
+  pruefe(!(await sichtbar('#grip-voll')) && (await sichtbar('#grip-satz')), 'F2: Stufe 4 in der Pause: #grip-voll verborgen, #grip-satz steht');
+  await setzeE({ pause: false, kontrolle: { zeiten: GANZER_TAG } });
+  await setzeStufe(3);
+  await bis('Streng: Satz da', async () => await sichtbar('#grip-voll'));
+  pruefe((await text('#grip-voll')) === GRIFF_VOLL_SATZ && !(await sichtbar('#grip-satz')), 'F2: Stufe 3 in strenger Zeit (wirksam 4): #grip-voll steht, #grip-satz verborgen');
+  await imSeitenkontext(`await api.storage.local.remove(['steigerung', 'pack']);`).catch(() => {});
   // E4t X8: Messung "Change cover style" auch mit Pack und dem laengsten Stilnamen mit Pack (nur gemessen und berichtet, nicht bewertet)
   await packSetzen(['stil:mia-patch', 'zensur:sticker']);
   for (const p of ['mia-mosaik-wort', 'mia-wort', 'mia-sticker', 'person-mosaik']) {

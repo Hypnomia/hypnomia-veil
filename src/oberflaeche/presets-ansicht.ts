@@ -4,7 +4,11 @@
 import { FARBEN } from './design/werte';
 import { presetDefFuerKennung, presetKatalog, waehlbarAus } from '../preset-def.ts';
 import { CUSTOM_ID, CUSTOM_NAME, CUSTOM_STANDARD, GRUPPEN, GRUPPEN_NAMEN, customKennung, presetFuerPack, pruefeCustom, type AnyKennung, type Behandlung, type Preset, type PresetKennung } from '../presets.ts';
-import { BAUKASTEN_TEXTE, SCHAU_TEXTE } from './bedienung-texte.ts';
+import { BAUKASTEN_TEXTE, PACK_STILE_TEXTE, SCHAU_TEXTE } from './bedienung-texte.ts';
+import { HINWEIS_WAHL_BLEIBT } from './gemeinsam.ts';
+import { customZeilenSichtbar } from './baukasten.ts';
+import { bleibtKarte, freieKartenOhnePack, gruppenMitPack, packGruppenOhnePack } from './preset-texte.ts';
+import { baueZeichen } from './bausteine/zeichen.ts';
 
 const F = FARBEN;
 
@@ -129,6 +133,10 @@ export interface KartenOptionen {
   beiCustomSchau?: (ausloeser: HTMLElement) => void;
   // Jeder Tipp auf eine freie Karte, auch auf die schon gewaehlte (die loest kein `change` aus): beendet die Schau (B8 d).
   beiTipp?: () => void;
+  // Look ohne Pack (Demo C1, P2 und R6): nur die Einstellungsseite fordert es an. Ohne Pack stehen oben die drei freien Karten (Gruppe "Classic") und darunter die Gruppe
+  // "Needs the Mia Pack" mit den zehn Pack-Stilen (gesperrt, mit Schloss und Schau-Knopf); eine gespeicherte, ohne Pack nicht neu waehlbare Wahl steht angehakt und gesperrt in ihrer
+  // Gruppe mit dem Satz "You keep this style ...". Mit Pack gelten die Gruppen wie heute. Ohne die Angabe (Interview) bleibt alles wie vor der Demo.
+  demo?: boolean;
 }
 
 export interface Karten {
@@ -142,6 +150,8 @@ export interface Karten {
   customOrt: HTMLElement | null;
   // Die Bedienelemente der Schau je gesperrter Karte (nur sichtbar, solange die Karte gesperrt ist).
   schauKnoepfe: ReadonlyMap<PresetKennung, HTMLButtonElement>;
+  // Demo (Option `demo`): der Satz R6 unter der angehakten, gesperrten Karte; sonst null. Wer ihn zeigt, sagt denselben Satz nicht noch einmal an anderer Stelle.
+  bleibtSatz: HTMLElement | null;
 }
 
 function neu<K extends keyof HTMLElementTagNameMap>(tag: K, klasse?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -156,6 +166,18 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
   const felder = new Map<PresetKennung, HTMLInputElement>();
   const karten = new Map<Preset, HTMLLabelElement>();
   const schauKnoepfe = new Map<PresetKennung, HTMLButtonElement>();
+  // Demo: die Huellen der Karten (zum Umhaengen zwischen den Gruppen), die Gruppen der Karten und die Schloesser.
+  const huellen = new Map<string, HTMLElement>();
+  const originale = new Map<string, { gruppe: HTMLElement; liste: HTMLElement }>();
+  const schloesser = new Map<string, HTMLElement>();
+  const schlossFuer = (kennung: string, box: HTMLElement): void => {
+    if (!o.demo) return;
+    const schloss = neu('span', 'preset-schloss');
+    schloss.hidden = true;
+    schloss.append(baueZeichen('schloss', true));
+    box.append(schloss);
+    schloesser.set(kennung, schloss);
+  };
   host.classList.add('preset-wahl');
   // Eine einzige Radiogruppe (name gilt fuer alle zwoelf Karten), darin vier benannte Gruppen: so sagt der Screenreader "Auswahl 3 von 12".
   host.setAttribute('role', 'radiogroup');
@@ -184,6 +206,7 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
       // (kein Satz auf der Karte: er steht unter der Wahl)
       const box = neu('span', 'preset-box');
       box.append(bild, text);
+      schlossFuer(id, box);
       label.append(feld, box);
       feld.addEventListener('click', () => o.beiTipp?.());
       feld.addEventListener('change', () => {
@@ -204,9 +227,11 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
         huelle.append(schau);
       }
       liste.append(huelle);
+      huellen.set(id, huelle);
     }
     gruppe.append(titel, liste);
     host.append(gruppe);
+    originale.set(g, { gruppe, liste });
   }
   // Gruppe "Your own mix" mit der Karte "Custom" (E6b B1), in derselben Radiogruppe: der Vorleser sagt "13 von 13".
   let customOrt: HTMLElement | null = null;
@@ -233,6 +258,7 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
     text.append(neu('strong', undefined, CUSTOM_NAME));
     const box = neu('span', 'preset-box');
     box.append(bild, text);
+    schlossFuer(CUSTOM_ID, box);
     label.append(feld, box);
     feld.addEventListener('click', () => o.beiTipp?.());
     feld.addEventListener('change', () => {
@@ -252,6 +278,8 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
     }
     customKarte = label;
     liste.append(huelle);
+    huellen.set(CUSTOM_ID, huelle);
+    originale.set('custom', { gruppe, liste });
     customOrt = neu('div', 'preset-custom-ort');
     customOrt.id = `${o.praefix}-custom-ort`;
     customOrt.hidden = true;
@@ -263,10 +291,81 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
     customFeld = feld;
     customBild = bild;
   }
+  // ---------- Demo: die Gruppe "Needs the Mia Pack" und die Umordnung ohne Pack ----------
+  const packListen = new Map<string, { gruppe: HTMLElement; liste: HTMLElement }>();
+  let kasten: HTMLElement | null = null;
+  let bleibtSatz: HTMLElement | null = null;
+  let bleibtFeld: HTMLInputElement | null = null;
+  let lage: 'mit' | 'ohne' | null = null;
+  if (o.demo) {
+    kasten = neu('div', 'preset-pack-kasten');
+    kasten.hidden = true;
+    const kopf = neu('h3', 'preset-pack-titel');
+    kopf.id = `${o.praefix}-pack-titel`;
+    const z = neu('span', 'preset-pack-zeichen');
+    z.append(baueZeichen('schloss'));
+    kopf.append(z, neu('span', undefined, PACK_STILE_TEXTE.titel));
+    kasten.append(kopf);
+    for (const g of packGruppenOhnePack()) {
+      const gruppe = neu('div', 'preset-gruppe preset-gruppe-pack');
+      gruppe.setAttribute('role', 'group');
+      const titelId = `${o.praefix}-gruppe-${g.id}`;
+      const titel = neu('h3', 'preset-gruppe-titel', g.name);
+      titel.id = titelId;
+      gruppe.setAttribute('aria-labelledby', titelId);
+      const liste = neu('div', 'preset-liste');
+      gruppe.append(titel, liste);
+      kasten.append(gruppe);
+      packListen.set(g.id, { gruppe, liste });
+    }
+    host.append(kasten);
+    bleibtSatz = neu('p', 'hinweis preset-bleibt', HINWEIS_WAHL_BLEIBT);
+    bleibtSatz.id = `${o.praefix}-wahl-bleibt`;
+    bleibtSatz.hidden = true;
+  }
+  // Hangt die Karten in die Gruppen der Lage (`ohne`: Look ohne Pack). Nur bei einem Wechsel der Lage, damit der Fokus nicht ohne Not springt.
+  function ordneLage(neueLage: 'mit' | 'ohne'): void {
+    if (!kasten || lage === neueLage) return;
+    lage = neueLage;
+    // Ein umgehaengtes Element verliert den Fokus: wer ihn in einer Karte hatte (Radio oder Schau-Knopf), behaelt ihn danach auf demselben Element.
+    const vorher = document.activeElement instanceof HTMLElement && host.contains(document.activeElement) ? document.activeElement : null;
+    const ohne = neueLage === 'ohne';
+    const plan = ohne ? [freieKartenOhnePack(), ...packGruppenOhnePack()] : gruppenMitPack();
+    for (const g of plan) {
+      const ziel = ohne && g.id !== 'klassisch' ? packListen.get(g.id) : originale.get(g.id);
+      if (!ziel) continue;
+      for (const k of g.kennungen) {
+        const h = huellen.get(k);
+        if (h) ziel.liste.append(h);
+      }
+      if (ohne && g.id !== 'klassisch') ziel.gruppe.hidden = ziel.liste.childElementCount === 0;
+    }
+    for (const [id, z] of originale) z.gruppe.hidden = ohne && id !== 'klassisch';
+    kasten.hidden = !ohne;
+    if (vorher && vorher.isConnected && document.activeElement !== vorher && !vorher.closest('[hidden]')) vorher.focus({ preventScroll: true });
+  }
+  // R6: der Satz steht unter der angehakten, gesperrten Karte (in ihrer Gruppe), ihr Feld beschreibt er auch fuer Vorleser.
+  function zeichneBleibt(aktuell: PresetKennung, packDa: boolean): void {
+    if (!bleibtSatz) return;
+    const k = bleibtKarte(aktuell, packDa);
+    bleibtFeld?.removeAttribute('aria-describedby');
+    bleibtFeld = null;
+    const huelle = k ? huellen.get(k) : undefined;
+    const gruppe = huelle?.parentElement?.parentElement;
+    if (!k || !gruppe) {
+      bleibtSatz.hidden = true;
+      return;
+    }
+    gruppe.append(bleibtSatz);
+    bleibtSatz.hidden = false;
+    bleibtFeld = felder.get(k as PresetKennung) ?? null;
+    bleibtFeld?.setAttribute('aria-describedby', bleibtSatz.id);
+  }
   return {
     felder,
     customOrt,
     schauKnoepfe,
+    bleibtSatz,
     aktualisiere(aktuell, miaPack, mitSticker, custom, packDa) {
       const gilt = presetFuerPack(aktuell, miaPack, mitSticker);
       for (const [id, feld] of felder) {
@@ -279,6 +378,8 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
         karten.get(id as Preset)!.classList.toggle('gesperrt', gesperrt);
         const schau = schauKnoepfe.get(id as Preset);
         if (schau) schau.hidden = !gesperrt;
+        const schloss = schloesser.get(id);
+        if (schloss) schloss.hidden = !gesperrt;
       }
       if (customFeld) {
         customFeld.checked = aktuell === CUSTOM_ID;
@@ -287,7 +388,10 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
         customKarte?.classList.toggle('gesperrt', customGesperrt);
         const customSchau = schauKnoepfe.get(CUSTOM_ID);
         if (customSchau) customSchau.hidden = !customGesperrt;
-        if (customOrt) customOrt.hidden = aktuell !== CUSTOM_ID;
+        const customSchloss = schloesser.get(CUSTOM_ID);
+        if (customSchloss) customSchloss.hidden = !customGesperrt;
+        // P4: die drei Zeilen stehen nur, solange Custom gespeichert ist (ohne Pack gesperrt, das entscheidet die Ansicht des Baukastens)
+        if (customOrt) customOrt.hidden = !customZeilenSichtbar(aktuell);
         // Das Kartenbild ist die Strichfigur der Mischung, die gilt (E7 A5): ohne das Pack steht Mosaik an der Stelle des gesperrten Bausteins (bausteinweise wie
         // `presetFuerPack`), nicht der gespeicherte. Es folgt jeder Aenderung der Mischung und des Packs. Die Schau malt ihr eigenes Bild und ist davon unberuehrt.
         const kennung = presetFuerPack(customKennung(pruefeCustom(custom) ?? CUSTOM_STANDARD), miaPack, mitSticker);
@@ -295,6 +399,10 @@ export function baueKarten(host: HTMLElement, o: KartenOptionen): Karten {
           customStand = kennung;
           customBild.innerHTML = presetVorschau(kennung, o.praefix);
         }
+      }
+      if (o.demo) {
+        ordneLage(packDa ? 'mit' : 'ohne');
+        zeichneBleibt(aktuell, packDa);
       }
     },
   };

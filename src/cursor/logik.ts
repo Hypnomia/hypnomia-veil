@@ -1,13 +1,14 @@
-// Mauszeiger (Auftrag K2, Phase 5 Session 10, Entscheidung 116): reine Logik ohne Laufzeit-Importe. Die Zeiger werden als SVG gezeichnet und als
+// Mauszeiger (Auftrag K2, Phase 5 Session 10, Entscheidung 116): reine Logik ohne DOM (Farben aus der Rose, rose-farbe.ts). Die Zeiger werden als SVG gezeichnet und als
 // Data-URL in `cursor: url(...)` gesetzt (keine Datei, kein web_accessible_resources). Mias Pink mit dunkler Kontur, damit der Zeiger auf hellen
 // und dunklen Seiten sichtbar ist. Hoechstens 32 x 32 px (Browsergrenze fuer volle Wirkung; groessere Zeiger blendet Chromium am Rand des
 // Fensters aus). Klickpunkt bei beiden Zeigern in der Mitte (16, 16): beim Herz die Mitte des Koerpers, bei der Spirale ihr Zentrum.
 import type { CursorArt } from '../einstellungen';
+import { rose } from '../schleier/rose-farbe.ts';
 
 export const ZEIGER_GROESSE = 32;
 export const KLICKPUNKT = 16;
-export const MIAS_PINK = '#ff4fa3';
-export const KONTUR = '#4a0d33';
+export const MIAS_PINK: string = rose('f-schleier-wort');
+export const KONTUR: string = rose('f-schleier-schwarz');
 
 export type ZeigerArt = Exclude<CursorArt, 'aus'>;
 

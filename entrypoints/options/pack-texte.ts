@@ -2,7 +2,7 @@
 // Konstanten. Jeder Satz sagt, was passiert ist, ob etwas gespeichert wurde und was jetzt zu tun ist.
 import { PackFehler, type PackFehlerCode } from '../../src/pack/format.ts';
 import type { PackVergleich } from '../../src/pack/ersetzen.ts';
-import { NAME_ZONEN } from '../../src/oberflaeche/gemeinsam.ts';
+import { NAME_ERWACHSEN, NAME_KONTROLLE, NAME_PACK, NAME_STIL, NAME_ZONEN } from '../../src/oberflaeche/gemeinsam.ts';
 
 export const NICHTS_GESPEICHERT = ' Nothing was stored.';
 
@@ -22,9 +22,9 @@ export const KNOPF_LIZENZ_ZU = 'Hide the license';
 
 export const TEXT_FERTIG = 'There it is. The pack is in, and it never left your browser.';
 // Der Import hat Face eingeschaltet (nur dann steht das da) bzw. Face stand schon aus (Altbestand: Mia-Preset gewaehlt, Face bewusst aus).
-export const TEXT_FERTIG_STIL = `Your cover style is now “My face, black, words”. Face is on under ${NAME_ZONEN}, so every face I find becomes mine. You can switch it off again.`;
-export const TEXT_FERTIG_STIL_FACE_AUS = `Your cover style is now “My face, black, words”. Face is off under ${NAME_ZONEN}, so faces stay as they are. Switch it on and every face I find becomes mine.`;
-export const TEXT_FERTIG_STIL_FEHLT = 'I couldn’t switch the cover style for you, so pick a style with my face under Cover style.';
+export const TEXT_FERTIG_STIL = `Your style is now “My face, black, words”. Face is on under ${NAME_ZONEN}, so every face I find becomes mine. You can switch it off again.`;
+export const TEXT_FERTIG_STIL_FACE_AUS = `Your style is now “My face, black, words”. Face is off under ${NAME_ZONEN}, so faces stay as they are. Switch it on and every face I find becomes mine.`;
+export const TEXT_FERTIG_STIL_FEHLT = `I couldn’t switch your style, so pick a style with my face under ${NAME_STIL}.`;
 export const TEXT_FERTIG_ERSETZT = 'The old pack is gone. Your settings stayed exactly as they were.';
 
 export function megabyte(bytes: number): string {
@@ -92,7 +92,7 @@ export function ersetzenHinweis(fall: PackVergleich, alt: KurzePackAngabe | null
 }
 
 export const TEXT_ERSETZT_KURZFASSUNG_OK = 'The pictures are stored, and I’ve finished setting up the pack.';
-export const TEXT_KURZFASSUNG_STIL = ' Pick a style with my face under Cover style to use it.';
+export const TEXT_KURZFASSUNG_STIL = ` Pick a style with my face under ${NAME_STIL} to use it.`;
 export const TEXT_KURZFASSUNG_FEHLT = 'The pictures are stored, but I couldn’t finish setting up the pack. Open this page again and I’ll sort it out.';
 export const TEXT_NICHT_GESPEICHERT = 'The pictures couldn’t be stored, and nothing changed. Try again in a moment.';
 
@@ -105,7 +105,7 @@ export const STATUS_LEER = 'No pack yet. Mosaic, Blur and Censor bars work witho
 export const STATUS_VERWAIST = 'I found leftover pictures from an earlier pack. Remove them to start clean.';
 export const STATUS_DA = 'Pack in place. Stored on this device only.';
 export const TEXT_ABGEBROCHEN = 'Not yet, then. Nothing was stored.';
-export const TEXT_ENTFERNT = 'Mia Pack removed. If a style with my face was your cover style, it’s Mosaic now.';
+export const TEXT_ENTFERNT = 'Mia Pack removed. If a style with my face was your style, it’s Mosaic now.';
 export const TEXT_ENTFERNEN_TEILWEISE = 'The pictures are gone, but I couldn’t update everything else. Open this page again and I’ll finish the cleanup.';
 export const TEXT_ENTFERNEN_FEHLER = 'I couldn’t remove the Mia Pack just now, so nothing changed. Try again in a moment.';
 export const TEXT_ABGLEICH_NACHGESCHRIEBEN = 'I found your pictures and set the pack up again.';
@@ -120,7 +120,7 @@ export const textLizenzKopf = (titel: string, version: string, bilder: number, g
   `${titel}, version ${version}, ${textPatchBilder(bilder)}, ${megabyte(groesse)}. Everything checked out.`;
 
 // ---------- Session 17, Paket C: Karte "Mia Pack" (Entwuerfe, der Texter liest gegen) ----------
-export const TEXT_KARTE_TITEL = 'Mia Pack';
+export const TEXT_KARTE_TITEL = NAME_PACK;
 export const TEXT_NEU_EINLEITUNG =
   'The Mia Pack holds my pictures, sounds and words, and it unlocks the rest of me. I check it here and keep it on this device only. It never leaves your browser.';
 export const TEXT_KERN = 'This is me dressed for the office. The Mia Pack is me off duty.';
@@ -137,14 +137,18 @@ export const TEXT_BILDREIHE = 'A few of my pictures from your pack.';
 
 // "Set me up" und die Frage nach der Werbung
 export const TEXT_EINRICHTEN_TITEL = 'Set me up';
-export const TEXT_EINRICHTEN_TEXT = 'Now that I’m in, tell me how far to go. Each answer saves right away, and you can change it later under Adult sites and Mia’s control.';
+export const TEXT_EINRICHTEN_TEXT = `Now that I’m in, tell me how far to go. Each answer saves right away, and you can change it later under ${NAME_ERWACHSEN} and ${NAME_KONTROLLE}.`;
+// Die zwei Schalter des Blocks (E9d: Baustein `haengeSchalter`); der Titel des ersten ist NAME_ERWACHSEN, der Hinweis beginnt gross.
+export const TEXT_EINRICHTEN_ERW_HINWEIS = 'On the sites I know, I swap the thumbnails for mine';
+export const TEXT_EINRICHTEN_LEERLAUF_TITEL = 'Idle spiral';
+export const TEXT_EINRICHTEN_LEERLAUF_HINWEIS = 'Sit still too long and my spiral comes. Any move or key ends it.';
 export const TEXT_EINRICHTEN_FERTIG = 'Done';
 export const TEXT_EINRICHTEN_SPAETER = 'Skip';
 export const TEXT_EINRICHTEN_SPAETER_HINWEIS = 'Skip keeps my defaults for anything you haven’t set. You can change it all later.';
-export const TEXT_EINRICHTEN_WARNUNG = 'Flash words and my spiral move across your screen. Not for you if you have photosensitive epilepsy or are prone to seizures. Leave both off, or turn on Calm mode under Mia’s control.';
+export const TEXT_EINRICHTEN_WARNUNG = `Flash words and my spiral move across your screen. Not for you if you have photosensitive epilepsy or are prone to seizures. Leave both off, or turn on Calm mode under ${NAME_KONTROLLE}.`;
 export const TEXT_EINRICHTEN_WARNUNG_OK = 'I understand';
 export const TEXT_WERBUNG_TITEL = 'Show my ads?';
 export const TEXT_WERBUNG_TEXT =
-  'I can swap the ad spaces on other sites for my own little posters, always labeled “Mia’s ad” and linking only to my pages. Nothing about you leaves your browser. Change it any time in my settings, under Mia’s control.';
+  `I can swap the ad spaces on other sites for my own little posters, always labeled “Mia’s ad” and linking only to my pages. Nothing about you leaves your browser. Change it any time in my settings, under ${NAME_KONTROLLE}.`;
 export const TEXT_WERBUNG_JA = 'Yes, show them';
 export const TEXT_WERBUNG_NEIN = 'No ads';

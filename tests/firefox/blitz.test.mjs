@@ -212,7 +212,7 @@ async function nimmAuf(blitz, dauerMs) {
            let n = 0, sx = 0, rs = 0, rz = 0;
            for (let i = 0; i < d.length; i += 4) {
              if (Math.floor(i / 4 / lw) >= lh * 0.92) { rs += (d[i] + d[i + 1] + d[i + 2]) / 3; rz++; }
-             if (d[i] > 200 && d[i + 1] < 140 && d[i + 2] > 100 && d[i + 2] < 230) { n++; sx += (i / 4) % lw; }
+             if (d[i] > 200 && d[i + 1] > 90 && d[i + 1] < 190 && d[i + 2] > 140 && d[i + 2] < 240) { n++; sx += (i / 4) % lw; }
            }
            bilder.push({ ts: win.performance.now(), n, cx: n ? sx / n : -1, rand: rz ? rs / rz : 0 });
            if (t - t0 > dauer) return fertig(JSON.stringify(bilder));

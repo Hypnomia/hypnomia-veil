@@ -51,11 +51,16 @@ test('Popup: ohne Pack nur Hinweis, mit Pack Schalter, die auf storage.local wir
   try {
     await seite.goto(popupUrl());
     await expect(seite.locator('#erwachsen-titel')).toHaveText(/adult sites/i);
-    await expect(seite.locator('#erwachsen-hinweis')).toContainText('Mia Pack');
+    await expect(seite.locator('#erwachsen-hinweis')).toBeHidden();
+    await expect(seite.locator('#erw-stand')).toHaveText(/^(On|Off)$/);
     await reiterFuer(seite, '#erwachsen-schalter');
     await expect(seite.locator('#erwachsen-schalter')).toBeHidden();
-    await reiterFuer(seite, '#erwachsen-pack-link');
-    await expect(seite.locator('#erwachsen-pack-link')).toBeVisible();
+    await expect(seite.locator('#erwachsen-pack-link')).toBeHidden();
+    await expect(seite.locator('#pack-link')).toBeHidden();
+    await reiterFuer(seite, '#pack-zeile-knopf');
+    await expect(seite.locator('#pack-zeile-knopf')).toBeVisible();
+    await expect(seite.locator('#pack-zeile-knopf')).toBeEnabled();
+    await expect(seite.locator('#pack-zeile-knopf')).toHaveText('Get the Mia Pack');
     await reiterFuer(seite, '#steigerung');
     await expect(seite.locator('#steigerung')).toBeHidden();
 
@@ -249,12 +254,29 @@ test('Echt importiertes Dummy-Pack: Stufentexte und Chibi aus dem Pack, Begruess
     await seite.goto(optionsUrl());
     await reiterFuer(seite, '#begruessung');
     await expect(seite.locator('#begruessung')).toBeHidden();
+    // Runde 1c (Nacht 7.12.2026): die Begruessung darf nie sichtbar sein, bevor ihr Satz steht. Ein Beobachter haelt ab hier jeden Zustand fest, in dem der Block
+    // nicht verborgen ist (der Satz kommt erst mit einer Antwort des Hintergrunds; vorher stand der Block bis dahin leer da).
+    await seite.evaluate(() => {
+      const b = document.querySelector<HTMLElement>('#begruessung')!;
+      const t = document.querySelector<HTMLElement>('#begruessung-text')!;
+      const z: string[] = [];
+      const merk = (): void => {
+        if (!b.hidden) z.push((t.textContent ?? '').trim());
+        document.documentElement.setAttribute('data-test-begruessung', JSON.stringify(z));
+      };
+      new MutationObserver(merk).observe(b, { attributes: true, attributeFilter: ['hidden'] });
+      new MutationObserver(merk).observe(t, { childList: true, characterData: true, subtree: true });
+      merk();
+    });
     await seite.locator('#datei').setInputFiles(pfad);
     await seite.locator('#annehmen').click();
     await expect(seite.locator('#pack-status')).toContainText('Pack in place');
     await reiterFuer(seite, '#begruessung');
     await expect(seite.locator('#begruessung')).toBeVisible();
     await expect(seite.locator('#begruessung-text')).toHaveText('Test greeting line.');
+    const sichtbareSaetze = (await seite.evaluate(() => JSON.parse(document.documentElement.getAttribute('data-test-begruessung') ?? '[]'))) as string[];
+    expect(sichtbareSaetze.length, 'der Beobachter hat die sichtbare Begruessung gesehen').toBeGreaterThan(0);
+    expect(sichtbareSaetze.filter((satz) => satz !== 'Test greeting line.'), 'Begruessung war nie ohne ihren Satz sichtbar').toEqual([]);
     await expect.poll(async () => seite.locator('#begruessung-chibi').evaluate((e: HTMLImageElement) => !e.hidden && e.src.startsWith('blob:'))).toBe(true);
     expect((await lies(seite, 'pack')).freischaltungen).toContain('chibi:pack');
     // Spaeter geoeffnet (Uhr der Seite 10 Minuten vor): kein neuer Import, keine Begruessung.
@@ -281,7 +303,7 @@ test('Echt importiertes Dummy-Pack: Stufentexte und Chibi aus dem Pack, Begruess
   } finally {
     // Pack ganz entfernen (IndexedDB), nicht nur storage.local
     await seite.goto(optionsUrl()).catch(() => undefined);
-    await reiter(seite, 'Pack and sound');
+    await reiter(seite, 'Mia Pack');
     if (await seite.locator('#entfernen').isVisible().catch(() => false)) {
       await seite.locator('#entfernen').click();
       await seite.locator('#entfernen-ja').click();
@@ -290,5 +312,66 @@ test('Echt importiertes Dummy-Pack: Stufentexte und Chibi aus dem Pack, Begruess
     await zuruecksetzen(seite).catch(() => undefined);
     await seite.close();
     await rm(ordner, { recursive: true, force: true });
+  }
+});
+
+// Runde 1c (Nacht 7.12.2026, Auflage A1 der Pruefung): der Satz der Begruessung kommt mit einer Antwort des Hintergrunds. Solange die Seite darauf wartet, ist der Block
+// verborgen; wird das Pack in dieser Zeit entfernt, bleibt er verborgen, auch wenn die Antwort danach noch eintrifft. Der Test haelt die Anfragen `packdaten` (Rolle `texte`)
+// der Seite an, bis er sie freigibt, und zaehlt sie am Wurzelelement mit ("beantwortet/angefragt"): kein Zeitmass.
+test('Begruessung: verborgen, solange der Satz fehlt, und Pack waehrend des Wartens entfernt laesst sie verborgen', async () => {
+  const seite = mitReitern(await context.newPage());
+  try {
+    await seite.goto(optionsUrl());
+    await expect(seite.locator('#pack-status')).toContainText('No pack yet');
+    await reiterFuer(seite, '#begruessung');
+    await expect(seite.locator('#begruessung')).toBeHidden();
+    await seite.evaluate(() => {
+      const w = globalThis as any;
+      let frei: () => void = () => undefined;
+      const halt = new Promise<void>((fertig) => (frei = fertig));
+      w.veilTestFrei = frei;
+      let angefragt = 0;
+      let beantwortet = 0;
+      const merk = (): void => document.documentElement.setAttribute('data-test-packdaten', `${beantwortet}/${angefragt}`);
+      for (const laufzeit of new Set([w.chrome?.runtime, w.browser?.runtime])) {
+        if (!laufzeit?.sendMessage) continue;
+        const echt = laufzeit.sendMessage.bind(laufzeit);
+        laufzeit.sendMessage = (nachricht: any, ...rest: unknown[]) => {
+          if (nachricht?.typ !== 'packdaten' || nachricht?.rolle !== 'texte') return echt(nachricht, ...rest);
+          angefragt++;
+          merk();
+          return halt
+            .then(() => echt(nachricht, ...rest))
+            .finally(() => {
+              beantwortet++;
+              merk();
+            });
+        };
+      }
+      merk();
+    });
+    const importiert = Date.now();
+    await schreibe(seite, { pack: packMit(['erwachsen:vorschau'], importiert) });
+    // Der Merker steht erst, wenn die Begruessung ihren Import fuer sich genommen hat; gleich danach fragt sie den Satz an (ohne Pause dazwischen).
+    await expect.poll(async () => lies(seite, 'begruesstFuer')).toBe(`t|${importiert}`);
+    await expect(seite.locator('#erw-pack-hinweis')).toContainText('Everything here is yours to set.');
+    await expect(seite.locator('html')).toHaveAttribute('data-test-packdaten', /^0\/[1-9]\d*$/);
+    await reiterFuer(seite, '#begruessung');
+    // Das Attribut selbst pruefen: ein Block ohne Satz und ohne Bild hat keine Flaeche und gilt `toBeHidden` auch dann als verborgen, wenn `hidden` schon weg ist.
+    await expect(seite.locator('#begruessung'), 'ohne Satz ist die Begruessung verborgen (Attribut hidden)').toHaveJSProperty('hidden', true);
+    await expect(seite.locator('#begruessung')).toBeHidden();
+    // Pack weg, waehrend die Anfrage noch offen ist
+    await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('pack'));
+    await expect(seite.locator('#erw-pack-hinweis')).toContainText('Swaps, my gallery and my quiz need the Mia Pack.');
+    await expect(seite.locator('#begruessung')).toBeHidden();
+    // Jetzt kommen die Antworten: die spaete Antwort darf nichts mehr zeigen.
+    await seite.evaluate(() => (globalThis as any).veilTestFrei());
+    await expect(seite.locator('html')).toHaveAttribute('data-test-packdaten', /^([1-9]\d*)\/\1$/);
+    await expect(seite.locator('#begruessung'), 'nach dem Entfernen zeigt die spaete Antwort keine Begruessung').toBeHidden();
+    await expect(seite.locator('#begruessung')).toHaveJSProperty('hidden', true);
+  } finally {
+    await seite.evaluate(() => (globalThis as any).veilTestFrei?.()).catch(() => undefined);
+    await zuruecksetzen(seite).catch(() => undefined);
+    await seite.close();
   }
 });

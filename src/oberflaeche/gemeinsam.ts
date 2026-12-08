@@ -5,18 +5,38 @@ import type { Zone } from '../einstellungen.ts';
 
 // Woerterbuch der Bedienung (Phase 11 E4t, Festlegung W1): ein Ding, ein Name auf Einstellungsseite, Interview und Popup. Die Namen stehen nur hier; die Inhaberin
 // kann sie aendern. Kennungen im DOM, Anker und Speicherschluessel bleiben (der Schluessel `strict-times` heisst weiter so).
-export const NAME_STIL = 'Cover style';
-export const NAME_ABDECKUNG = 'What I cover'; // Reiter (traegt Stimmung, Zonen, Kleidung, Strict und Ausnahmen)
+// Etappe 9 (E9d, Nacht 7.12.2026): die elf im Interview bestaetigten neuen Namen (STAND.md Runde 7a, Antwort 2 "ein Name je Sache"). Alt zu neu: Cover style zu Look,
+// Mia’s mood zu How strict I am, Mia’s control zu Mia’s extras, Pack and sound zu Mia Pack (der Ton steht bei den Extras), Ledger zu Mia’s Ledger, About zu About and help,
+// Strict zu Hide pages until checked, Your own sites zu More adult sites, Full replacement zu Swap the whole site for my gallery, Exact value zu Fine-tune, der Videoschalter
+// wird die Auswahl Only the spots oder The whole video. Der Bereich mit den Erwachsenenseiten und den ausgenommenen Seiten heisst Where I watch; der Abschnitt und der
+// Schalter darin heissen weiter Adult sites.
+export const NAME_UEBERSICHT = 'Overview';
+export const NAME_STIL = 'Look';
+export const NAME_ABDECKUNG = 'What I cover'; // Bereich (traegt Zonen, Kleidung, Strenge und "Hide pages until checked")
 export const NAME_ZONEN = 'Zones';
 export const NAME_KLEIDUNG = 'Under clothes';
-export const NAME_STIMMUNG = 'Mia’s mood';
+export const NAME_STIMMUNG = 'How strict I am';
+export const NAME_STRICT = 'Hide pages until checked';
+export const NAME_WO = 'Where I watch'; // Bereich (traegt "Sites I leave alone" und "Adult sites")
+export const NAME_AUSNAHMEN = 'Sites I leave alone';
 export const NAME_ERWACHSEN = 'Adult sites';
 export const NAME_HITZE = 'How hot I get';
-export const NAME_KONTROLLE = 'Mia’s control';
-export const NAME_PACK_TON = 'Pack and sound';
+export const NAME_ERSATZ = 'Swap the whole site for my gallery';
+export const NAME_ERW_INHALT = 'Spot adult pages by content'; // Schalter unter "Adult sites", derselbe Name auf der Einstellungsseite und im Popup
+export const NAME_GRIFF = 'My grip'; // Titel der Steigerung im Popup; mitten im Satz steht er klein ("my grip")
+export const NAME_EIGENE_SEITEN = 'More adult sites';
+export const NAME_KONTROLLE = 'Mia’s extras';
+export const NAME_PACK = 'Mia Pack';
+export const NAME_LEDGER = 'Mia’s Ledger';
+export const NAME_UEBER = 'About and help';
 export const NAME_VERWEIGERN = 'How often I refuse';
 export const NAME_FREILEGEN = 'How long I reveal';
 export const NAME_STRENG = 'Tight hours';
+export const NAME_FEIN = 'Fine-tune'; // Aufklapper mit dem genauen Regler (frueher "Exact value")
+// Videos: eine Auswahl mit zwei benannten Zustaenden statt des Schalters "Only the naughty bits in videos" (Einstellung `video`: 'zonen' oder 'ganz').
+export const NAME_VIDEO = 'Videos';
+export const VIDEO_WAHL_ZONEN = 'Only the spots';
+export const VIDEO_WAHL_GANZ = 'The whole video';
 
 // Die zehn Zonen mit ihren Namen: die eine Quelle fuer Einstellungsseite, Interview und Popup (E4t W7). Nur ein Typ-Import, damit Node-Tests die Datei laden.
 export const ZONEN_NAMEN: Record<Zone, string> = {

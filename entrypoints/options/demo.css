@@ -1,0 +1,31 @@
+/* Demo C1 der Einstellungsseite: Regeln nur fuer die neuen Klassen (Gruppe "Needs the Mia Pack", Schloss, Satz R6, Umschalter, Kaufweg der Schau, Feld "Mia Pack").
+   Nur Werte aus tokens-rose.css, kein Farbwert, keine freie Laenge. Die bestehenden Klassen (preset-*, v-bk-*, Vorschau) gestalten presets-rose.css und rose.css. */
+
+/* Gruppe der zehn Pack-Stile unter den freien Karten, durch eine starke Linie abgesetzt */
+.preset-pack-kasten { display: flex; flex-direction: column; gap: var(--v-ab-16); margin-top: var(--v-ab-24); padding-top: var(--v-ab-24); border-top: var(--v-strich-wahl) solid var(--v-f-linie); }
+.preset-pack-kasten[hidden] { display: none; }
+.preset-pack-titel { display: flex; align-items: center; gap: var(--v-ab-8); margin: 0; color: var(--v-f-text); font-family: var(--v-fam-titel); font-size: var(--v-g-20); line-height: var(--v-z-20); font-weight: var(--v-gw-stark); }
+.preset-pack-zeichen { display: inline-flex; align-items: center; color: var(--v-f-akzent-tief); }
+
+/* Schloss an einer gesperrten Karte (Zierde, der Name der Karte und der Schau-Knopf sagen es) und der Satz unter der angehakten, gesperrten Karte (R6) */
+.preset-schloss { display: inline-flex; align-items: center; color: var(--v-f-text); }
+.preset-schloss[hidden] { display: none; }
+.preset-bleibt { margin: var(--v-ab-8) 0 0; color: var(--v-f-text); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+.preset-bleibt[hidden] { display: none; }
+
+/* Umschalter an der Vorschau (nur ohne Pack) */
+.vorschau-wahl { display: flex; flex-wrap: wrap; gap: var(--v-ab-8); }
+
+/* Kaufweg in der Schau: Knopf und Preis */
+.v-vorschau-kauf { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-12); }
+.v-vorschau-kauf[hidden] { display: none; }
+.v-vorschau-preis { color: var(--v-f-text); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+
+/* Feld "Mia Pack" auf der Uebersicht (nur ohne Pack) */
+.pack-feld { display: flex; flex-direction: column; gap: var(--v-ab-16); box-sizing: border-box; padding: var(--v-ab-24); border: var(--v-strich) solid var(--v-f-karte-rand); border-radius: var(--v-ecke-flaeche); background: var(--v-f-flaeche); }
+.pack-feld-titel { margin: 0; color: var(--v-f-text); font-family: var(--v-fam-titel); font-size: var(--v-g-20); line-height: var(--v-z-20); font-weight: var(--v-gw-stark); }
+.pack-feld-status { margin: 0; color: var(--v-f-text); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-text); }
+.pack-feld-liste { margin: 0; padding-left: var(--v-ab-24); color: var(--v-f-text); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+.pack-feld-kauf { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-12); }
+.pack-feld-preis { margin: 0; color: var(--v-f-text); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-text); }
+.pack-feld-weitere { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-8); }

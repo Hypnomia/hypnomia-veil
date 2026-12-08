@@ -105,7 +105,7 @@ const radio = (wert) => `input[name="stil"][value="${wert}"]`;
 const eigenschaft = (css, name) => driver.executeScript(`return document.querySelector(arguments[0])[arguments[1]]`, css, name);
 const text = async (css) => (await driver.executeScript(`return document.querySelector(arguments[0]).textContent.trim()`, css));
 
-// Phase 9 (Paket B, Fund 4): ohne Pack sind Adult sites, Mia’s control (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
+// Phase 9 (Paket B, Fund 4): ohne Pack sind Where I watch, Mia’s extras (bis auf Calm mode) und Sound zugeklappt; wie die Person mit "Set them now" aufklappen.
 const oeffneZu = async () => {
   const frist = Date.now() + 15_000;
   for (;;) {
@@ -148,8 +148,12 @@ try {
   console.log(`firefox: Version ${version}`);
   pruefe((await text('#erwachsen-titel')) === 'ADULT SITES' || (await text('#erwachsen-titel')).toLowerCase() === 'adult sites', 'Abschnitt "Adult sites" ist da');
   pruefe(!(await sichtbar('#erwachsen-schalter')), 'ohne Pack keine Schalter');
-  pruefe(await sichtbar('#erwachsen-pack-link'), 'ohne Pack Verweis auf das Pack');
-  pruefe((await text('#erwachsen-hinweis')).includes('Mia Pack'), 'ohne Pack Hinweis nennt das Pack');
+  // Festlegung B5 (Strom B): ohne Pack fuehrt genau ein Weg zum Pack, der Knopf der Pack-Zeile (er wird nach dem Lesen des Speichers gezeichnet). `sichtbar` gibt fuer eine
+  // fehlende Kennung still false: darum steht zusaetzlich, dass die beiden verborgenen Verweise wirklich im DOM stehen.
+  await bis('Knopf der Pack-Zeile', () => sichtbar('#pack-zeile-knopf'));
+  pruefe((await driver.executeScript(`return !!document.getElementById('erwachsen-pack-link') && !!document.getElementById('pack-link')`)) === true, 'ohne Pack: #erwachsen-pack-link und #pack-link stehen im DOM (verborgen)');
+  pruefe(!(await sichtbar('#erwachsen-pack-link')) && !(await sichtbar('#pack-link')) && (await sichtbar('#pack-zeile-knopf')) && (await text('#pack-zeile-knopf')) === 'Get the Mia Pack', 'ohne Pack genau ein Weg zum Pack: der Knopf der Pack-Zeile');
+  pruefe(!(await sichtbar('#erwachsen-hinweis')) && /^(On|Off)$/.test(await text('#erw-stand')), 'ohne Pack kein Hinweissatz, der Stand steht als Wort');
   pruefe(!(await sichtbar('#steigerung')), 'ohne Pack keine Steigerungsanzeige');
 
   // ---------- Popup mit Pack ohne Steigerung ----------
@@ -158,8 +162,8 @@ try {
   await bis('Schalter sichtbar', async () => sichtbar('#erwachsen-schalter'));
   pruefe(!(await sichtbar('#erwachsen-pack-link')), 'mit Pack kein Pack-Verweis');
   pruefe(!(await sichtbar('#steigerung')), 'ohne zensur:steigerung keine Steigerungsanzeige');
-  pruefe((await eigenschaft('#erw-an', 'checked')) === true, 'Pornoseiten-Modus steht standardmaessig an');
-  pruefe((await eigenschaft('#erw-ersatz', 'checked')) === false, 'Komplett-Ersatz steht standardmaessig aus');
+  pruefe((await eigenschaft('#erw-an', 'ariaChecked')) === 'true', 'Pornoseiten-Modus steht standardmaessig an');
+  pruefe((await eigenschaft('#erw-ersatz', 'ariaChecked')) === 'false', 'Komplett-Ersatz steht standardmaessig aus');
   pruefe((await text('#erw-ersatz-zeile')).includes('Careful'), 'Komplett-Ersatz traegt eine Warnung');
 
   await klick('#erw-an');
@@ -217,7 +221,7 @@ try {
   pruefe(!(await sichtbar('#erw-an')) && !(await sichtbar('#erw-ersatz-zeile')), 'Mode-Schalter und Ersatz-Zeile fehlen ohne ihre Freischaltung');
   await setzePack(['erwachsen:vorschau']);
   await imSeitenkontext(`const e = (await api.storage.local.get('einstellungen')).einstellungen ?? {}; await api.storage.local.set({ einstellungen: { ...e, erwachsen: { an: true, komplettErsatz: false, erkennenAmInhalt: true, eigeneSeiten: ['example.com'] } } });`);
-  await bis('Mode-Schalter da', async () => (await eigenschaft('#erw-an', 'checked')) === true);
+  await bis('Mode-Schalter da', async () => (await eigenschaft('#erw-an', 'ariaChecked')) === 'true');
   await klick('#erw-an');
   await bis('an aus', async () => (await einst()).erwachsen?.an === false);
   pruefe(JSON.stringify((await einst()).erwachsen.eigeneSeiten) === '["example.com"]', 'Popup-Schalter lassen eigeneSeiten stehen');
@@ -253,12 +257,23 @@ try {
   await oeffneZu();
   await bis('Optionen ohne Pack', async () => (await text('#pack-status')).length > 0);
   pruefe(!(await sichtbar('#begruessung')), 'ohne Pack keine Begruessung');
+  // Runde 1c (Nacht 7.12.2026): die Begruessung darf nie sichtbar sein, bevor ihr Satz steht. Ein Beobachter haelt ab hier jeden Zustand fest, in dem der Block
+  // nicht verborgen ist (der Satz kommt erst mit einer Antwort des Hintergrunds; vorher stand der Block bis dahin leer da, unter Last ueber 200 ms).
+  await driver.executeScript(
+    `const b = document.querySelector('#begruessung'), t = document.querySelector('#begruessung-text'); const z = [];
+     const merk = () => { if (!b.hidden) z.push(t.textContent.trim()); document.documentElement.setAttribute('data-test-begruessung', JSON.stringify(z)); };
+     new MutationObserver(merk).observe(b, { attributes: true, attributeFilter: ['hidden'] });
+     new MutationObserver(merk).observe(t, { childList: true, characterData: true, subtree: true });
+     merk();`,
+  );
   await driver.findElement(By.css('#datei')).sendKeys(packPfad);
   await bis('Lizenz da', async () => sichtbar('#lizenz-block'));
   await driver.findElement(By.css('#annehmen')).click();
   await bis('Pack drin', async () => (await text('#pack-status')).includes('Pack in place'));
   await bis('Begruessung', async () => sichtbar('#begruessung'));
   pruefe((await text('#begruessung-text')) === 'Test greeting line.', 'Begruessungstext kommt aus dem Pack');
+  const sichtbareSaetze = JSON.parse(await driver.executeScript(`return document.documentElement.getAttribute('data-test-begruessung')`));
+  pruefe(sichtbareSaetze.length > 0 && sichtbareSaetze.every((satz) => satz === 'Test greeting line.'), `Begruessung war nie ohne ihren Satz sichtbar (sichtbar mit: ${JSON.stringify(sichtbareSaetze)})`);
   const blobBild = (css) => driver.executeScript(`const e = document.querySelector(arguments[0]); return !e.hidden && e.src.startsWith('blob:')`, css);
   await bis('Pack-Chibi', async () => blobBild('#begruessung-chibi'));
   pruefe(((await speicher('pack')).freischaltungen ?? []).includes('chibi:pack'), 'Begruessungs-Chibi kommt als blob: aus dem Pack');
@@ -305,7 +320,7 @@ try {
   await bis('Fehler gemeldet', async () => (await text('#seite-meldung')).includes('doesn’t look like'));
   pruefe(((await einst()).erwachsen.eigeneSeiten ?? []).length === 1, 'ungueltige Eingabe wird abgewiesen');
 
-  await setzeRange('#verweigern-wahl input[type=range]', 0.2); // E4d2: Regler "Exact value" im Speichermass
+  await setzeRange('#verweigern-wahl input[type=range]', 0.2); // E4d2: Regler "Fine-tune" im Speichermass
   await bis('verweigern', async () => Math.abs(((await einst()).quiz?.verweigern ?? 0) - 0.2) < 1e-9);
   pruefe(true, 'Verweigern-Anteil 20 % schreibt quiz.verweigern = 0.2');
   await setzeRange('#verweigern-wahl input[type=range]', 0.99);

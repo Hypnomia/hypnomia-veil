@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { SAMMLE_SKRIPT, vergleicheBedienelemente } from '../gemeinsam/einstellungen-soll.mjs';
 import { REITER as REITERDATEN } from '../../entrypoints/options/reiter-daten.ts';
 import { FEHLER_SPEICHERN } from '../../src/oberflaeche/gemeinsam.ts';
+import { klickeSchalter } from './schalter-hilfe.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 150 s ueberschritten');
@@ -119,8 +120,8 @@ const tabKlick = (name) => wdKlick(By.xpath(`//*[@role='tab'][normalize-space(.)
 const REITER = REITERDATEN.map((r) => r.name);
 const ID_REITER = Object.fromEntries(REITERDATEN.map((r) => [r.id, r.name]));
 const ANKER = [
-  ['covering', 'zonen'], ['abschnitt-stil', 'stil'], ['abschnitt-zonen', 'zonen'], ['abschnitt-stimmung', 'zonen'], ['abschnitt-ausnahmen', 'zonen'],
-  ['stand', 'pack'], ['neu', 'pack'], ['erwachsen', 'erwachsen'], ['kontrolle', 'extras'], ['ton', 'pack'], ['ledger', 'ledger'], ['ueber', 'ueber'], ['abschnitt-interview', 'ueber'],
+  ['uebersicht', 'uebersicht'], ['covering', 'zonen'], ['abschnitt-stil', 'stil'], ['abschnitt-zonen', 'zonen'], ['abschnitt-stimmung', 'zonen'], ['abschnitt-ausnahmen', 'erwachsen'], ['wo', 'erwachsen'],
+  ['stand', 'pack'], ['neu', 'pack'], ['erwachsen', 'erwachsen'], ['kontrolle', 'extras'], ['ton', 'extras'], ['ledger', 'ledger'], ['ueber', 'ueber'], ['abschnitt-interview', 'ueber'],
 ];
 
 async function warteBereit() {
@@ -161,13 +162,13 @@ try {
 
   // ---- Aufbau (D1, D4) ----
   const tabs = await driver.executeScript(`return [...document.querySelectorAll('[role=tablist] [role=tab]')].map((t) => t.textContent)`);
-  pruefe(JSON.stringify(tabs) === JSON.stringify(REITER), `sieben Reiter ${JSON.stringify(tabs)}`);
-  pruefe(JSON.stringify(await gewaehlt()) === '["Cover style"]', 'ohne Anker ist Style gewaehlt');
+  pruefe(JSON.stringify(tabs) === JSON.stringify(REITER), `acht Reiter ${JSON.stringify(tabs)}`);
+  pruefe(JSON.stringify(await gewaehlt()) === '["Overview"]', 'ohne Anker ist Overview gewaehlt');
   const bau = await driver.executeScript(`return [...document.querySelectorAll('[role=tab]')].map((t) => { const p = document.getElementById(t.getAttribute('aria-controls')); return { rolle: p.getAttribute('role'), benannt: p.getAttribute('aria-labelledby') === t.id, offen: !p.hidden, tabindex: t.tabIndex }; })`);
   pruefe(bau.every((b) => b.rolle === 'tabpanel' && b.benannt) && bau.filter((b) => b.offen).length === 1, 'tabpanel je Reiter, genau eines offen');
-  pruefe(JSON.stringify(bau.map((b) => b.tabindex)) === '[0,-1,-1,-1,-1,-1,-1]', 'Tab-Halt nur am gewaehlten Reiter');
+  pruefe(JSON.stringify(bau.map((b) => b.tabindex)) === '[0,-1,-1,-1,-1,-1,-1,-1]', 'Tab-Halt nur am gewaehlten Reiter');
   const aufgebaut = await driver.executeScript(`return { zonen: document.querySelectorAll('#panel-zonen #zonen-wahl .v-chip').length, karten: document.querySelectorAll('#panel-stil #preset-karten label.preset-karte').length, verborgen: document.querySelectorAll('[role=tabpanel][hidden]').length }`);
-  pruefe(aufgebaut.zonen === 10 && aufgebaut.karten === 13 && aufgebaut.verborgen === 6, `alle Module in verborgenen Reitern aufgebaut ${JSON.stringify(aufgebaut)}`);
+  pruefe(aufgebaut.zonen === 10 && aufgebaut.karten === 13 && aufgebaut.verborgen === 7, `alle Module in verborgenen Reitern aufgebaut ${JSON.stringify(aufgebaut)}`);
 
   // ---- Anker beim Laden (D3) und beim Wechsel ----
   for (const [anker, reiter] of ANKER) {
@@ -190,11 +191,11 @@ try {
   // ---- Klick, Anker der Adresse, Zurueck (D4) ----
   await driver.get(`moz-extension://${uuid}/options.html`);
   await warteBereit();
-  await tabKlick('Adult sites');
-  await tabKlick('Ledger');
+  await tabKlick('Where I watch');
+  await tabKlick('Mia’s Ledger');
   pruefe((await driver.executeScript(`return location.hash`)) === '#ledger', 'Klick setzt den Anker des Reiters in die Adresse');
   await driver.navigate().back();
-  await bis('Zurueck wechselt den Reiter', async () => (await gewaehlt())[0] === 'Adult sites');
+  await bis('Zurueck wechselt den Reiter', async () => (await gewaehlt())[0] === 'Where I watch');
   pruefe(true, 'Zurueck im Browser wechselt den Reiter');
 
   // ---- Tastatur ----
@@ -204,22 +205,22 @@ try {
   await tab0.click();
   await tab0.sendKeys(Key.ARROW_DOWN);
   pruefe((await driver.executeScript(`return document.activeElement.id`)) === 'reiter-zonen', 'Pfeil runter bewegt den Fokus');
-  pruefe(JSON.stringify(await gewaehlt()) === '["Cover style"]', 'ein Pfeil waehlt nicht');
+  pruefe(JSON.stringify(await gewaehlt()) === '["Look"]', 'ein Pfeil waehlt nicht');
   await driver.actions().sendKeys(Key.END).perform();
   pruefe((await driver.executeScript(`return document.activeElement.id`)) === 'reiter-ueber', 'Ende geht zum letzten Reiter');
   await driver.actions().sendKeys(Key.HOME).perform();
-  pruefe((await driver.executeScript(`return document.activeElement.id`)) === 'reiter-stil', 'Pos1 geht zum ersten Reiter');
+  pruefe((await driver.executeScript(`return document.activeElement.id`)) === 'reiter-uebersicht', 'Pos1 geht zum ersten Reiter');
   await driver.actions().sendKeys(Key.ARROW_DOWN, Key.ENTER).perform();
-  await bis('Eingabe waehlt', async () => (await gewaehlt())[0] === 'What I cover');
+  await bis('Eingabe waehlt', async () => (await gewaehlt())[0] === 'Look');
   await driver.actions().sendKeys(Key.ARROW_DOWN, ' ').perform();
-  await bis('Leertaste waehlt', async () => (await gewaehlt())[0] === 'Adult sites');
+  await bis('Leertaste waehlt', async () => (await gewaehlt())[0] === 'What I cover');
   pruefe(true, 'Eingabe und Leertaste waehlen');
 
   // ---- Pause in jedem Reiter, Fehlersatz bleibt (D5, D9) ----
-  // Je Versuch wird der gerade sichtbare Knopf neu gewaehlt (die kleine Pause der Leiste folgt dem Scrollen asynchron, der Status bewegt die Seite):
+  // Je Versuch wird der gerade sichtbare Knopf neu gewaehlt (der Status bewegt die Seite; E9d: es gibt nur noch den einen Pause-Knopf im klebenden Kopf):
   // sein Rechteck muss im Fenster liegen, gedrueckt wird mit einem echten WebDriver-Klick, die Wirkung steht im Speicher.
   const sichtbarerKnopf = () =>
-    driver.executeScript(`for (const id of ['pause-leiste', 'pause']) { const e = document.getElementById(id); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) return id; } return null;`);
+    driver.executeScript(`for (const id of ['pause']) { const e = document.getElementById(id); if (!e || e.hidden) continue; const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth) return id; } return null;`);
   // Q3: nach einem angekommenen WebDriver-Klick wird nicht erneut geklickt; geklickt wird nur neu, wenn der Klick nachweislich nicht ankam (WebDriver
   // wirft: Knopf verdeckt, ersetzt oder nicht im Fenster). Auf die Wirkung wartet der Test bis zu 6 s.
   const druecke = async (name, ziel) => {
@@ -259,7 +260,7 @@ try {
   // Speichern scheitern lassen im Seitenkontext (wie einstellungen-s12.test.mjs)
   await driver.executeScript(`const sl = (window.wrappedJSObject && window.wrappedJSObject.browser ? window.wrappedJSObject.browser : (window.browser || window.chrome)).storage.local; window.__echt = sl.set.bind(sl); sl.set = (o) => ('einstellungen' in o ? Promise.reject(new Error('Test')) : window.__echt(o));`).catch(() => {});
   await tabKlick('What I cover');
-  await wdKlick(By.xpath(`//label[.//input[@id='strict']]`));
+  await klickeSchalter(driver, '#strict');
   await bis('Fehlersatz', async () => (await sichtbar('#speicher-meldung')) && (await text('#speicher-meldung')) === FEHLER_SPEICHERN);
   for (const name of REITER) {
     await tabKlick(name);
@@ -267,7 +268,7 @@ try {
   }
   // aus einem verborgenen Reiter: Klick im Dokument (kein Mausklick moeglich)
   await driver.executeScript(`const m = document.getElementById('speicher-meldung'); m.textContent = ''; m.hidden = true;`);
-  await tabKlick('Ledger');
+  await tabKlick('Mia’s Ledger');
   await driver.executeScript(`document.getElementById('kon-leerlauf').click()`);
   await bis('Fehlersatz aus verborgenem Reiter', async () => (await sichtbar('#speicher-meldung')) && (await text('#speicher-meldung')) === FEHLER_SPEICHERN);
   pruefe(!(await sichtbar('#panel-extras')), 'das Element liegt in einem verborgenen Reiter');
@@ -317,20 +318,20 @@ try {
   await driver.switchTo().window(optionenTab); // der Horcher bleibt fuer die unbekannten Anker offen (Q4)
 
   // ---- unbekannte Anker (N3): beim Laden Style, beim Wechsel bleibt der Reiter, kein Fehler ----
-  for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm', 'status']) {
+  for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm', 'leiste']) {
     await driver.get(`moz-extension://${uuid}/options.html#${anker}`);
     await driver.navigate().refresh();
     await warteBereit();
-    pruefe(JSON.stringify(await gewaehlt()) === '["Cover style"]', `#${anker} beim Laden: Style`);
+    pruefe(JSON.stringify(await gewaehlt()) === '["Overview"]', `#${anker} beim Laden: Overview`);
   }
   await driver.get(`moz-extension://${uuid}/options.html#ledger`);
   await driver.navigate().refresh();
   await warteBereit();
-  await bis('Ledger beim Laden', async () => (await gewaehlt())[0] === 'Ledger');
+  await bis('Ledger beim Laden', async () => (await gewaehlt())[0] === 'Mia’s Ledger');
   for (const anker of ['gibt-es-nicht', 'pin', 'how-i-work/pin-me', 'calm']) {
     await driver.executeScript(`location.hash = '#' + arguments[0]`, anker);
     await warte(150);
-    pruefe((await gewaehlt())[0] === 'Ledger', `#${anker} beim Wechsel: Reiter bleibt`);
+    pruefe((await gewaehlt())[0] === 'Mia’s Ledger', `#${anker} beim Wechsel: Reiter bleibt`);
   }
   pruefe(JSON.stringify(await imSeitenkontext(`return await api.storage.local.get(null);`)) === vorher, 'unbekannte Anker schreiben nichts');
   await driver.switchTo().window(horcher);
@@ -346,9 +347,10 @@ try {
   }
 
   // ---- jede Einstellung genau einmal (D2, N2): alle Bedienelemente der Panels gegen die Soll-Liste aus HEAD (tests/gemeinsam/einstellungen-soll.mjs) ----
-  const pruefeSoll = async (zustand, eintraege = {}, erwachsenFrei = false) => {
+  // E9d: mit und ohne Pack ist die Liste nicht mehr gleich (Feld "Mia Pack" der Uebersicht nur ohne Pack, "See all" und "Change"): `packDa` sagt es der Soll-Liste.
+  const pruefeSoll = async (zustand, eintraege = {}, erwachsenFrei = false, packDa = false) => {
     const ist = await driver.executeScript(SAMMLE_SKRIPT);
-    const fehler = vergleicheBedienelemente(ist, eintraege, { erwachsenFrei });
+    const fehler = vergleicheBedienelemente(ist, eintraege, { erwachsenFrei, packDa });
     pruefe(fehler.length === 0, `Bedienelemente ${zustand} gegen die Soll-Liste ${JSON.stringify(fehler)}`);
     const doppelt = await driver.executeScript(`const ids = [...document.querySelectorAll('[id]')].map((e) => e.id); return [...new Set(ids.filter((i, n) => ids.indexOf(i) !== n))];`);
     pruefe(doppelt.length === 0, `keine doppelte id ${zustand} ${JSON.stringify(doppelt)}`);
@@ -363,15 +365,15 @@ try {
   // G1: ein Pack ohne `erwachsen:vorschau` zeigt die Gruppe in der Form ohne Freischaltung (mit der Karte On)
   await setze({ pack: packMit(['stil:mia-patch', 'erwachsen:quiz']) });
   await bis('Pack gelesen (ohne Vorschau)', async () => (await driver.executeScript(`return document.getElementById('erwachsen').dataset.zu`)) === '0');
-  await pruefeSoll('mit Pack ohne erwachsen:vorschau', {}, false);
+  await pruefeSoll('mit Pack ohne erwachsen:vorschau', {}, false, true);
   await setze({ pack: packMit(['stil:mia-patch', 'erwachsen:vorschau', 'zensur:sticker', 'kontrolle:blitz', 'ton']) });
   await bis('Gruppe mit Freischaltung', async () => (await driver.executeScript(`return document.querySelectorAll('#erw-stufe-wahl [role=radio]').length`)) === 4);
-  await pruefeSoll('mit Pack', {}, true);
+  await pruefeSoll('mit Pack', {}, true, true);
   // Nachtrag RN3 (E4d2): mit je einem gespeicherten Eintrag in den Listen (Ausnahmen, eigene Seiten, strenge Zeiten) steht ein Bedienelement je Zeile da
   const einstellungenDavor = await speicher('einstellungen');
   await setze({ einstellungen: { ausnahmen: ['kurz.de'], erwachsen: { eigeneSeiten: ['adult.example'] }, kontrolle: { zeiten: [{ tage: [1, 2, 3], von: 60, bis: 120 }] } } });
   await bis('Listen gezeichnet', async () => (await driver.executeScript(`return document.querySelectorAll('#ausnahmen-liste button, #seiten-liste button, #kon-zeiten .zeit-weg').length`)) === 3);
-  await pruefeSoll('mit Pack und je einem Eintrag in den Listen', { '#ausnahmen-liste': 1, '#seiten-liste': 1, '#kon-zeiten': 1 }, true);
+  await pruefeSoll('mit Pack und je einem Eintrag in den Listen', { '#ausnahmen-liste': 1, '#seiten-liste': 1, '#kon-zeiten': 1 }, true, true);
   // zurueck auf den Stand davor (kein gespeicherter Stand: entfernen)
   if (einstellungenDavor === null) await imSeitenkontext(`await api.storage.local.remove('einstellungen');`);
   else await setze({ einstellungen: einstellungenDavor });
@@ -380,25 +382,28 @@ try {
   await imSeitenkontext(`await api.storage.local.remove('pack');`);
   await driver.get(`moz-extension://${uuid}/options.html`);
   await warteBereit();
-  for (const [name, karte] of [['Adult sites', 'erwachsen'], ['Mia’s control', 'kontrolle'], ['Pack and sound', 'ton']]) {
+  for (const [name, karte] of [['Where I watch', 'erwachsen'], ['Mia’s extras', 'kontrolle'], ['Mia’s extras', 'ton']]) {
     await tabKlick(name);
     pruefe(await sichtbar(`#${karte}-zu-knopf`), `${name}: Set them now steht da`);
     pruefe(!(await sichtbar(`#${karte}-block`)), `${name}: Inhalt zugeklappt`);
     pruefe((await text(`#${karte}-zu-knopf`)) === 'Set them now', `${name}: Knopftext`);
   }
-  await tabKlick('Mia’s control');
+  await tabKlick('Mia’s extras');
   pruefe(await sichtbar('#ruhig'), 'Calm mode bleibt offen');
+  // E9d: Sound wohnt in Mia’s extras (nach den Extras), die Pack-Karte allein in Mia Pack
   const stand = await driver.executeScript(`return [...document.querySelectorAll('#panel-pack > section')].map((s) => s.id)`);
-  pruefe(JSON.stringify(stand) === '["stand","ton"]', `ohne Pack steht die Pack-Karte vor Sound ${JSON.stringify(stand)}`);
+  pruefe(JSON.stringify(stand) === '["stand"]', `die Pack-Karte steht allein im Bereich Mia Pack ${JSON.stringify(stand)}`);
+  const extras = await driver.executeScript(`return [...document.querySelectorAll('#panel-extras > section')].map((s) => s.id)`);
+  pruefe(JSON.stringify(extras) === '["kontrolle","ton"]', `Sound steht nach den Extras im Bereich Mia’s extras ${JSON.stringify(extras)}`);
 
   // ---- Vorschau folgt dem Stil (D7) ----
-  await tabKlick('Cover style');
+  await tabKlick('Look');
   pruefe((await text('#vorschau-spalte .v-vorschau-etikett')) === 'Mosaic', 'Platz der Vorschau zeigt Mosaic');
   const mosaik = await driver.executeScript(`return document.querySelector('#vorschau-spalte .v-vorschau-flaeche').innerHTML`);
   await wdKlick(By.xpath(`//div[@id='preset-karten']//label[.//strong[normalize-space(.)='Blur']]`));
   await bis('Vorschau Blur', async () => (await text('#vorschau-spalte .v-vorschau-etikett')) === 'Blur');
   pruefe((await driver.executeScript(`return document.querySelector('#vorschau-spalte .v-vorschau-flaeche').innerHTML`)) !== mosaik, 'Bild der Vorschau wechselt');
-  await tabKlick('Ledger');
+  await tabKlick('Mia’s Ledger');
   pruefe((await text('#vorschau-spalte .v-vorschau-etikett')) === 'Blur' && (await sichtbar('#vorschau-spalte .v-vorschau-platz')), 'Vorschau in jedem Reiter dieselbe');
   await setze({ einstellungen: { ...(await einst()), preset: 'person-blur' } });
   await bis('Vorschau folgt dem Speicher', async () => (await text('#vorschau-spalte .v-vorschau-etikett')) === 'Whole person, blur');
@@ -422,7 +427,7 @@ try {
      }, 800);
      document.body.append(f);`,
   );
-  pruefe(schmal.length === 7 && schmal.every((s) => s.sw <= s.iw), `360 px ohne waagrechtes Scrollen in jedem Reiter ${JSON.stringify(schmal.map((s) => s.sw))}`);
+  pruefe(schmal.length === 8 && schmal.every((s) => s.sw <= s.iw), `360 px ohne waagrechtes Scrollen in jedem Reiter ${JSON.stringify(schmal.map((s) => s.sw))}`);
   pruefe(schmal.every((s) => s.h >= 43.5 && s.b >= 43.5), 'Reiter mindestens 44 px bei 360 px');
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);

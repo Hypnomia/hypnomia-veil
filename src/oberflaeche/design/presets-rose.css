@@ -1,0 +1,62 @@
+/* Karten der Zensur-Presets in der Gestalt "Rose" (src/oberflaeche/presets-ansicht.ts, baukasten-ansicht.ts): mit Werten aus tokens-rose.css.
+   Die alte Datei presets.css ist geloescht (Nacht 7.12.: keine Seite lud sie mehr). Karte: kleine Figur links, Name rechts; Linie statt Schatten; zwei Rundungen; Gesperrt ist
+   gestrichelt, nie blass; gewaehlt ist ein Rand in Akzent mit der Breite --v-strich-wahl (das Mass der Karte aendert sich nicht). Nur Werte aus tokens-rose.css:
+   keine Farbe, kein Verlauf, keine freie Laenge, keine freie Zeit. Hilfsgroesse --rand (Randbreite der Karte, wie in rose.css). */
+.preset-wahl { display: grid; gap: var(--v-luft-24); }
+.preset-gruppe { margin: 0; padding: 0; border: 0; }
+.preset-gruppe-titel { margin: 0 0 var(--v-luft-8); color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); }
+.preset-liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--v-ab-64) * 2 + var(--v-ab-16)), 1fr)); gap: var(--v-ab-8); }
+.preset-karte { position: relative; display: block; min-width: 0; }
+.preset-karte input { position: absolute; opacity: 0; }
+.preset-box { --rand: var(--v-strich); display: grid; grid-template-columns: var(--v-ab-32) minmax(0, 1fr); align-items: center; gap: var(--v-ab-8); box-sizing: border-box; height: 100%; min-height: var(--v-ziel); padding: calc(var(--v-ab-8) - var(--rand)) calc(var(--v-ab-12) - var(--rand)); border: var(--rand) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); color: var(--v-f-text); cursor: pointer; transition: border-color var(--v-dauer) var(--v-kurve), background-color var(--v-dauer) var(--v-kurve); }
+.preset-karte:hover .preset-box { border-color: var(--v-f-text); }
+.preset-bild svg { display: block; width: var(--v-ab-32); height: var(--v-ab-48); }
+.preset-text { display: grid; gap: var(--v-ab-4); min-width: 0; }
+.preset-text strong { font-size: var(--v-g-14); font-weight: var(--v-gw-stark); line-height: var(--v-z-14); overflow-wrap: anywhere; }
+.preset-text small { display: none; }
+.preset-karte input:checked + .preset-box { --rand: var(--v-strich-wahl); border-color: var(--v-f-akzent); }
+.preset-karte input:checked + .preset-box strong { color: var(--v-f-akzent-tief); }
+.preset-karte input:focus-visible + .preset-box { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+.preset-karte.gesperrt .preset-box { border-style: dashed; background: var(--v-f-grund); color: var(--v-f-text-leise); cursor: not-allowed; }
+.preset-karte.gesperrt:hover .preset-box { border-color: var(--v-f-linie-steuer); }
+
+/* Chips der Wort-Themen */
+.wort-chips { display: flex; flex-wrap: wrap; gap: var(--v-ab-8); margin: var(--v-luft-8) 0 0; padding: 0; list-style: none; }
+.wort-chip { position: relative; }
+.wort-chip input { position: absolute; opacity: 0; }
+.wort-chip span { --rand: var(--v-strich); display: inline-flex; align-items: center; box-sizing: border-box; min-height: var(--v-ziel); padding: 0 calc(var(--v-ab-16) - var(--rand)); border: var(--rand) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); color: var(--v-f-text); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-mittel); cursor: pointer; }
+.wort-chip:hover input:not(:checked):not(:disabled) + span { border-color: var(--v-f-text); }
+.wort-chip input:checked + span { --rand: var(--v-strich-wahl); border-color: var(--v-f-akzent); color: var(--v-f-akzent-tief); font-weight: var(--v-gw-stark); }
+.wort-chip input:focus-visible + span { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+.wort-chip input:disabled + span { border-style: dashed; background: var(--v-f-grund); color: var(--v-f-text-leise); cursor: not-allowed; }
+
+/* Zeile im Popup: aktuelles Preset mit Vorschau */
+.preset-zeile { display: grid; grid-template-columns: calc(var(--v-ab-48) + var(--v-ab-12)) minmax(0, 1fr) auto; align-items: center; gap: var(--v-ab-16); }
+.preset-zeile .preset-bild svg { display: block; width: calc(var(--v-ab-32) + var(--v-ab-8)); height: var(--v-ab-48); }
+.preset-zeile .preset-name { font-weight: var(--v-gw-stark); }
+
+/* Custom-Baukasten (E6b): Huelle der Karten (Platz fuer das Bedienelement der Schau), Gruppe "Your own mix" und die drei Zeilen darunter */
+.preset-huelle { position: relative; min-width: 0; }
+.preset-schau { position: absolute; inset: 0; padding: 0; border: 0; border-radius: var(--v-ecke-steuer); background: transparent; cursor: pointer; }
+.preset-schau[hidden] { display: none; }
+.preset-schau:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+.preset-custom-ort { margin-top: var(--v-luft-16); }
+.preset-custom-ort[hidden] { display: none; }
+.v-baukasten-zeile { display: flex; flex-direction: column; gap: var(--v-luft-16); min-width: 0; color: var(--v-f-text); font-family: var(--v-fam-text); }
+.v-baukasten { display: flex; flex-direction: column; min-width: 0; color: var(--v-f-text); font-family: var(--v-fam-text); gap: var(--v-luft-24); padding: var(--v-luft-16); border: var(--v-strich) solid var(--v-f-linie); border-radius: var(--v-ecke-flaeche); background: var(--v-f-flaeche); }
+.v-bk-gruppe { display: flex; flex-wrap: wrap; gap: var(--v-ab-8); }
+.v-bk-huelle { position: relative; display: inline-flex; }
+.v-bk-knopf { --rand: var(--v-strich); box-sizing: border-box; min-width: var(--v-ziel); min-height: var(--v-ziel); padding: 0 calc(var(--v-ab-16) - var(--rand)); border: var(--rand) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); color: var(--v-f-text); font-family: var(--v-fam-text); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-mittel); cursor: pointer; touch-action: manipulation; }
+.v-bk-knopf[aria-checked='true'] { --rand: var(--v-strich-wahl); border-color: var(--v-f-akzent); color: var(--v-f-akzent-tief); font-weight: var(--v-gw-stark); }
+.v-bk-knopf:focus-visible, .v-bk-schau:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+.v-bk-knopf:disabled { border-style: dashed; background: var(--v-f-grund); color: var(--v-f-text-leise); cursor: not-allowed; }
+.v-bk-schau { position: absolute; inset: 0; padding: 0; border: 0; border-radius: var(--v-ecke-steuer); background: transparent; cursor: pointer; }
+.v-bk-schau[hidden] { display: none; }
+
+/* schmal: zwei Karten je Zeile */
+@media (width < 700px) {
+  .preset-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preset-box { transition-property: opacity; }
+}

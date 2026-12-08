@@ -1,5 +1,5 @@
 // Einstellungsseite, gemeinsames Speichern (Session 12, Auftrag O, UX-Fund 26): jeder Schalter, Regler, jede Auswahl und jedes Feld speichert
-// ueber `speichere`. Scheitert das Speichern, steht `FEHLER_SPEICHERN` sichtbar in der klebenden Leiste (`#speicher-meldung`, ohne Scrollen
+// ueber `speichere`. Scheitert das Speichern, steht `FEHLER_SPEICHERN` sichtbar im klebenden Kopf (`#speicher-meldung` im Band `#leiste`, in jedem Bereich ohne Scrollen
 // zu sehen), und das Element springt auf den gespeicherten Stand zurueck (`zeichneNeu` bekommt den frisch gelesenen Stand). Gelingt ein
 // Speichern, verschwindet die Meldung wieder.
 import { aendereEinstellungen, ladeEinstellungen, type Einstellungen } from '../../src/einstellungen';

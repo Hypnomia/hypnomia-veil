@@ -2,7 +2,7 @@
 // Stelle: was Einstellungsseite und Interview gleich zeigen, liegt in src/oberflaeche/bedienung-texte.ts (hier wieder ausgegeben), die Namen im Woerterbuch
 // src/oberflaeche/gemeinsam.ts. Amerikanisches Englisch in Mias Stimme, typografisches Apostroph, keine Gedankenstriche.
 import { STUFENLISTEN, type StufenListe } from '../../src/oberflaeche/bausteine/bausteine';
-import { NAME_FREILEGEN, NAME_STIMMUNG, NAME_VERWEIGERN, STIMMUNG_WOERTER, ZONEN_NAMEN } from '../../src/oberflaeche/gemeinsam';
+import { NAME_FEIN, NAME_FREILEGEN, NAME_STIMMUNG, NAME_VERWEIGERN, STIMMUNG_WOERTER, ZONEN_NAMEN } from '../../src/oberflaeche/gemeinsam';
 import { STIMMUNG_HINWEIS } from '../../src/oberflaeche/bedienung-texte';
 import { waehleKleidungHinweis } from '../../src/oberflaeche/hinweise';
 import { zonenUnterKleidung } from '../../src/oberflaeche/bausteine/bausteine';
@@ -34,23 +34,23 @@ export const STIMMUNG_TEXTE = {
   hinweis: STIMMUNG_HINWEIS,
   erklaerung: {
     knopfLabel: 'What does this do?',
-    text: `My mood sets how readily I cover a picture that could go either way. Exact value lets you pick any point from ${STIMMUNG_WOERTER[0]} to a little past ${STIMMUNG_WOERTER[3]}.`,
+    text: `${NAME_STIMMUNG} decides how readily I cover a picture that could go either way. ${NAME_FEIN} lets you pick any point from ${STIMMUNG_WOERTER[0]} to a little past ${STIMMUNG_WOERTER[3]}.`,
   },
-  exakt: { titel: 'Exact value', formatiere: (w: number): string => zahl(w), reglerLabel: 'Exact mood value' },
+  exakt: { titel: NAME_FEIN, formatiere: (w: number): string => zahl(w), reglerLabel: `${NAME_FEIN}: ${NAME_STIMMUNG}` },
 };
 
 export const VERWEIGERN_TEXTE = {
   titel: NAME_VERWEIGERN,
   hinweis: 'I may refuse even a right answer, never twice in a row. Pause Mia is always free.',
-  exakt: { titel: 'Exact value', formatiere: (w: number): string => `${zahl(w * 100)}%`, reglerLabel: 'Exact refusal rate' },
+  exakt: { titel: NAME_FEIN, formatiere: (w: number): string => `${zahl(w * 100)}%`, reglerLabel: `${NAME_FEIN}: ${NAME_VERWEIGERN}` },
 };
 
 export const FREILEGEN_TEXTE = {
   titel: NAME_FREILEGEN,
-  exakt: { titel: 'Exact value', formatiere: (w: number): string => `${zahl(w / 1000)} s`, reglerLabel: 'Exact reveal time' },
+  exakt: { titel: NAME_FEIN, formatiere: (w: number): string => `${zahl(w / 1000)} s`, reglerLabel: `${NAME_FEIN}: ${NAME_FREILEGEN}` },
 };
 
 export const LAUTSTAERKE_TEXTE = {
   titel: TON_TEXTE.lautstaerke,
-  exakt: { titel: 'Exact value', formatiere: (w: number): string => `${zahl(w * 100)}%`, reglerLabel: 'Exact volume' },
+  exakt: { titel: NAME_FEIN, formatiere: (w: number): string => `${zahl(w * 100)}%`, reglerLabel: `${NAME_FEIN}: ${TON_TEXTE.lautstaerke}` },
 };

@@ -117,9 +117,9 @@ test('Set me up: "Later" laesst die Werbe-Frage offen, "Done" schliesst den Rest
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.erwachsen?.stufe).toBe('explicit');
     await seite.locator('#einrichten-blitz').selectOption('oft');
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.kontrolle?.blitz).toBe('oft');
-    await seite.locator('label.schalter:has(#einrichten-leerlauf)').click();
+    await seite.locator('#einrichten-leerlauf').click();
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.kontrolle?.leerlauf).toBe(false);
-    await seite.locator('label.schalter:has(#einrichten-erw-an)').click();
+    await seite.locator('#einrichten-erw-an').click();
     await expect.poll(async () => (await lies(seite, 'einstellungen'))?.erwachsen?.an).toBe(false);
     // Anfallswarnung ueber den Blitz-Fragen, "I understand" blendet sie aus
     await reiterFuer(seite, '#einrichten-warnung');

@@ -8,7 +8,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as T from '../../entrypoints/popup/texte';
-import { FEHLER_SPEICHERN, HINWEIS_PACK_OHNE_STICKER, STIMMUNG_WOERTER, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
+import { GRIFF_VOLL_SATZ } from '../../src/oberflaeche/abdeckung';
+import { FEHLER_SPEICHERN, HINWEIS_PACK_OHNE_STICKER, NAME_HITZE, STIMMUNG_WOERTER, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
 import { mitReitern } from './einstellungen-ordnung';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,8 @@ const schliesseGruppe = async (seite: Page) => {
   await expect(seite.locator('#abdeckung-gruppe')).toBeHidden();
 };
 const hilfeAdresse = (kurz: string) => `hilfe.html#${kurz}`;
+// Rose: Flaechen sind oft durchsichtig, der Kontrast gilt gegen den echten Grund (der erste Vorfahre mit Hintergrundfarbe, sonst der Grund der Seite).
+const GRUND = `(e) => { for (let x = e; x; x = x.parentElement) { const c = getComputedStyle(x).backgroundColor; const m = c.match(/[\\d.]+/g); if (m && !(m.length > 3 && Number(m[3]) === 0)) return c; } return getComputedStyle(document.body).backgroundColor; }`;
 
 test.describe.configure({ mode: 'serial' });
 
@@ -90,12 +93,13 @@ test('Fund 7: die Pack-Knoepfe oeffnen die Einstellungsseite gleich beim Pack-Ab
   try {
     await hilfe.goto(popupUrl());
     await zuruecksetzen(hilfe);
-    for (const knopf of ['#pack-link', '#erwachsen-pack-link']) await klicke(await frisch(), knopf, 'neu');
+    // Ohne Pack fuehrt nur die Pack-Zeile zum Pack (ein Weg, Vorlage Runde 10 o=7); beide alten Verweise sind verborgen.
+    await klicke(await frisch(), '#pack-zeile-knopf', 'neu');
     await schreibe(hilfe, { pack: packMit(['stil:mia-patch']) });
     const p = await frisch();
     await expect(p.locator('#pack-link')).toHaveText(T.PACK_KNOPF_MIT);
     await klicke(p, '#pack-link', 'stand');
-    console.log('popup: Pack-Knoepfe fuehren zu #neu und #stand (3 Klicks, 3 Adressen)');
+    console.log('popup: Pack-Zeile fuehrt zu #neu, Pack-Link zu #stand (2 Klicks, 2 Adressen)');
   } finally {
     await zuruecksetzen(hilfe);
     await hilfe.close();
@@ -126,14 +130,14 @@ test('Fund 8, 27 und 9: "All settings" steht oben ohne Scrollen, Breite 100 % bi
     // Schriftgroesse: Hinweise, Unterzeilen, "even when clothed", Fusszeile
     await seite.setViewportSize({ width: 360, height: 900 });
     const kleinste = await seite.evaluate(() => {
-      const sel = ['.hinweis', '.enden', '.schalter small', '.auch', 'footer'];
+      const sel = ['.hinweis', '.enden', '.v-schalter-text .v-hinweis', '.auch', 'footer'];
       const w: number[] = [];
       for (const s of sel) for (const e of document.querySelectorAll(s)) w.push(parseFloat(getComputedStyle(e).fontSize));
       return Math.min(...w);
     });
     expect(kleinste).toBeGreaterThanOrEqual(12.5);
     // Fund 9: Text der kleinen Knoepfe auf ihrem Grund mindestens 4,5:1
-    const kontrast = await seite.evaluate(`(${KONTRAST})(getComputedStyle(document.querySelector('button.klein')).color, getComputedStyle(document.querySelector('button.klein')).backgroundColor)`);
+    const kontrast = await seite.evaluate(`(() => { const g = ${GRUND}; const k = document.querySelector('button.v-knopf[data-art="umriss"]'); return (${KONTRAST})(getComputedStyle(k).color, g(k)); })()`);
     expect(kontrast as number).toBeGreaterThanOrEqual(4.5);
     // Der Knopf wirkt: oeffnet die Einstellungsseite (das Popup schliesst sich danach selbst)
     const neu = context.waitForEvent('page');
@@ -152,16 +156,20 @@ test('Fund 10: Schalterbahn (aus) und Feldrand haben mindestens 3:1 gegen den we
   try {
     await seite.goto(popupUrl());
     await expect(seite.locator('#status')).not.toBeEmpty();
+    // Rose: die Bahn eines Schalters (aus) und die Raender der Wahlflaechen gegen den echten Grund; die Wahlflaechen von "How hot I get" sind ohne Pack
+    // verborgen, ihre berechneten Farben stehen trotzdem fest.
+    // Die Pruefung der Bahn eines eingeschalteten Schalters entfaellt nie still: es muss mindestens einer an sein.
+    expect(await seite.locator('.v-schalter-knopf[aria-checked="true"]').count(), 'mindestens ein Schalter ist an').toBeGreaterThan(0);
     const werte = await seite.evaluate(`(() => {
       const k = ${KONTRAST};
+      const g = ${GRUND};
       const f = (e, p) => getComputedStyle(e)[p];
-      const weiss = f(document.querySelector('section'), 'backgroundColor');
-      const aus = document.querySelector('.schalter input:not(:checked) + .regler');
-      const an = document.querySelector('.schalter input:checked + .regler') ?? document.querySelector('#strict + .regler');
-      const feld = document.querySelector('.wahl input:not(:checked) + span');
-      const gewaehlt = document.querySelector('.wahl input:checked + span');
-      return { bahn: k(f(aus, 'backgroundColor'), weiss), rand: k(f(feld, 'borderTopColor'), weiss), randFeld: k(f(feld, 'borderTopColor'), f(feld, 'backgroundColor')),
-        gewRand: k(f(gewaehlt, 'borderTopColor'), weiss), gewRandFuellung: k(f(gewaehlt, 'borderTopColor'), f(gewaehlt, 'backgroundColor')), anBahn: an ? k(f(an, 'backgroundColor'), weiss) : 99 };
+      const aus = document.querySelector('.v-schalter-knopf[aria-checked="false"] .v-bahn');
+      const an = document.querySelector('.v-schalter-knopf[aria-checked="true"] .v-bahn');
+      const feld = document.querySelector('.v-wahl-karte[aria-checked="false"]');
+      const gewaehlt = document.querySelector('.v-wahl-karte[aria-checked="true"]');
+      return { bahn: k(f(aus, 'borderTopColor'), g(aus.parentElement)), rand: k(f(feld, 'borderTopColor'), g(feld.parentElement)), randFeld: k(f(feld, 'borderTopColor'), g(feld)),
+        gewRand: k(f(gewaehlt, 'borderTopColor'), g(gewaehlt.parentElement)), gewRandFuellung: k(f(gewaehlt, 'borderTopColor'), g(gewaehlt)), anBahn: an ? k(f(an, 'backgroundColor'), g(an.parentElement)) : 99 };
     })()`);
     const w = werte as Record<string, number>;
     for (const [name, wert] of Object.entries(w)) expect(wert, name).toBeGreaterThanOrEqual(3);
@@ -177,19 +185,19 @@ test('Fund 12: die sechs "even when clothed"-Kaestchen tragen den Zonennamen', a
     await seite.goto(popupUrl());
     await expect(seite.locator('#status')).not.toBeEmpty();
     await oeffneGruppe(seite);
-    await expect(seite.locator('#zonen input[data-bedeckt]')).toHaveCount(BEDECKBAR.length);
+    await expect(seite.locator('#zonen [data-bedeckt]')).toHaveCount(BEDECKBAR.length);
     for (const name of BEDECKBAR) await expect(seite.getByLabel(`${name}: under clothes too`)).toHaveCount(1);
     // Echter Klick ueber den Namen: Genitals an, dann "even when clothed" frei und gespeichert
-    const anVorher = (await einst(seite)).zonen?.genitals?.an ?? (await seite.locator('input[data-zone="genitals"]').isChecked());
-    await seite.locator('#zonen label.schalter').filter({ hasText: 'Genitals' }).click();
+    const anVorher = (await einst(seite)).zonen?.genitals?.an ?? (await seite.locator('[data-zone="genitals"]').isChecked());
+    await seite.locator('#zonen [data-zone="genitals"]').click();
     await expect.poll(async () => (await einst(seite)).zonen?.genitals?.an).toBe(!anVorher);
-    if (anVorher) await seite.locator('#zonen label.schalter').filter({ hasText: 'Genitals' }).click();
+    if (anVorher) await seite.locator('#zonen [data-zone="genitals"]').click();
     await expect.poll(async () => (await einst(seite)).zonen?.genitals?.an).toBe(true);
     const bedeckt = seite.getByLabel('Genitals: under clothes too');
     const bVorher = await bedeckt.isChecked();
     await bedeckt.click();
     await expect.poll(async () => (await einst(seite)).zonen?.genitals?.bedeckt).toBe(!bVorher);
-    const namen = await seite.locator('#zonen input[data-zone]').evaluateAll((l) => l.map((e) => e.closest('label')?.textContent?.trim()));
+    const namen = await seite.locator('#zonen [data-zone]').evaluateAll((l) => l.map((e) => e.closest('.v-baustein')?.querySelector('.v-titeltext')?.textContent?.trim()));
     expect(namen).toEqual(ZONEN_NAMEN);
     console.log(`popup: ${BEDECKBAR.length} Kaestchen mit Zonennamen, Genitals bedeckt gespeichert`);
   } finally {
@@ -280,7 +288,7 @@ test('Fund 26: scheitert das Speichern, kommt der Fehlersatz und der Schalter sp
     await seite.evaluate(() => {
       (globalThis as any).chrome.storage.local.set = () => Promise.reject(new Error('kaputt'));
     });
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect(seite.locator('#fehler')).toHaveText(FEHLER_SPEICHERN);
     await expect(seite.locator('#strict')).toBeChecked({ checked: vorher });
     expect((await einst(seite)).strict ?? false).toBe(vorher);
@@ -291,13 +299,13 @@ test('Fund 26: scheitert das Speichern, kommt der Fehlersatz und der Schalter sp
     await expect(seite.locator('#fehler')).toBeVisible();
     const erwartet = Number(schwelleVorher ?? 0.1);
     await expect.poll(async () => Number(await seite.locator('#stimmung').inputValue())).toBeCloseTo(erwartet, 5);
-    await seite.locator('#zonen label.schalter').filter({ hasText: 'Eyes' }).click();
-    await expect(seite.locator('#zonen input[data-zone="eyes"]')).toBeChecked({ checked: (await einst(seite)).zonen?.eyes?.an ?? false });
+    await seite.locator('#zonen [data-zone="eyes"]').click();
+    await expect(seite.locator('#zonen [data-zone="eyes"]')).toBeChecked({ checked: (await einst(seite)).zonen?.eyes?.an ?? false });
     // Nach dem Neuladen speichert es wieder, der Fehlersatz ist weg
     await seite.reload();
     await expect(seite.locator('#fehler')).toBeHidden();
     await oeffneGruppe(seite);
-    await seite.locator('label.schalter:has(#strict)').click();
+    await seite.locator('#strict').click();
     await expect.poll(async () => (await einst(seite)).strict).toBe(!vorher);
     await expect(seite.locator('#fehler')).toBeHidden();
     console.log(`popup: vier Schreibfehler zeigten den Fehlersatz (${FEHLER_SPEICHERN.length} Zeichen), danach Speichern wieder gruen`);
@@ -320,12 +328,12 @@ test('Schnelle Folgeklicks: zwei Schalter und eine Zone ohne Warten, danach alle
     const vorAn = await seite.locator('#erw-an').isChecked();
     const vorErsatz = await seite.locator('#erw-ersatz').isChecked();
     const vorInhalt = await seite.locator('#erw-inhalt').isChecked();
-    const vorMund = await seite.locator('input[data-zone="mouth"]').isChecked();
+    const vorMund = await seite.locator('[data-zone="mouth"]').isChecked();
     // Drei Klicks im selben Augenblick (kein await dazwischen), dazu ein vierter auf den ersten Schalter zurueck
     await seite.evaluate(() => {
-      (document.getElementById('erw-an') as HTMLInputElement).click();
-      (document.getElementById('erw-ersatz') as HTMLInputElement).click();
-      (document.querySelector('input[data-zone="mouth"]') as HTMLInputElement).click();
+      (document.getElementById('erw-an') as HTMLElement).click();
+      (document.getElementById('erw-ersatz') as HTMLElement).click();
+      (document.querySelector('[data-zone="mouth"]') as HTMLElement).click();
     });
     await expect.poll(async () => {
       const e = await einst(seite);
@@ -334,12 +342,12 @@ test('Schnelle Folgeklicks: zwei Schalter und eine Zone ohne Warten, danach alle
     // Die Anzeige hat keinen der drei Klicks zurueckgesetzt
     await expect(seite.locator('#erw-an')).toBeChecked({ checked: !vorAn });
     await expect(seite.locator('#erw-ersatz')).toBeChecked({ checked: !vorErsatz });
-    await expect(seite.locator('#zonen input[data-zone="mouth"]')).toBeChecked({ checked: !vorMund });
+    await expect(seite.locator('#zonen [data-zone="mouth"]')).toBeChecked({ checked: !vorMund });
     // Und noch einmal mit zwei Klicks auf denselben Schalter plus Stil und Zone (Zwischenstaende duerfen nichts verlieren)
     await seite.evaluate(() => {
-      (document.getElementById('erw-inhalt') as HTMLInputElement).click();
-      (document.getElementById('erw-inhalt') as HTMLInputElement).click();
-      (document.getElementById('erw-an') as HTMLInputElement).click();
+      (document.getElementById('erw-inhalt') as HTMLElement).click();
+      (document.getElementById('erw-inhalt') as HTMLElement).click();
+      (document.getElementById('erw-an') as HTMLElement).click();
     });
     await expect.poll(async () => {
       const e = await einst(seite);
@@ -358,7 +366,7 @@ test('Nr 7 und 9: Pack ohne Mia patch heisst "Mia Pack settings", Reglerenden st
     await seite.goto(popupUrl());
     await zuruecksetzen(seite);
     await seite.reload();
-    await expect(seite.locator('#pack-link')).toHaveText(T.PACK_KNOPF_OHNE);
+    await expect(seite.locator('#pack-zeile-knopf')).toHaveText(T.PACK_KNOPF_OHNE);
     await expect(seite.locator('#ende-links')).toHaveText(STIMMUNG_WOERTER[0]);
     await expect(seite.locator('#ende-rechts')).toHaveText(STIMMUNG_WOERTER[3]);
     // Mia-Preset gewaehlt: ohne Patch-Bilder im Pack gesperrt (Hinweis), mit Patch-Bildern waehlbar (Satz mit der Zahl der Bilder)
@@ -400,7 +408,7 @@ test('Nr 8: ist die Einstellungsseite schon offen, holt der Klick sie nach vorn 
     expect(context.pages().length).toBe(vorher - 1);
     const popup2 = mitReitern(await context.newPage());
     await popup2.goto(popupUrl());
-    await popup2.locator('#pack-link').click();
+    await popup2.locator('#pack-zeile-knopf').click();
     await expect.poll(() => optionen.url()).toBe(`chrome-extension://${id}/options.html#neu`);
     console.log(`popup: zwei Klicks, ein Options-Tab (${optionsTabs.length}), Anker ${optionen.url().split('#')[1]}`);
   } finally {
@@ -442,15 +450,15 @@ test('Nr 2, 3 und 4: Pause und Ausnahme nach dem Klick festgehalten, Fehlersatz 
       const echt = api.storage.local.set.bind(api.storage.local);
       let n = 0;
       api.storage.local.set = (o: unknown) => (n++ === 0 ? Promise.reject(new Error('kaputt')) : echt(o));
-      (document.getElementById('strict') as HTMLInputElement).click();
-      (document.querySelector('input[data-zone="eyes"]') as HTMLInputElement).click();
+      (document.getElementById('strict') as HTMLElement).click();
+      (document.querySelector('[data-zone="eyes"]') as HTMLElement).click();
     });
     await expect(seite.locator('#fehler')).toHaveText(FEHLER_SPEICHERN);
     await seite.waitForTimeout(600);
     await expect(seite.locator('#fehler')).toBeVisible();
     const e = await einst(seite);
     expect(e.strict ?? false).toBe(await seite.locator('#strict').isChecked());
-    expect(await seite.locator('#zonen input[data-zone="eyes"]').isChecked()).toBe(e.zonen?.eyes?.an ?? false);
+    expect(await seite.locator('#zonen [data-zone="eyes"]').isChecked()).toBe(e.zonen?.eyes?.an ?? false);
     console.log('popup: Pause, Ausnahme und Fehlerfolge in schneller Folge stimmen mit dem Speicher');
   } finally {
     await zuruecksetzen(seite);
@@ -468,17 +476,35 @@ test('N1, N2 und N8 (zweite UX-Lesung): Fehlersatz klebt oben, Fingerziele 44 px
     await seite.reload();
     await expect(seite.locator('#status')).not.toBeEmpty();
     await oeffneGruppe(seite);
-    // N8: Zone Augen ist ab Werk aus, ihr Kaestchen gesperrt und sichtbar blass; eine eingeschaltete Zone (Brust) bleibt voll.
-    const deckkraft = (sel: string) => seite.locator(sel).evaluate((e) => Number(getComputedStyle(e.closest('label')!).opacity));
-    const gesperrt = await seite.locator('#zonen input[data-bedeckt]:disabled').count();
+    // N8: Zone Augen ist ab Werk aus, ihr Schalter "under clothes too" gesperrt (aria-disabled) und sichtbar leiser; eine eingeschaltete Zone (Brust) bleibt voll.
+    // Rose kennt keine Durchsichtigkeit: das Leise zeigt sich ueber die Farbe des Titels (--v-f-text-leise), die Deckkraft bleibt 1.
+    const leise = await seite.evaluate(() => {
+      const p = document.createElement('i');
+      p.style.color = 'var(--v-f-text-leise)';
+      document.body.append(p);
+      const c = getComputedStyle(p).color;
+      p.remove();
+      return c;
+    });
+    const titelFarbe = (sel: string) => seite.locator(sel).evaluate((e) => getComputedStyle(e.closest('.v-baustein')!.querySelector('.v-titeltext')!).color);
+    const gesperrt = await seite.locator('#zonen [data-bedeckt][aria-disabled="true"]').count();
     expect(gesperrt).toBeGreaterThan(0);
-    expect(await deckkraft('#zonen input[data-bedeckt]:disabled >> nth=0')).toBeLessThan(0.7);
-    expect(await deckkraft('#zonen input[data-bedeckt]:enabled >> nth=0')).toBe(1);
+    expect(await titelFarbe('#zonen [data-bedeckt][aria-disabled="true"] >> nth=0')).toBe(leise);
+    expect(await titelFarbe('#zonen [data-bedeckt]:not([aria-disabled="true"]) >> nth=0')).not.toBe(leise);
+    expect(await seite.locator('#zonen [data-bedeckt][aria-disabled="true"] >> nth=0').evaluate((e) => Number(getComputedStyle(e.closest('.v-baustein')!).opacity))).toBe(1);
+    // Ein Druck auf den gesperrten Schalter aendert nichts und speichert nichts
+    const gesperrterKnopf = seite.locator('#zonen [data-bedeckt][aria-disabled="true"] >> nth=0');
+    const vorherStand = await gesperrterKnopf.getAttribute('aria-checked');
+    const vorherEinst = JSON.stringify((await einst(seite)).zonen ?? null);
+    await gesperrterKnopf.click({ force: true });
+    await seite.waitForTimeout(300);
+    expect(await gesperrterKnopf.getAttribute('aria-checked')).toBe(vorherStand);
+    expect(JSON.stringify((await einst(seite)).zonen ?? null)).toBe(vorherEinst);
     // N1: Speichern scheitert unten nach dem Scrollen, der Satz steht trotzdem im Bild.
     await seite.evaluate(() => {
       (globalThis as any).chrome.storage.local.set = () => Promise.reject(new Error('kaputt'));
     });
-    const zeile = seite.locator('#zonen label.schalter').last();
+    const zeile = seite.locator('#zonen [data-zone]').last();
     await zeile.scrollIntoViewIfNeeded();
     const gescrollt: number = await seite.evaluate(() => window.scrollY);
     expect(gescrollt).toBeGreaterThan(100);
@@ -494,21 +520,26 @@ test('N1, N2 und N8 (zweite UX-Lesung): Fehlersatz klebt oben, Fingerziele 44 px
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }] });
     expect(await seite.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    // Die Lage folgt dem Wechsel der Zeiger-Emulation von selbst (folgeLage), das Attribut wird abgewartet
+    await expect.poll(() => seite.evaluate(() => document.documentElement.getAttribute('data-handy'))).toBe('1');
     // Lesung Runde 3, Nr. 8: alle sichtbaren Ziele messen, fehlende Gruppen machen den Test rot.
     const messe = () =>
       seite.evaluate(() =>
-        ['#alle-einstellungen', '#pause', '#pack-link', '#aendern', '#hilfe', '#version', '#preset-aendern', '#zonen li', '#zonen .auch', '.schalter', 'button.klein'].map((s) => {
+        ['#alle-einstellungen', '#pause', '#pack-zeile-knopf', '#aendern', '#hilfe', '#version', '#preset-aendern', '#zonen li', '#zonen .auch', '.v-schalter-knopf', 'button.v-knopf'].map((s) => {
           const l = [...document.querySelectorAll<HTMLElement>(s)].filter((e) => e.getClientRects().length > 0);
           return l.length ? Math.round(Math.min(...l.map((e) => e.getBoundingClientRect().height))) : -1;
         }),
       );
     const hoehen = await messe();
-    for (const h of hoehen) expect(h).toBeGreaterThanOrEqual(44);
+    for (const h of hoehen) expect(h).toBeGreaterThanOrEqual(48);
     // Gegenprobe mit Maus: das Desktop-Popup bleibt kompakt.
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
     await cdp.send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'fine' }, { name: 'hover', value: 'hover' }] });
+    await expect.poll(() => seite.evaluate(() => document.documentElement.hasAttribute('data-handy'))).toBe(false);
     const kompakt = await seite.locator('#alle-einstellungen').evaluate((e) => Math.round(e.getBoundingClientRect().height));
-    expect(kompakt).toBeLessThan(40);
+    // Rose: das Ziel ist am Rechner --v-ziel (44 px), am Finger 48 px; kompakt heisst jetzt: hoechstens das Ziel der Maus (Chromium wendet pointer coarse auf Erweiterungsseiten nicht an, die 48 px am Finger misst der Emulator).
+    expect(kompakt).toBe(44);
+    expect(kompakt).toBeLessThan(Math.min(...hoehen.slice(0, 1)));
     console.log(`popup: Fehlersatz nach Scrollen (scrollY ${gescrollt}) bei ${lage} px; Touch-Hoehen ${hoehen.join(', ')} px; ${gesperrt} gesperrte Kaestchen blass`);
   } finally {
     await zuruecksetzen(seite);
@@ -549,7 +580,7 @@ test('Fund 2: Reihenfolge, "This site" mit Name direkt unter der Pause, Zonen hi
     await expect(seite.locator('#abdeckung-gruppe')).toBeHidden();
     await expect(seite.locator('#zonen')).toBeHidden();
     const namen = (await einst(seite)).zonen ?? null;
-    const sollNamen = await seite.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('input[data-zone]')].filter((i) => i.checked).map((i) => i.closest('label')!.textContent!.trim().toLowerCase()));
+    const sollNamen = await seite.evaluate(() => [...document.querySelectorAll<HTMLElement>('[data-zone]')].filter((i) => i.getAttribute('aria-checked') === 'true').map((i) => i.closest('.v-baustein')!.querySelector('.v-titeltext')!.textContent!.trim().toLowerCase()));
     void namen;
     await expect(seite.locator('#abdeckung-kurz')).toHaveText(T.ABDECKUNG_KURZ(sollNamen)!);
     // Ziel: ohne Aufklappen hoechstens 600 px, ohne Pack und mit Pack, ruhig und pausiert
@@ -565,7 +596,7 @@ test('Fund 2: Reihenfolge, "This site" mit Name direkt unter der Pause, Zonen hi
     await seite.locator('#aendern').click();
     await expect(seite.locator('#aendern')).toHaveAttribute('aria-expanded', 'true');
     await expect(seite.locator('#aendern')).toHaveText(T.AENDERN_AUF);
-    for (const sel of ['#stimmung', '#zonen', '#strict + .regler']) await expect(seite.locator(sel)).toBeVisible();
+    for (const sel of ['#stimmung', '#zonen', '#strict']) await expect(seite.locator(sel)).toBeVisible();
     await seite.reload();
     await expect(seite.locator('#zonen')).toBeVisible();
     await expect(seite.locator('#aendern')).toHaveAttribute('aria-expanded', 'true');
@@ -574,8 +605,8 @@ test('Fund 2: Reihenfolge, "This site" mit Name direkt unter der Pause, Zonen hi
     await expect(seite.locator('#abdeckung-gruppe')).toBeHidden();
     // Die Kurzfassung folgt einer geaenderten Zone
     await oeffneGruppe(seite);
-    const brust = seite.locator('#zonen label.schalter').filter({ hasText: 'Belly' });
-    const bauchVorher = await seite.locator('input[data-zone="belly"]').isChecked();
+    const brust = seite.locator('#zonen [data-zone="belly"]');
+    const bauchVorher = await seite.locator('[data-zone="belly"]').isChecked();
     await brust.click();
     await expect.poll(async () => (await einst(seite)).zonen?.belly?.an).toBe(!bauchVorher);
     await expect(seite.locator('#abdeckung-kurz')).toContainText('belly', { ignoreCase: false }).catch(async () => {
@@ -583,6 +614,40 @@ test('Fund 2: Reihenfolge, "This site" mit Name direkt unter der Pause, Zonen hi
       else throw new Error('Kurzfassung nennt belly nicht');
     });
     console.log(`popup: Hoehe ohne Aufklappen ${ohnePack} px (ohne Pack), ${mitPack} px (Pack mit allen Freischaltungen), Reihenfolge Pause ${pause}, This site ${diese}, Cover ${stil}, Adult ${erw}, Fuss ${fuss}`);
+  } finally {
+    await seite.evaluate(() => localStorage.removeItem('veil-popup-aendern')).catch(() => {});
+    await zuruecksetzen(seite);
+    await seite.close();
+    await web.close();
+  }
+});
+
+test('Change: Auf- und Zuklappen schreibt nichts in `einstellungen` (Standard und bewusst geaenderte Zonen)', async () => {
+  const { web, seite } = await popupMitWeb(); // der Merker veil-popup-aendern ist geleert, der erste Klick oeffnet
+  const ZONEN_ANDERS = Object.fromEntries(['eyes', 'mouth', 'face', 'head', 'breast', 'genitals', 'buttocks', 'belly', 'feet', 'armpits'].map((z) => [z, { an: z === 'feet' || z === 'eyes', bedeckt: z === 'feet' }]));
+  const aufUndZu = async () => {
+    await seite.waitForTimeout(300);
+    const vorher = await lies(seite, 'einstellungen');
+    await seite.locator('#aendern').click();
+    await expect(seite.locator('#aendern')).toHaveAttribute('aria-expanded', 'true');
+    await expect(seite.locator('#zonen')).toBeVisible();
+    await seite.locator('#aendern').click();
+    await expect(seite.locator('#aendern')).toHaveAttribute('aria-expanded', 'false');
+    await expect(seite.locator('#abdeckung-gruppe')).toBeHidden();
+    // Das Popup speichert asynchron: ein spaetes Schreiben soll auffallen, darum rund eine Sekunde Ruhe und dann der Vergleich.
+    await seite.waitForTimeout(1000);
+    expect(await lies(seite, 'einstellungen')).toEqual(vorher);
+    return vorher;
+  };
+  try {
+    await aufUndZu(); // Standard (nichts oder nur Gespeichertes)
+    await schreibe(seite, { einstellungen: { version: 1, preset: 'mosaik', augenbalken: false, strict: true, pause: false, zonen: ZONEN_ANDERS } });
+    await seite.evaluate(() => localStorage.removeItem('veil-popup-aendern'));
+    await seite.reload();
+    await expect(seite.locator('#status')).not.toBeEmpty();
+    const vorher = await aufUndZu();
+    expect(vorher.zonen.feet.an, 'die geaenderte Zone steht im Speicher und blieb').toBe(true);
+    expect(vorher.zonen.mouth.an).toBe(false);
   } finally {
     await seite.evaluate(() => localStorage.removeItem('veil-popup-aendern')).catch(() => {});
     await zuruecksetzen(seite);
@@ -666,15 +731,19 @@ test('Entfernen: "Let Mia back on this site" nimmt jedes eigene Muster weg, das 
   }
 });
 
-test('Fund 1 (Popup): ohne Pack heissen beide Knoepfe "Get the Mia Pack", mit Pack "Mia Pack settings" im Fuss', async () => {
+test('Fund 1 (Popup): ohne Pack ein Weg zum Pack (Pack-Zeile "Get the Mia Pack"), beide alten Verweise verborgen, mit Pack "Mia Pack settings" im Fuss', async () => {
   const seite = mitReitern(await context.newPage());
   try {
     await seite.goto(popupUrl());
     await zuruecksetzen(seite);
     await seite.reload();
-    await expect(seite.locator('#pack-link')).toHaveText('Get the Mia Pack');
-    await expect(seite.locator('#erwachsen-pack-link')).toHaveText('Get the Mia Pack');
+    await expect(seite.locator('#pack-zeile-knopf')).toHaveText('Get the Mia Pack');
+    await expect(seite.locator('#pack-link')).toBeHidden();
+    await expect(seite.locator('#erwachsen-pack-link')).toBeHidden();
     expect(await seite.locator('#pack-link').evaluate((e) => !!e.closest('footer'))).toBe(true);
+    // Ohne Pack: Where I watch mit Stand als Wort, kein Schalter
+    await expect(seite.locator('#erw-stand')).toHaveText(/^(On|Off)$/);
+    await expect(seite.locator('#erw-an')).toBeHidden();
     await schreibe(seite, { pack: packMit(['stil:mia-patch']) });
     await expect(seite.locator('#pack-link')).toHaveText('Mia Pack settings');
   } finally {
@@ -693,13 +762,13 @@ test('Fund 10 (Popup): "How hot I get" als Dreier-Wahl oben in Adult sites, "My 
     await schreibe(seite, { pack: packMit(ALLE) });
     await expect(seite.locator('#heiss')).toBeVisible();
     // oben: vor dem Adult-site-Schalter
-    const lage = await seite.evaluate(() => [document.getElementById('heiss')!.getBoundingClientRect().top, document.getElementById('erw-an')!.closest('label')!.getBoundingClientRect().top]);
+    const lage = await seite.evaluate(() => [document.getElementById('heiss')!.getBoundingClientRect().top, document.getElementById('erw-an')!.closest('.v-baustein')!.getBoundingClientRect().top]);
     expect(lage[0]!).toBeLessThan(lage[1]!);
-    await expect(seite.locator('#heiss-titel')).toHaveText('How hot I get');
+    await expect(seite.locator('#heiss-titel')).toHaveText(NAME_HITZE);
     for (const wert of ['tease', 'explicit', 'hot']) {
-      await seite.locator(`#heiss label:has(input[value="${wert}"])`).click();
+      await seite.locator(`#heiss [data-wert="${wert}"]`).click();
       await expect.poll(async () => (await einst(seite)).erwachsen?.stufe).toBe(wert);
-      await expect(seite.locator(`#heiss input[value="${wert}"]`)).toBeChecked();
+      await expect(seite.locator(`#heiss [data-wert="${wert}"]`)).toBeChecked();
     }
     // My grip: Stufe, Satz, "?" auf den festen Anker, neuer Tab ohne opener
     await expect(seite.locator('#steigerung')).toBeVisible();
@@ -783,12 +852,22 @@ test('Fund 15, 16 und 17: Kuerzel unter der Pause, Fuss-Links auf feste Anker, P
     await zuruecksetzen(seite);
     await seite.reload();
     await expect(seite.locator('#status')).not.toBeEmpty();
+    // Unabhaengig von frueheren Tests: der Merker von "Change" ist geleert, der erste Klick oeffnet immer
+    await seite.evaluate(() => localStorage.removeItem('veil-popup-aendern'));
+    await seite.reload();
+    await expect(seite.locator('#status')).not.toBeEmpty();
     // Fund 15: das Kuerzel steht so, wie der Browser es meldet; unter dem Knopf
     const kuerzel = await seite.evaluate(async () => ((await (globalThis as any).chrome.commands.getAll()) as { name: string; shortcut?: string }[]).find((b) => b.name === 'pause-umschalten')?.shortcut ?? '');
     expect(kuerzel).not.toBe('');
-    await expect(seite.locator('#pause-kuerzel')).toHaveText(T.PAUSE_KUERZEL(kuerzel));
-    const unter = await seite.evaluate(() => document.getElementById('pause-kuerzel')!.getBoundingClientRect().top >= document.getElementById('pause')!.getBoundingClientRect().bottom - 1);
-    expect(unter).toBe(true);
+    // Erwartung geaendert (Vorlage Runde 10): das Kuerzel steht als kleine Marke NEBEN dem Pause-Knopf in derselben Zeile (nicht unter dem Knopf, nicht im Knopf); der Satz "or press ..." liegt im aria-label
+    await expect(seite.locator('#pause-kuerzel')).toHaveText(kuerzel);
+    await expect(seite.locator('#pause-kuerzel')).toHaveAttribute('aria-label', T.PAUSE_KUERZEL(kuerzel));
+    const neben = await seite.evaluate(() => { const k = document.getElementById('pause-kuerzel')!.getBoundingClientRect(); const p = document.getElementById('pause')!.getBoundingClientRect(); return k.left >= p.right - 1 && k.top < p.bottom && k.bottom > p.top && !document.getElementById('pause')!.contains(document.getElementById('pause-kuerzel')); });
+    expect(neben).toBe(true);
+    await expect(seite.locator('#pause')).toHaveText('Pause Mia');
+    // Zustandssatz: ruhig genau ZUSTAND_AN, sichtbar
+    await expect(seite.locator('#mia-zustand')).toBeVisible();
+    await expect(seite.locator('#mia-zustand')).toHaveText(T.ZUSTAND_AN);
     // Fund 16: "uninstalling" und die Version sind Links auf die Hilfe
     const un = seite.locator('#deinstallieren');
     await expect(un).toHaveText('uninstalling');
@@ -811,7 +890,14 @@ test('Fund 15, 16 und 17: Kuerzel unter der Pause, Fuss-Links auf feste Anker, P
     expect(await deckkraft('#stil-karte')).toBe(1);
     await seite.locator('#pause').click();
     await expect(seite.locator('#pause-zeile')).toHaveText(T.PAUSE_ZEILE);
-    await expect.poll(() => deckkraft('#stil-karte')).toBeCloseTo(0.7, 2);
+    // Zustandssatz: pausiert genau ZUSTAND_PAUSE, sichtbar
+    await expect(seite.locator('#mia-zustand')).toBeVisible();
+    await expect(seite.locator('#mia-zustand')).toHaveText(T.ZUSTAND_PAUSE);
+    // Erwartung geaendert (Rose): leisere Farbe des Stilnamens statt Deckkraft 0,7
+    const leiseP = await seite.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--v-f-text-leise)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+    await expect.poll(() => seite.locator('#preset-name').evaluate((e) => getComputedStyle(e).color)).toBe(leiseP);
+    await expect(seite.locator('main')).toHaveAttribute('data-pause', 'true');
+    expect(await deckkraft('#stil-karte')).toBe(1);
     expect(await deckkraft('#pause')).toBe(1);
     // bedienbar: "Change" klappt auch in der Pause auf und zu
     await seite.locator('#aendern').click();
@@ -822,6 +908,49 @@ test('Fund 15, 16 und 17: Kuerzel unter der Pause, Fuss-Links auf feste Anker, P
     await expect(seite.locator('#pause-zeile')).toBeHidden();
     await expect.poll(() => deckkraft('#stil-karte')).toBe(1);
     expect(T.PAUSE_ZEILE).not.toMatch(/[–—]/);
+  } finally {
+    await zuruecksetzen(seite);
+    await seite.close();
+  }
+});
+
+// F2 im Popup: mit Pack samt zensur:steigerung ersetzt der Satz zum vollen Griff den allgemeinen Satz, nur auf Stufe 4, nicht in der Pause, auch in strenger Zeit (wirksam 4).
+test('F2 (Popup): #grip-voll steht nur auf Stufe 4 (statt #grip-satz), nicht in der Pause, auch bei Stufe 3 in strenger Zeit', async () => {
+  const seite = mitReitern(await context.newPage());
+  const stand = (stufe: number) => ({ version: 1, stufe, minutenSeitAnstieg: 0, naechsterAnstiegNach: 15, abbauAb: Date.now(), letzteMinute: -1, pauseSeit: null });
+  const GANZER_TAG = [{ tage: [0, 1, 2, 3, 4, 5, 6], von: 0, bis: 0 }];
+  const pruefeStufe = async (stufe: number, voll: boolean) => {
+    await schreibe(seite, { steigerung: stand(stufe) });
+    await seite.reload();
+    await expect(seite.locator('#stufe-zeile')).toHaveText(`Level ${stufe} of 4`);
+    if (voll) {
+      await expect(seite.locator('#grip-voll'), `Stufe ${stufe}`).toBeVisible();
+      await expect(seite.locator('#grip-voll')).toHaveText(GRIFF_VOLL_SATZ);
+      await expect(seite.locator('#grip-satz'), `Stufe ${stufe}`).toBeHidden();
+    } else {
+      await expect(seite.locator('#grip-voll'), `Stufe ${stufe}`).toBeHidden();
+      await expect(seite.locator('#grip-satz'), `Stufe ${stufe}`).toBeVisible();
+    }
+  };
+  try {
+    await seite.goto(popupUrl());
+    await zuruecksetzen(seite);
+    await schreibe(seite, { pack: packMit(['zensur:steigerung', 'kontrolle:zeitplan']) });
+    await seite.reload();
+    await expect(seite.locator('#status')).not.toBeEmpty();
+    for (const stufe of [0, 1, 2, 3]) await pruefeStufe(stufe, false);
+    await pruefeStufe(4, true);
+    // Pause: der Satz ist verborgen, der allgemeine Satz steht
+    await schreibe(seite, { einstellungen: { version: 1, pause: true } });
+    await seite.reload();
+    await expect(seite.locator('#grip-voll')).toBeHidden();
+    await expect(seite.locator('#grip-satz')).toBeVisible();
+    // Stufe 3 in strenger Zeit: wirksam 4, der Satz steht
+    await schreibe(seite, { einstellungen: { version: 1, pause: false, kontrolle: { zeiten: GANZER_TAG } }, steigerung: stand(3) });
+    await seite.reload();
+    await expect(seite.locator('#grip-voll')).toBeVisible();
+    await expect(seite.locator('#grip-voll')).toHaveText(GRIFF_VOLL_SATZ);
+    await expect(seite.locator('#grip-satz')).toBeHidden();
   } finally {
     await zuruecksetzen(seite);
     await seite.close();
@@ -883,7 +1012,8 @@ test('X2 und X5: Kurzzeile je Zustand (C7, C45 in strenger Zeit, nothing, leer o
     await setze({ pause: true });
     await expect(seite.locator('#erwachsen-hinweis')).toHaveText(T.ERW_HINWEIS_PAUSE);
     await setze({ pause: false });
-    await expect(seite.locator('#erwachsen-hinweis')).toHaveText(T.ERW_HINWEIS_OHNE_PACK);
+    // Erwartung geaendert: ohne Pack steht der Satz ERW_HINWEIS_OHNE_PACK nicht mehr, der Hinweis ist ausserhalb der Pause verborgen
+    await expect(seite.locator('#erwachsen-hinweis')).toBeHidden();
     // Pack mit Steigerung und Zeitplan, strenge Zeit jetzt (jeder Tag, ganzer Tag): C45 und nicht "nothing"
     await schreibe(seite, { pack: packMit(['zensur:steigerung', 'kontrolle:zeitplan']) });
     await setze({ kontrolle: { zeiten: GANZER_TAG } });

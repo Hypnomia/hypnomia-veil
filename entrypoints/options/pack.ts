@@ -158,7 +158,22 @@ function zeichneZustand(mit: boolean): void {
   hatPack = mit;
 }
 
+// Der Fokus geht nie verloren: lag er in der Karte `#stand` und liegt er nach dem Umschalten (Pack kommt oder geht, ein bedienbares Element verschwindet)
+// auf body oder einem verborgenen Element, steht er danach auf dem Titel der Karte (`#stand-titel`, h1 im Kopf des Panels; sonst das erste h2 in `#stand`).
+// Lag er ausserhalb der Karte, wird nichts angefasst (kein Fokus-Klau, kein Scrollen). Laeuft gerade eine Handlung der Karte selbst (Import, Annehmen, Entfernen:
+// `beschaeftigt`), bleibt der Fokus dieser Handlung ueberlassen: sie setzt ihn an ihrem Ende auf die Meldung (Runde 3, N3), der Titel kaeme ihr sonst zuvor.
 function zeichneStand(pack: PackKurz | null, verwaist = false): void {
+  const stand = document.getElementById('stand');
+  const lagDrin = !!stand && stand.contains(document.activeElement) && document.activeElement !== stand;
+  zeichneStandInnen(pack, verwaist);
+  if (!lagDrin || beschaeftigt || !fokusVerloren()) return;
+  const titel = document.getElementById('stand-titel') ?? stand?.querySelector<HTMLElement>('h2');
+  if (!titel) return;
+  if (!titel.hasAttribute('tabindex')) titel.tabIndex = -1;
+  titel.focus({ preventScroll: true });
+}
+
+function zeichneStandInnen(pack: PackKurz | null, verwaist = false): void {
   entfernenFrage.hidden = true;
   zeichneZustand(!!pack);
   if (!pack) {
@@ -289,7 +304,7 @@ async function pruefeDatei(datei: File): Promise<void> {
     annehmen.textContent = fall === 'aelter' ? KNOPF_ANNEHMEN_AELTER : KNOPF_ANNEHMEN;
     lizenzBlock.hidden = false;
     // Runde 3, N3: Fokus zur Lizenz, damit Tastatur und Bildschirmleser beim Hauptweg bleiben ("Accept and add" liegt darunter).
-    fokussiere(lizenzBlock.querySelector<HTMLElement>("h3") ?? lizenzBlock);
+    fokussiere(lizenzBlock.querySelector<HTMLElement>('h2') ?? lizenzBlock);
   } catch (e) {
     fortschrittZeile.hidden = true;
     leereFeld();

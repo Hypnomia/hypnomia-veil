@@ -94,7 +94,7 @@ async function entfernePack() {
     await s.goto(optionsUrl());
     // Session 11: die Einstellungsseite zeichnet den Pack-Stand erst nach dem Laden (sonst Wettlauf).
     await expect(s.locator('#pack-status')).not.toHaveText('', { timeout: 10_000 });
-    await reiter(s, 'Pack and sound');
+    await reiter(s, 'Mia Pack');
     if (await s.locator('#entfernen').isVisible()) {
       await s.locator('#entfernen').click();
       await s.locator('#entfernen-ja').click();
@@ -173,7 +173,7 @@ test('Einstellungsseite ohne Pack: Abschnitt Sound, Hinweis, Probe ruht, Regler 
     await oeffneZugeklapptes(s);
     await expect(s.locator('#ton')).toHaveAttribute('aria-labelledby', 'ton-titel');
     await expect(s.locator('#ton-an')).not.toBeChecked();
-    // E4d2 (F3): Lautstaerke als Stufen (Standard Medium 0,6), der Regler "Exact value" zeigt den Wert im Speichermass
+    // E4d2 (F3): Lautstaerke als Stufen (Standard Medium 0,6), der Regler "Fine-tune" zeigt den Wert im Speichermass
     await expect(s.locator('#lautstaerke-wahl input[type=range]')).toHaveValue('0.6');
     await expect(s.locator('#lautstaerke-wahl .v-wert')).toHaveText('60%');
     expect(await markiert(s, 'lautstaerke-wahl')).toBe('Medium');
@@ -181,17 +181,18 @@ test('Einstellungsseite ohne Pack: Abschnitt Sound, Hinweis, Probe ruht, Regler 
     await expect(s.locator('#ton-probe')).toHaveText(TON_TEXTE.probe);
     await expect(s.locator('#ton-probe')).toBeDisabled();
     await expect(s.locator('#lautstaerke-wahl input[type=range]')).toBeEnabled();
-    // echter Klick auf den Schalter (die Beschriftung), Wirkung im Speicher
-    await s.locator('#ton-an-zeile').click();
+    // echter Klick auf den Schalter (die Beschriftung, E9d: der Titeltext des Schalters), Wirkung im Speicher und im Zustand des Schalters
+    await s.locator('#ton-an-zeile .v-titeltext').click();
     await expect.poll(async () => (await liesSpeicher('einstellungen'))?.ton?.an, { timeout: 5000 }).toBe(true);
-    await s.locator('#ton-an-zeile').click();
+    await expect(s.locator('#ton-an')).toBeChecked();
+    await s.locator('#ton-an-zeile .v-titeltext').click();
     await expect.poll(async () => (await liesSpeicher('einstellungen'))?.ton?.an, { timeout: 5000 }).toBe(false);
     // Stufen: Soft 0,3 und Loud 0,9 schreiben ihren Wert
     await stufenKnopf(s, 'lautstaerke-wahl', 'Soft').click();
     await expect.poll(async () => (await liesSpeicher('einstellungen'))?.ton?.lautstaerke, { timeout: 5000 }).toBeCloseTo(0.3, 5);
     await stufenKnopf(s, 'lautstaerke-wahl', 'Loud').click();
     await expect.poll(async () => (await liesSpeicher('einstellungen'))?.ton?.lautstaerke, { timeout: 5000 }).toBeCloseTo(0.9, 5);
-    // Regler "Exact value": Klick in die Mitte und Tasten Ende, Anfang
+    // Regler "Fine-tune": Klick in die Mitte und Tasten Ende, Anfang
     await oeffneAuf(s, 'lautstaerke-wahl');
     await s.locator('#lautstaerke-wahl input[type=range]').focus();
     await s.keyboard.press('End');

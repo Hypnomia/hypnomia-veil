@@ -7,7 +7,7 @@ This page is plain on purpose. Read it once before you hand me the reins.
 
 **Not for you if you have photosensitive epilepsy or are prone to seizures.**
 
-Some of my tricks flash words or spin a spiral across your screen. They only run with the Mia Pack, and only after you’ve seen this warning. With the pack in, flash words and my idle spiral are on until you switch them off under **Mia’s control**. My limits are built into the code:
+Some of my tricks flash words or spin a spiral across your screen. They only run with the Mia Pack, and only after you’ve seen this warning. With the pack in, flash words and my idle spiral are on until you switch them off under **Mia’s extras**. My limits are built into the code:
 
 - never more than 3 full-screen changes per second
 - the stripes of my spiral never pass 2.5 per second
@@ -17,7 +17,7 @@ Limits aren’t a guarantee. If any of this could harm you, don’t use those pa
 
 ## Calm mode
 
-**All settings**, tab **Mia’s control**, switch **Calm mode**: slower spiral, no moving or flashing words. You can also set it in my welcome interview. Flash words have their own switch too, under **Mia’s control**, and **Off** means off.
+**All settings**, **Mia’s extras**, switch **Calm mode**: slower spiral, no moving or flashing words. You can also set it in my welcome interview. Flash words have their own switch too, under **Mia’s extras**, and **Off** means off.
 
 ## Your mind and body
 

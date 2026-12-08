@@ -18,8 +18,9 @@ import { installiereTastaturschutz, registriereHost } from './tastatur';
 import { HOST_MARKE, schreibeAbbild, testRiegelAktiv } from './testspur';
 import { melde } from '../ereignisse';
 import { hilfeAdresse } from '../hilfe/anker';
-import { augenpaar } from '../oberflaeche/design/motive';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
+import { baueMarke, baueSchichtZeichen } from '../schleier/rose-marke';
+import { rose } from '../schleier/rose-farbe';
 import { eigeneWurzel } from '../schleier/eigene';
 
 export type RiegelErgebnis = 'geloest' | 'pause' | 'abgebrochen';
@@ -191,7 +192,7 @@ function baueSpirale(groesse: number, periodeS: number | null, dreht: boolean): 
   svg.setAttribute('aria-hidden', 'true');
   const grund = document.createElementNS(SVG_NS, 'circle');
   grund.setAttribute('r', '48');
-  grund.setAttribute('fill', '#ffffff');
+  grund.setAttribute('fill', rose('f-flaeche'));
   grund.setAttribute('fill-opacity', '0.7');
   svg.append(grund);
   for (let arm = 0; arm < 2; arm++) {
@@ -205,7 +206,7 @@ function baueSpirale(groesse: number, periodeS: number | null, dreht: boolean): 
     const pfad = document.createElementNS(SVG_NS, 'path');
     pfad.setAttribute('d', d);
     pfad.setAttribute('fill', 'none');
-    pfad.setAttribute('stroke', arm === 0 ? '#ff7ab8' : '#9d7bff');
+    pfad.setAttribute('stroke', arm === 0 ? rose('f-akzent') : rose('f-linie-steuer'));
     pfad.setAttribute('stroke-width', '5');
     pfad.setAttribute('stroke-linecap', 'round');
     svg.append(pfad);
@@ -215,8 +216,12 @@ function baueSpirale(groesse: number, periodeS: number | null, dreht: boolean): 
   schalteDrehen(svg, periodeS !== null && dreht);
   return svg;
 }
-function schalteAugen(g: SVGElement, an: boolean): void {
-  g.classList.toggle('v-dreht', an);
+// Nur Testbau: Zaehler der Messungen im Abbild und der Haken, mit dem ein Test das Abbild neu schreiben laesst (zum Beispiel nach einer
+// feindlichen Seitenregel, die kein Ereignis in der Wurzel ausloest).
+let messNr = 0;
+let abbildNeuHaken: (() => void) | null = null;
+export function schreibeAbbildNeu(): void {
+  abbildNeuHaken?.();
 }
 function schalteDrehen(svg: SVGElement, an: boolean): void {
   const klasse = (svg.getAttribute('class') ?? '').split(' ').filter((k) => k && k !== 'dreht');
@@ -286,7 +291,7 @@ function mitFrist<T>(p: Promise<T>, ms: number, signal?: AbortSignal): Promise<T
 
 async function starte(opt: RiegelOptionen): Promise<RiegelErgebnis> {
   installiereTastaturschutz(kontext ?? undefined);
-  void ladeSeitenSchriften(); // Phase 8b: Schriften einmal je Seite; scheitert es, bleibt die Systemschrift
+  void ladeSchichtSchriften(); // Phase 8b: Schriften einmal je Seite; scheitert es, bleibt die Systemschrift
   if (opt.signal?.aborted) return 'abgebrochen';
   // Pause (auch aus anderem Tab oder Popup) waehrend des Ladens: schon jetzt zuhoeren, nicht erst im Riegel.
   let pauseWaehrendLaden = false;
@@ -370,15 +375,11 @@ function zeige(opt: RiegelOptionen, sitzung: QuizSitzung, ersteFrage: Frage, tex
     const kopf = el('div', 'kopf');
     const pauseKnopf = el('button', 'pause', 'Pause Mia');
     pauseKnopf.type = 'button';
-    // Marke: Augenpaar des Gestaltungs-Systems und "Mia’s quiz". Drehen wie die Augen vor Phase 8b: erst nach der Warnung, im Ruhig-Modus langsamer (Periode), aus bei reduzierter Bewegung.
+    pauseKnopf.prepend(baueSchichtZeichen('pause', true));
+    // Marke: Auge im Akzentfeld und "Mia’s quiz".
     const marke = el('span', 'marke');
-    const paar = augenpaar(26, false);
-    const augenSpiralen = [...paar.querySelectorAll('g')] as SVGElement[];
-    for (const g of augenSpiralen) {
-      if (periode !== null) g.style.animationDuration = `${periode}s`;
-      schalteAugen(g, periode !== null && warnOk);
-    }
-    marke.append(paar, document.createTextNode('Mia’s quiz'));
+    // Gestalt Rose: die Marke ist das ruhige Auge im Akzentfeld und dreht nicht.
+    marke.append(baueMarke(), document.createTextNode('Mia’s quiz'));
     kopf.append(marke, pauseKnopf);
     const miaZeile = el('div', 'mia');
     const chibiBild = el('img', 'chibi');
@@ -438,6 +439,27 @@ function zeige(opt: RiegelOptionen, sitzung: QuizSitzung, ersteFrage: Frage, tex
     let abbildOffen = false;
 
     function abbild(): unknown {
+      // Gemessen, nicht gerechnet: Sichtbarkeit der Huelle und ihrer Vorfahren (Huelle, Host), Treffer in der Wurzel, laufende Animationen.
+      const kette = [huelle, host].map((e) => {
+        const st = getComputedStyle(e);
+        return { name: e === host ? 'host' : 'huelle', opacity: st.opacity, visibility: st.visibility, display: st.display };
+      });
+      const benenne = (e: Element | null): string => (!e ? 'null' : e === huelle ? 'huelle' : e === karte ? 'karte' : karte.contains(e) ? 'karte-nachfahre' : e.tagName.toLowerCase());
+      const fw = window.innerWidth;
+      const fh = window.innerHeight;
+      const huelleTreffer = {
+        mitte: benenne(wurzel.elementFromPoint(fw / 2, fh / 2)),
+        obenLinks: benenne(wurzel.elementFromPoint(2, 2)),
+        obenRechts: benenne(wurzel.elementFromPoint(fw - 2, 2)),
+        untenLinks: benenne(wurzel.elementFromPoint(2, fh - 2)),
+        untenRechts: benenne(wurzel.elementFromPoint(fw - 2, fh - 2)),
+      };
+      const animationen = new Set<Animation>();
+      for (const k of [...wurzel.children]) for (const a of k.getAnimations({ subtree: true })) animationen.add(a);
+      const laufend = [...animationen].filter((a) => a.playState === 'running');
+      const dauerAnimationen = laufend.filter((a) => a.effect?.getComputedTiming().iterations === Infinity).length;
+      const spiraleEl = buehne.querySelector('svg.spirale');
+      const spiraleStil = spiraleEl ? getComputedStyle(spiraleEl) : null;
       const r = (e: Element | null) => {
         if (!e) return null;
         const b = e.getBoundingClientRect();
@@ -460,8 +482,9 @@ function zeige(opt: RiegelOptionen, sitzung: QuizSitzung, ersteFrage: Frage, tex
         kreis: r(buehne.querySelector('.kreis')),
         wort: buehne.querySelector('.wortfeld')?.textContent ?? null,
         wortPink: !!buehne.querySelector('.wortfeld.pink'),
-        augenPeriodeS: augenSpiralen[0]!.style.animationDuration || null,
-        augenDrehen: augenSpiralen[0]!.classList.contains('v-dreht'),
+        // Die Feldnamen "augen..." meinen seit Rose die Spirale der Aufgabe (die Marke im Kopf steht): gemessen am wirklichen Element der Buehne.
+        augenPeriodeS: spiraleStil?.animationName !== undefined && spiraleStil.animationName !== 'none' ? spiraleStil.animationDuration : null,
+        augenDrehen: !!spiraleEl?.classList.contains('dreht') && !!spiraleStil && spiraleStil.animationName !== 'none',
         fussNummer: fussNummer.textContent,
         erklaerung: erklaerung?.textContent ?? null,
         erklaerungBox: r(erklaerung),
@@ -477,10 +500,25 @@ function zeige(opt: RiegelOptionen, sitzung: QuizSitzung, ersteFrage: Frage, tex
         karte: r(karte),
         // Sichtbarer Rollbereich der Karte: Antworten ausserhalb davon muss man erst hineinrollen (Session 18).
         scrollBox: r(scroll),
-        kartenFarbe: getComputedStyle(karte).backgroundImage.slice(0, 60),
+        kartenFarbe: getComputedStyle(karte).backgroundColor,
+        // Waechter der Huelle (gemessen, nichts gerechnet): Farbe, Unschaerfe und Rechteck der Huelle, dazu das Fenster.
+        huelle: r(huelle),
+        huelleKette: kette,
+        huelleDeckkraft: kette.reduce((p, k) => p * parseFloat(k.opacity), 1),
+        huelleTreffer,
+        dauerAnimationen,
+        laufendeAnimationen: laufend.length,
+        messNr: ++messNr,
+        huelleFarbe: getComputedStyle(huelle).backgroundColor,
+        huelleUnschaerfe: getComputedStyle(huelle).backdropFilter || getComputedStyle(huelle).getPropertyValue('-webkit-backdrop-filter') || '',
+        fenster: { w: window.innerWidth, h: window.innerHeight },
         zitat: buehne.querySelector('.zitat')?.textContent ?? null,
       };
     }
+    abbildNeuHaken = () => schreibe();
+    aufraeumer.push(() => {
+      abbildNeuHaken = null;
+    });
     function schreibe(): void {
       if (!testRiegelAktiv() || abbildOffen) return;
       abbildOffen = true;
@@ -836,7 +874,6 @@ function zeige(opt: RiegelOptionen, sitzung: QuizSitzung, ersteFrage: Frage, tex
         szene.hoere(ok, 'click', () => {
           warnOk = true;
           merkeWarnung();
-          for (const g of augenSpiralen) schalteAugen(g, periode !== null);
           weiter();
         });
         szene.fokus(ok);

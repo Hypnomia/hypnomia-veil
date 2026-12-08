@@ -12,10 +12,10 @@ import { STUFEN_WAHL, type StufeWahl } from '../einstellungen';
 import type { AntwortFehler, AntwortPackBild, NachrichtErkennerPackBild } from '../nachrichten';
 import { ANTWORT_MAX_MS } from '../schleier/konstanten';
 import { vergissWecken, wecke } from '../schleier/pruefung';
-import { FARBEN, WERTE } from '../oberflaeche/design/werte';
-import { SEITEN_TEXT } from '../oberflaeche/design/familie';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
-import { spiralAuge } from '../oberflaeche/design/motive';
+import { rose } from '../schleier/rose-farbe';
+import { ladeSchichtSchriften } from '../schleier/rose-schrift';
+import { baueMarke } from '../schleier/rose-marke';
+import { etikettStil } from '../schleier/video-etikett';
 import { eigeneWurzel } from '../schleier/eigene';
 import { legeAufRechteck, istFestPositioniert, zIndexFuerStandbild, Z_DECKEL } from '../schleier/lage';
 import { lagewecker, merkeEigenenHost, schattenWurzelnVon } from '../schleier/lagewecker-seite';
@@ -27,15 +27,14 @@ const ATTR_GELADEN = TESTHAKEN_S ? 'data-veil-standbild-geladen' : '';
 
 const LAGE_TAKT_MS = 400;
 const SCHLUESSEL_MAX = 512;
-// Session 16 (UX 8b Nr. 20): kleines Etikett mit Spiral-Auge oben links, damit das Standbild als Mias Deckel erkennbar ist und sagt, dass erst
+// Session 16 (UX 8b Nr. 20): kleines Etikett mit der Marke oben links, damit das Standbild als Mias Deckel erkennbar ist und sagt, dass erst
 // das Quiz kommt. Kein Knopf: der Host laesst alle Klicks zum Player der Seite durch (Abspielen oeffnet den Riegel mit "Pause Mia").
 export const ETIKETT_TEXT = 'Mia’s cover. Press play and answer first.';
 const GRUND_STIL =
   '.b{position:absolute;left:0;top:0;width:100%;height:100%;margin:0;padding:0;border:0;background-size:cover;background-position:center;background-repeat:no-repeat}' +
   // Huelle mit container-type (am Host selbst setzt `all: initial` es zurueck, Lesung Nr. 1): unter 240 px Breite kein Etikett.
-  '.h{position:absolute;inset:0;container-type:size;pointer-events:none}' +
-  `.e{position:absolute;left:10px;top:10px;display:flex;align-items:center;gap:6px;max-width:calc(100% - 20px);box-sizing:border-box;padding:4px 10px 4px 4px;border-radius:${WERTE['r-voll']};background:${WERTE['glas-kante']};color:${FARBEN['rosa-800']};font:800 12px/1.3 '${SEITEN_TEXT}',system-ui,-apple-system,'Segoe UI',sans-serif;box-shadow:${WERTE['schatten-klein']};white-space:nowrap;overflow:hidden;text-overflow:ellipsis}` +
-  '.e svg{flex:none}@container (max-width:239px){.e{display:none}}';
+  // Huelle, Etikett und Marke kommen aus `etikettStil` (gemeinsam mit dem Video-Etikett).
+  etikettStil(10);
 
 interface Flaeche {
   host: HTMLElement;
@@ -250,7 +249,7 @@ export class Standbild {
       ['padding', '0'],
       ['border', '0'],
       ['overflow', 'hidden'],
-      ['background-color', '#1b1018'],
+      ['background-color', rose('f-schleier-schwarz')],
       ['pointer-events', 'none'],
       ['visibility', 'visible'],
       ['opacity', '1'],
@@ -278,8 +277,8 @@ export class Standbild {
     }
     const etikett = document.createElement('div');
     etikett.className = 'e';
-    etikett.append(spiralAuge(20), document.createTextNode(ETIKETT_TEXT));
-    void ladeSeitenSchriften();
+    etikett.append(baueMarke(true), document.createTextNode(ETIKETT_TEXT));
+    void ladeSchichtSchriften();
     const huelle = document.createElement('div');
     huelle.className = 'h';
     huelle.append(etikett);

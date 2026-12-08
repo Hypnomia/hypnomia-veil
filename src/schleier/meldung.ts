@@ -5,26 +5,26 @@ import { CHIBI_MINI_SEITE, type ChibiPose } from '../chibi';
 import type { AntwortPackBild, NachrichtErkennerPackBild } from '../nachrichten';
 import { testhakenAktiv } from './status';
 import { TESTHAKEN } from './konstanten';
-import { SEITEN_TOKENS } from '../oberflaeche/design/tokens';
-import { ladeSeitenSchriften } from '../oberflaeche/design/schrift';
+import { ROSE_WURZEL, roseFest } from './rose-wurzel';
+import { ladeSchichtSchriften } from './rose-schrift';
 import { eigeneWurzel } from './eigene';
 
 const ANZEIGE_MS = 4500;
 const BILD_FRIST_MS = 3000;
 const ABBILD_ATTR: string = TESTHAKEN ? 'data-veil-freilegen-meldung' : '';
 
-const CSS = `
+const CSS = roseFest(`
 :host { all: initial; }
-${SEITEN_TOKENS}
-/* Phase 8b ("Sakura Glas"): Glas-Kaertchen wie die Meldungen, ohne Knopf (nicht klickbar). */
-.box { position: fixed; right: 16px; bottom: 16px; max-width: min(320px, calc(100vw - 32px)); display: flex; gap: 10px; align-items: center;
-  box-sizing: border-box; padding: 9px 14px 9px 12px; border-radius: var(--v-r-m); background: rgba(255, 255, 255, 0.86); color: var(--v-rosa-800);
-  border: 1px solid var(--v-glas-kante); font: 700 14px/1.4 var(--v-schrift-text); box-shadow: 0 0 0 1px rgba(255, 179, 211, 0.35), var(--v-schatten);
-  pointer-events: none; }
+${ROSE_WURZEL}
+/* Gestalt "Rose" (E9e): schwebendes Kaertchen wie die Meldungen, ohne Knopf (nicht klickbar). Mias Satz in ihrer Stimme. */
+.box { position: fixed; right: 16px; bottom: 16px; max-width: min(320px, calc(100vw - 32px)); display: flex; gap: var(--v-ab-8); align-items: center;
+  box-sizing: border-box; padding: var(--v-ab-8) var(--v-ab-12); border-radius: var(--v-ecke-flaeche); background: var(--v-f-flaeche); color: var(--v-f-text);
+  border: var(--v-strich) solid var(--v-f-linie-steuer); font: var(--v-gw-mittel) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); font-style: italic;
+  box-shadow: var(--v-schatten-vorschau); pointer-events: none; }
 .box[hidden] { display: none; }
-img { width: 48px; height: 48px; object-fit: contain; flex: none; filter: drop-shadow(0 3px 6px rgba(168, 50, 111, 0.25)); }
+img { width: 48px; height: 48px; object-fit: contain; flex: none; }
 img[hidden] { display: none; }
-`;
+`);
 
 export class Meldung {
   private host: HTMLElement | null = null;
@@ -38,7 +38,7 @@ export class Meldung {
   // Das Statusfeld muss vor dem Text da sein, sonst liest der Bildschirmleser die erste Meldung nicht vor.
   private baue(): void {
     if (this.host?.isConnected) return;
-    void ladeSeitenSchriften();
+    void ladeSchichtSchriften();
     const host = document.createElement('div');
     const wurzel = eigeneWurzel(host);
     const stil = document.createElement('style');
