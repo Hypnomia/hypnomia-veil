@@ -313,7 +313,7 @@ try {
     await oeffneRiegel({ frage: 'test-w1' });
     const a = await abbildBis('Riegel offen', (x) => x.offen && x.zustand === 'frage');
     pruefe(a.frage.id === 'test-w1' && a.satz === texte.start[0], 'erste Frage und Startsatz');
-    pruefe(a.pause.w > 40 && a.pause.h >= 40, 'Pause-Knopf sichtbar');
+    pruefe(a.pause.w > 40 && a.pause.h >= 44, 'Pause-Knopf sichtbar');
     pruefe(JSON.stringify(a.antworten.map((b) => b.text).sort()) === JSON.stringify(['alpha', 'beta', 'gamma']), 'Antworten');
     pruefe(a.chibiPose === 'sprechblase', 'Chibi-Pose sprechblase');
     pruefe(a.fokusImRiegel === true, 'Fokus im Riegel');
@@ -336,7 +336,7 @@ try {
     pruefe(a.marke === 'Mia’s quiz', `Marke ${a.marke}`);
     pruefe(/^Question \d+$/.test(a.fussNummer), `Fuss ${a.fussNummer}`);
     pruefe(a.antworten.every((b) => b.h >= 44), `Antworten mindestens 44 px hoch ${JSON.stringify(a.antworten.map((b) => b.h))}`);
-    pruefe(a.pause.h >= 40, 'Pause-Knopf mindestens 40 px');
+    pruefe(a.pause.h >= 44, 'Pause-Knopf mindestens 44 px');
     console.log('firefox quiz: VEIL Sans und VEIL Serif geladen im Schriften-Satz der Seite');
   });
 
@@ -581,7 +581,7 @@ try {
     await frischeSeite(`${basis}/schleier-csp.html?satz=sfw`);
     await oeffneRiegel({ frage: 'test-w1', verweigern: 0, richtigMs: 100 });
     const a = await abbildBis('Frage', (x) => x.zustand === 'frage');
-    pruefe(a.kartenFarbe === 'rgb(255, 255, 255)' && a.pause.h >= 40, 'Stil trotz CSP');
+    pruefe(a.kartenFarbe === 'rgb(255, 255, 255)' && a.pause.h >= 44, 'Stil trotz CSP');
     await klickeAuf(a.antworten.find((b) => b.text === 'alpha'));
     await ergebnisBis('geloest');
   });

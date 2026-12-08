@@ -82,7 +82,8 @@ img { max-width: 100%; }
 .iv-vorschau { order: 2; display: flex; align-items: center; gap: var(--v-ab-12); padding: var(--v-ab-12) var(--v-ab-16); background: var(--v-f-flaeche); border: var(--v-strich) solid var(--v-f-karte-rand); border-radius: var(--v-ecke-flaeche); }
 .iv-vorschau-kopf { font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); color: var(--v-f-text); }
 .iv-vorschau .v-vorschau-platz { flex: 1 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--v-ab-12); min-width: 0; }
-.iv-vorschau .v-vorschau-rahmen { flex: none; height: var(--v-ab-64); }
+/* Mindestbreite: die Kachel ist mindestens ein Ziel breit, dazu links und rechts der Platz fuer ihren Fokusring. Sonst ragt sie aus dem Rahmen und der Ring wird rechts beschnitten. */
+.iv-vorschau .v-vorschau-rahmen { flex: none; height: var(--v-ab-64); min-width: calc(var(--v-ziel) + 2 * (var(--v-fokus-breite) + var(--v-fokus-abstand))); }
 .iv-vorschau .v-vorschau-etikett { align-self: center; margin: 0; }
 .iv-vorschau .v-vorschau-zurueck { margin: 0; }
 .iv-vorschau .v-vorschau-punkte, .iv-vorschau .v-vorschau-schau, .iv-vorschau .v-vorschau-hinweis { display: none; }
@@ -98,7 +99,8 @@ img { max-width: 100%; }
   .iv-karte { order: 2; }
   .iv-vorschau { order: 3; position: sticky; top: var(--v-ab-24); flex-direction: column; align-items: stretch; }
   .iv-vorschau .v-vorschau-platz { flex-direction: column; align-items: stretch; width: auto; }
-  .iv-vorschau .v-vorschau-rahmen { height: auto; }
+  /* Breite festlegen: der Rahmen hat keinen eigenen Inhalt im Fluss, seine Hoehe kommt allein aus dem Seitenverhaeltnis. In der Spalte (Flex, senkrecht) rechnet der Browser sie nur aus einer festgelegten Breite, sonst bleibt der Rahmen ohne Hoehe und das Bild fehlt. */
+  .iv-vorschau .v-vorschau-rahmen { width: 100%; height: auto; }
   .iv-vorschau .v-vorschau-punkte:not([hidden]) { display: flex; }
   .iv-vorschau .v-vorschau-schau:not([hidden]), .iv-vorschau .v-vorschau-hinweis:not([hidden]) { display: block; }
 }

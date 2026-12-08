@@ -31,9 +31,9 @@ export const GRENZE_ERSTE_BEDIENUNG = {
 };
 // H-d: Mindestanteil der Fensterhoehe, den klebende Elemente bei 360 x 640 freilassen.
 export const GRENZE_FREI = 0.6;
-// H-b Popup mit Maus: Mindesthoehe jedes Ziels; mit grobem Zeiger gilt wie ueberall 44 x 44.
+// H-b Popup mit Maus: Mindesthoehe jedes Ziels; mit grobem Zeiger und an den Handy-Breiten gilt wie ueberall 48 x 48 (Plan Regel 10, E9g; bis Runde 3 am 8.12.2026: 44).
 export const MAUS_MIN_HOEHE = 24;
-export const FINGERZIEL = 44;
+export const FINGERZIEL = 48;
 
 // H-b: die EINE Liste der Ausnahmen. Ein Eintrag nimmt ein Ziel (Selektor, wie die Messung ihn kurz schreibt) auf einer Flaeche von der
 // Mindestgroesse aus; `grund` steht im Bericht. Leer: es gibt keine Ausnahme.
@@ -175,7 +175,7 @@ function messeHandy(win, opt) {
     let r = el.getBoundingClientRect();
     const d = { typ: ziele[i].typ, sel: kurz(el), w: rund(r.width), h: rund(r.height), text: (el.getAttribute('aria-label') || el.textContent || el.value || '').trim().slice(0, 30), docTop: rund(docRects[i].t) };
     d.eff = { w: d.w, h: d.h };
-    if (r.width < 44 || r.height < 44) {
+    if (r.width < 48 || r.height < 48) {
       try { el.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { /* weiter */ }
       r = el.getBoundingClientRect();
       const x0 = Math.max(0, Math.floor(r.left - 24)), x1 = Math.min(iw - 1, Math.ceil(r.right + 24));

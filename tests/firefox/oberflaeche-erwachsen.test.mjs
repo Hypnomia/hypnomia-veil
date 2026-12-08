@@ -153,7 +153,27 @@ try {
   await bis('Knopf der Pack-Zeile', () => sichtbar('#pack-zeile-knopf'));
   pruefe((await driver.executeScript(`return !!document.getElementById('erwachsen-pack-link') && !!document.getElementById('pack-link')`)) === true, 'ohne Pack: #erwachsen-pack-link und #pack-link stehen im DOM (verborgen)');
   pruefe(!(await sichtbar('#erwachsen-pack-link')) && !(await sichtbar('#pack-link')) && (await sichtbar('#pack-zeile-knopf')) && (await text('#pack-zeile-knopf')) === 'Get the Mia Pack', 'ohne Pack genau ein Weg zum Pack: der Knopf der Pack-Zeile');
-  pruefe(!(await sichtbar('#erwachsen-hinweis')) && /^(On|Off)$/.test(await text('#erw-stand')), 'ohne Pack kein Hinweissatz, der Stand steht als Wort');
+  pruefe(!(await sichtbar('#erwachsen-hinweis')), 'ohne Pack kein Hinweissatz');
+  // Festlegung 47: #erw-stand zeigt den gespeicherten Wert (erwachsen.an). Fehlt der Eintrag im frischen Profil, gilt der Standard aus
+  // src/einstellungen.ts (STANDARD.erwachsen.an = true, also "On"). Umdrehen, neu laden, anderes Wort; zurueckschreiben, wieder das erste.
+  const anfangEinst = await speicher('einstellungen'); // null, wenn nichts gespeichert ist
+  const istAn = anfangEinst?.erwachsen?.an ?? true;
+  const standWort = (an) => (an ? 'On' : 'Off');
+  const standNach = (soll) => bis(`#erw-stand ${soll}`, async () => (await text('#erw-stand')) === soll);
+  await standNach(standWort(istAn));
+  pruefe((await text('#erw-stand')) === standWort(istAn), `ohne Pack steht #erw-stand als ${standWort(istAn)} (gespeicherter Wert, erwachsen.an ${istAn})`);
+  await imSeitenkontext(`const a = (await api.storage.local.get('einstellungen')).einstellungen ?? {}; await api.storage.local.set({ einstellungen: { ...a, erwachsen: { ...(a.erwachsen ?? {}), an: args[0] } } });`, !istAn);
+  await driver.navigate().refresh();
+  await bis('Popup gezeichnet (Neuladen 1)', async () => (await text('#status')).length > 0);
+  await standNach(standWort(!istAn));
+  pruefe((await text('#erw-stand')) === standWort(!istAn), `nach dem Umdrehen und Neuladen steht #erw-stand als ${standWort(!istAn)}`);
+  if (anfangEinst === null) await imSeitenkontext(`await api.storage.local.remove('einstellungen');`);
+  else await imSeitenkontext(`await api.storage.local.set({ einstellungen: args[0] });`, anfangEinst);
+  await driver.navigate().refresh();
+  await bis('Popup gezeichnet (Neuladen 2)', async () => (await text('#status')).length > 0);
+  await standNach(standWort(istAn));
+  pruefe((await text('#erw-stand')) === standWort(istAn), `nach dem Zurueckschreiben steht #erw-stand wieder als ${standWort(istAn)}`);
+  pruefe(JSON.stringify(await speicher('einstellungen')) === JSON.stringify(anfangEinst), 'der Speicher ist nach dem Zurueckschreiben gleich dem Anfang');
   pruefe(!(await sichtbar('#steigerung')), 'ohne Pack keine Steigerungsanzeige');
 
   // ---------- Popup mit Pack ohne Steigerung ----------

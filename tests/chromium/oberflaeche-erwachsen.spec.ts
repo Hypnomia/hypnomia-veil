@@ -52,7 +52,20 @@ test('Popup: ohne Pack nur Hinweis, mit Pack Schalter, die auf storage.local wir
     await seite.goto(popupUrl());
     await expect(seite.locator('#erwachsen-titel')).toHaveText(/adult sites/i);
     await expect(seite.locator('#erwachsen-hinweis')).toBeHidden();
-    await expect(seite.locator('#erw-stand')).toHaveText(/^(On|Off)$/);
+    // Festlegung 47: #erw-stand zeigt den gespeicherten Wert (erwachsen.an). Fehlt der Eintrag im frischen Profil, gilt der Standard
+    // aus src/einstellungen.ts (STANDARD.erwachsen.an = true, also "On"). Umdrehen, neu laden, anderes Wort; zurueckschreiben, wieder das erste.
+    const anfang = await lies(seite, 'einstellungen');
+    const istAn = (anfang?.erwachsen?.an ?? true) as boolean;
+    const wort = (an: boolean) => (an ? 'On' : 'Off');
+    await expect(seite.locator('#erw-stand')).toHaveText(wort(istAn));
+    await schreibe(seite, { einstellungen: { ...(anfang ?? {}), erwachsen: { ...(anfang?.erwachsen ?? {}), an: !istAn } } });
+    await seite.goto(popupUrl());
+    await expect(seite.locator('#erw-stand')).toHaveText(wort(!istAn));
+    if (anfang === undefined) await seite.evaluate(() => (globalThis as any).chrome.storage.local.remove('einstellungen'));
+    else await schreibe(seite, { einstellungen: anfang });
+    await seite.goto(popupUrl());
+    await expect(seite.locator('#erw-stand')).toHaveText(wort(istAn));
+    expect(await lies(seite, 'einstellungen')).toEqual(anfang);
     await reiterFuer(seite, '#erwachsen-schalter');
     await expect(seite.locator('#erwachsen-schalter')).toBeHidden();
     await expect(seite.locator('#erwachsen-pack-link')).toBeHidden();

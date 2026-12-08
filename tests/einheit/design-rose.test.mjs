@@ -252,6 +252,14 @@ function bedienungVerstoesse(saetze) {
     for (const k of ['fokus-breite', 'fokus-abstand']) if (satz[k] !== '2px') aus.push(`${name}: ${k} ${satz[k]} statt 2px`);
     const m = /^(\d+)ms$/.exec(satz.dauer);
     if (!m || Number(m[1]) < 120 || Number(m[1]) > 240) aus.push(`${name}: dauer ${satz.dauer} ausserhalb 120 bis 240ms`);
+    // Jeder weitere Zeitwert (Schluessel mit dauer im Namen oder Wert in ms oder s) steht unter derselben Grenze.
+    for (const k of Object.keys(satz)) {
+      if (k === 'dauer') continue;
+      const w = String(satz[k]).trim();
+      if (!k.includes('dauer') && !/^-?\d*\.?\d+m?s$/i.test(w)) continue;
+      const z = /^(\d+)ms$/.exec(w);
+      if (!z || Number(z[1]) < 120 || Number(z[1]) > 240) aus.push(`${name}: ${k} ${w} ausserhalb 120 bis 240ms`);
+    }
   }
   return aus;
 }
@@ -272,6 +280,49 @@ test('Gegenprobe Bedienung: die Pruefung faengt zu kleine Ziele und einen falsch
   ];
   for (const [name, saetze] of faelle) assert.ok(bedienungVerstoesse(saetze).length >= 1, `nicht gefangen: ${name}`);
   assert.deepEqual(bedienungVerstoesse(wirksameSaetze()), []);
+});
+
+test('Gegenprobe Bedienung: Dauer 100ms und 300ms werden gefangen, 120ms und 240ms gehen durch', () => {
+  const mitDauer = (d) => wirksameSaetze({ ...ROSE_HELL, dauer: d });
+  for (const d of ['100ms', '119ms', '241ms', '300ms', '0.2s']) {
+    const v = bedienungVerstoesse(mitDauer(d));
+    // Die Dauer steht im Grundsatz, also melden alle acht wirksamen Saetze.
+    assert.equal(v.filter((t) => t.includes(`dauer ${d} ausserhalb`)).length, 8, `Dauer ${d} nicht in allen Saetzen gefangen: ${v.join(' | ')}`);
+  }
+  for (const d of ['120ms', '180ms', '240ms']) assert.deepEqual(bedienungVerstoesse(mitDauer(d)), [], `Dauer ${d} muss durchgehen`);
+  // Eine Dauer nur im dunklen Satz zaehlt auch.
+  const dunkelNur = wirksameSaetze(ROSE_HELL, ROSE_DICHT, ROSE_HANDY, { ...ROSE_DUNKEL, dauer: '300ms' });
+  assert.equal(bedienungVerstoesse(dunkelNur).filter((t) => t.includes('dauer 300ms')).length, 4);
+  // Ein zweiter Zeitwert unter anderem Schluessel faellt unter dieselbe Grenze, am Namen oder am Wert erkannt.
+  for (const [k, w] of [['dauer-lang', '400ms'], ['dauer-kurz', '80ms'], ['dauer-lang', 'none'], ['uebergang', '400ms'], ['uebergang', '0.4s']]) {
+    const v = bedienungVerstoesse(wirksameSaetze({ ...ROSE_HELL, [k]: w }));
+    assert.equal(v.filter((t) => t.includes(`${k} ${w} ausserhalb`)).length, 8, `${k} ${w} nicht gefangen: ${v.join(' | ')}`);
+  }
+  assert.deepEqual(bedienungVerstoesse(wirksameSaetze({ ...ROSE_HELL, 'dauer-lang': '240ms', uebergang: '120ms' })), []);
+  // Mindestzahl: die echte Tabelle hat genau einen Zeitwert, sonst waere die Schleife ohne Treffer gruen oder die Liste veraltet.
+  const zeit = (satz) => Object.keys(satz).filter((k) => k.includes('dauer') || /^-?\d*\.?\d+m?s$/i.test(String(satz[k]).trim()));
+  for (const [name, satz] of Object.entries(wirksameSaetze())) assert.deepEqual(zeit(satz), ['dauer'], name);
+});
+
+test('Gegenprobe Bedienung n5: ziel-haupt nie unter ziel, ziel-gross nie unter ziel-haupt, in jedem wirksamen Satz', () => {
+  // Echte Tabelle: ziel <= ziel-haupt <= ziel-gross in allen acht wirksamen Saetzen (gemessen, nicht nur der Mindestwert).
+  const px2 = (w) => Number(/^(\d+)px$/.exec(w)[1]);
+  for (const [name, satz] of Object.entries(wirksameSaetze())) {
+    assert.ok(px2(satz['ziel-haupt']) >= px2(satz.ziel), `${name}: ziel-haupt unter ziel`);
+    assert.ok(px2(satz['ziel-gross']) >= px2(satz['ziel-haupt']), `${name}: ziel-gross unter ziel-haupt`);
+  }
+  // hell: ziel 48, ziel-haupt 46 (ueber dem Minimum 44, aber unter ziel): nur die Ordnung kann es fangen
+  const a = bedienungVerstoesse(wirksameSaetze({ ...ROSE_HELL, ziel: '48px', 'ziel-haupt': '46px' }));
+  assert.ok(a.some((t) => t.startsWith('hell: ziel-haupt 46px kleiner als ziel 48px')), a.join(' | '));
+  assert.ok(!a.some((t) => t.includes('unter 44px')), 'der Fall darf nur die Ordnung verletzen: ' + a.join(' | '));
+  // ziel-gross 50 unter ziel-haupt 52 (beide ueber dem Minimum)
+  const b = bedienungVerstoesse(wirksameSaetze({ ...ROSE_HELL, 'ziel-haupt': '52px', 'ziel-gross': '50px' }));
+  assert.ok(b.some((t) => t.startsWith('hell: ziel-gross 50px kleiner als ziel-haupt 52px')), b.join(' | '));
+  assert.ok(!b.some((t) => t.includes('unter 44px')), b.join(' | '));
+  // Handy: ziel-haupt 48 bei ziel 50 (Minimum am Handy 48); beide Werte stehen im Fall, er haengt nicht an der Tabelle
+  const c = bedienungVerstoesse(wirksameSaetze(ROSE_HELL, ROSE_DICHT, { ...ROSE_HANDY, ziel: '50px', 'ziel-haupt': '48px' }));
+  assert.ok(c.some((t) => t.startsWith('handy: ziel-haupt 48px kleiner als ziel 50px')), c.join(' | '));
+  assert.ok(!c.some((t) => t.includes('unter 48px')), c.join(' | '));
 });
 
 /** Familien: Titel endet auf serif und nicht auf sans-serif, Text und Stimme enden auf sans-serif; liefert Verstoesse (leer = gut). */
@@ -464,6 +515,91 @@ test('Schriften: Familie, Gewicht und Stil gehoeren zur Datei, Gegenprobe mit ve
   assert.ok(schriftVerstoesse(kopie).length >= 1);
   const doppelt = [...SCHRIFTEN_ROSE.slice(0, 5), { ...SCHRIFTEN_ROSE[0] }];
   assert.ok(schriftVerstoesse(doppelt).length >= 1);
+  // n4: Tausch zweier Dateien gleicher Familie und gleichen Gewichts, nur der Stil ist verschieden (normal gegen kursiv)
+  const stil = SCHRIFTEN_ROSE.map((x) => ({ ...x }));
+  const n = stil.findIndex((x) => x.datei === 'schrift/sans-500.woff2');
+  const k = stil.findIndex((x) => x.datei === 'schrift/sans-500-kursiv.woff2');
+  assert.ok(n >= 0 && k >= 0 && n !== k, 'beide Dateien muessen in SCHRIFTEN_ROSE stehen');
+  assert.equal(stil[n].familie, stil[k].familie);
+  assert.equal(stil[n].gewicht, stil[k].gewicht);
+  assert.notEqual(stil[n].stil, stil[k].stil);
+  [stil[n].datei, stil[k].datei] = [stil[k].datei, stil[n].datei];
+  const vs = schriftVerstoesse(stil);
+  assert.equal(vs.length, 2, vs.join(' | '));
+  assert.ok(vs.every((t) => t.includes(' stil ')), vs.join(' | '));
+});
+
+// g10: die beiden Schatten sind fest (Regel 5: ein weicher Schatten nur an der Vorschau, die Figur hell ohne).
+const SCHATTEN_SOLL = {
+  hell: {
+    'schatten-vorschau': '0 1px 2px rgb(150 20 80 / 0.06), 0 16px 32px rgb(150 20 80 / 0.08)',
+    'schatten-figur': 'none',
+  },
+  dunkel: {
+    'schatten-vorschau': '0 1px 2px rgb(0 0 0 / 0.6), 0 16px 32px rgb(0 0 0 / 0.5)',
+    'schatten-figur': 'drop-shadow(0 6px 14px rgb(0 0 0 / 0.6))',
+  },
+};
+
+const SCHATTEN_WERT = /drop-shadow\(|-?\d+(?:\.\d+)?(?:px)?\s+-?\d+(?:\.\d+)?(?:px)?\s+\d+(?:\.\d+)?(?:px)?[^,]*(?:rgb|hsl|#)/i;
+
+/** Schatten in den Rose-Saetzen gegen das Soll; liefert Verstoesse (leer = gut). */
+function schattenVerstoesse(hell, dunkel, dicht, handy) {
+  const aus = [];
+  // Ein Schatten ist jeder Schluessel mit schatten im Namen und jeder Wert, der wie ein Schatten gebaut ist (drop-shadow oder drei Laengen mit Farbe).
+  const schluessel = (satz) => Object.keys(satz).filter((k) => k.includes('schatten') || SCHATTEN_WERT.test(String(satz[k])));
+  for (const [name, satz, soll] of [
+    ['ROSE_HELL', hell, SCHATTEN_SOLL.hell],
+    ['ROSE_DUNKEL', dunkel, SCHATTEN_SOLL.dunkel],
+  ]) {
+    const ist = schluessel(satz).sort();
+    const erwartet = Object.keys(soll).sort();
+    if (ist.join(',') !== erwartet.join(',')) aus.push(`${name}: Schatten-Schluessel ${ist.join(',')} statt ${erwartet.join(',')}`);
+    for (const k of erwartet) if (satz[k] !== soll[k]) aus.push(`${name}: ${k} ist ${satz[k]} statt ${soll[k]}`);
+  }
+  for (const [name, satz] of [['ROSE_DICHT', dicht], ['ROSE_HANDY', handy]]) {
+    for (const k of schluessel(satz)) aus.push(`${name}: ${k} nicht erlaubt`);
+  }
+  if (hell['schatten-figur'] === undefined || hell['schatten-figur'] !== 'none') aus.push('ROSE_HELL: schatten-figur ist nicht none');
+  return aus;
+}
+
+test('Schatten: schatten-vorschau und schatten-figur mit festen Werten, hell und dunkel, sonst kein Schluessel mit schatten', () => {
+  assert.deepEqual(schattenVerstoesse(ROSE_HELL, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), []);
+  // Mindestzahl: genau zwei Schatten-Schluessel je Grundsatz und Dunkelsatz, sonst waere die Liste ohne Treffer gruen
+  assert.equal(Object.keys(ROSE_HELL).filter((k) => k.startsWith('schatten')).length, 2);
+  assert.equal(Object.keys(ROSE_DUNKEL).filter((k) => k.startsWith('schatten')).length, 2);
+  // auch in den Farbtabellen steht keiner
+  for (const k of [...Object.keys(ROSE_FARBEN_HELL), ...Object.keys(ROSE_FARBEN_DUNKEL)]) assert.ok(!k.includes('schatten'), k);
+  for (const t of [ROSE_FARBEN_HELL, ROSE_FARBEN_DUNKEL]) for (const [k, w] of Object.entries(t)) assert.ok(!SCHATTEN_WERT.test(String(w)), `${k}: ${w}`);
+  const treffer = (v, text) => assert.ok(v.some((t) => t.includes(text)), `nicht gefangen: ${text} (${v.join(' | ')})`);
+  // ein geaenderter Wert, je Satz und Schluessel
+  treffer(schattenVerstoesse({ ...ROSE_HELL, 'schatten-vorschau': '0 1px 2px rgb(150 20 80 / 0.07), 0 16px 32px rgb(150 20 80 / 0.08)' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), 'ROSE_HELL: schatten-vorschau');
+  treffer(schattenVerstoesse(ROSE_HELL, { ...ROSE_DUNKEL, 'schatten-vorschau': '0 1px 2px rgb(0 0 0 / 0.6), 0 16px 32px rgb(0 0 0 / 0.4)' }, ROSE_DICHT, ROSE_HANDY), 'ROSE_DUNKEL: schatten-vorschau');
+  treffer(schattenVerstoesse(ROSE_HELL, { ...ROSE_DUNKEL, 'schatten-figur': 'drop-shadow(0 6px 14px rgb(0 0 0 / 0.5))' }, ROSE_DICHT, ROSE_HANDY), 'ROSE_DUNKEL: schatten-figur');
+  // schatten-figur hell ungleich none
+  const figur = schattenVerstoesse({ ...ROSE_HELL, 'schatten-figur': 'drop-shadow(0 2px 4px rgb(0 0 0 / 0.1))' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY);
+  treffer(figur, 'ROSE_HELL: schatten-figur ist');
+  treffer(figur, 'schatten-figur ist nicht none');
+  // ein dritter Schatten-Schluessel in jedem Satz
+  treffer(schattenVerstoesse({ ...ROSE_HELL, 'schatten-karte': 'none' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), 'ROSE_HELL: Schatten-Schluessel');
+  treffer(schattenVerstoesse(ROSE_HELL, { ...ROSE_DUNKEL, 'schatten-karte': 'none' }, ROSE_DICHT, ROSE_HANDY), 'ROSE_DUNKEL: Schatten-Schluessel');
+  treffer(schattenVerstoesse(ROSE_HELL, ROSE_DUNKEL, { ...ROSE_DICHT, 'schatten-karte': 'none' }, ROSE_HANDY), 'ROSE_DICHT: schatten-karte');
+  treffer(schattenVerstoesse(ROSE_HELL, ROSE_DUNKEL, ROSE_DICHT, { ...ROSE_HANDY, 'schatten-vorschau': 'none' }), 'ROSE_HANDY: schatten-vorschau');
+  // ein fehlender Schluessel
+  const ohne = { ...ROSE_HELL };
+  delete ohne['schatten-figur'];
+  treffer(schattenVerstoesse(ohne, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), 'ROSE_HELL: Schatten-Schluessel');
+  // ein Schatten unter anderem Namen: schatten nicht am Anfang, oder nur am Wert erkennbar
+  treffer(schattenVerstoesse({ ...ROSE_HELL, 'karte-schatten': '0 1px 2px rgb(0 0 0 / 0.1)' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), 'ROSE_HELL: Schatten-Schluessel');
+  treffer(schattenVerstoesse({ ...ROSE_HELL, 'karte-schatten': 'none' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), 'ROSE_HELL: Schatten-Schluessel');
+  treffer(schattenVerstoesse({ ...ROSE_HELL, hebung: '0 1px 2px rgb(0 0 0 / 0.1)' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), 'ROSE_HELL: Schatten-Schluessel');
+  treffer(schattenVerstoesse(ROSE_HELL, { ...ROSE_DUNKEL, hebung: 'drop-shadow(0 2px 4px #000)' }, ROSE_DICHT, ROSE_HANDY), 'ROSE_DUNKEL: Schatten-Schluessel');
+  treffer(schattenVerstoesse(ROSE_HELL, ROSE_DUNKEL, { ...ROSE_DICHT, hebung: '0 4px 8px 0 #0003' }, ROSE_HANDY), 'ROSE_DICHT: hebung');
+  treffer(schattenVerstoesse(ROSE_HELL, ROSE_DUNKEL, ROSE_DICHT, { ...ROSE_HANDY, hebung: '0 0 12px hsl(0 0% 0% / 0.2)' }), 'ROSE_HANDY: hebung');
+  // kein Schatten: ein gewoehnlicher Wert unter neuem Namen bleibt unberuehrt
+  assert.deepEqual(schattenVerstoesse({ ...ROSE_HELL, neu: '12px' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), []);
+  assert.deepEqual(schattenVerstoesse({ ...ROSE_HELL, neu: '0 16px 0 24px' }, ROSE_DUNKEL, ROSE_DICHT, ROSE_HANDY), []);
 });
 
 test('Schriften: sechs woff2 mit Pruefsumme, zwei Lizenzen, Gewichte lieferbar, Summe im Rahmen', () => {

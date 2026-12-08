@@ -11,6 +11,7 @@ import * as T from '../../entrypoints/popup/texte';
 import { GRIFF_VOLL_SATZ } from '../../src/oberflaeche/abdeckung';
 import { FEHLER_SPEICHERN, HINWEIS_PACK_OHNE_STICKER, NAME_HITZE, STIMMUNG_WOERTER, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
 import { mitReitern } from './einstellungen-ordnung';
+import { MESS_QUELLE, wertungRing, wertungTexte, type FokusMass, type TextMass } from '../gemeinsam/optik-mess-b.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const wurzel = path.resolve(hier, '../..');
@@ -1029,6 +1030,223 @@ test('X2 und X5: Kurzzeile je Zustand (C7, C45 in strenger Zeit, nothing, leer o
     await expect(seite.locator('#abdeckung-kurz')).toHaveText(T.ABDECKUNG_KURZ(['feet'])!);
   } finally {
     await zuruecksetzen(seite);
+    await seite.close();
+  }
+});
+
+// ---------- Etappe 9, Schritt E9f (Regeln 2 und 10): Fokusring und Kontrast im Popup, hell und dunkel ----------
+
+
+type Modus = 'hell' | 'dunkel';
+type ZustandName = 'Grundzustand' | 'Change offen (mit Pack)' | 'pausiert';
+// Je Zustand: wie das Popup dorthin kommt, wie viele Bedienelemente mindestens erreicht sein muessen, und welche Elemente (nach Selektor) sicher dabei sind.
+const OPTIK_ZUSTAENDE: Record<ZustandName, { mindestZiele: number; mindestTexte: number; namen: string[]; textNamen: string[] }> = {
+  Grundzustand: {
+    mindestZiele: 8,
+    mindestTexte: 12,
+    namen: ['#pause', '#hilfe', '#alle-einstellungen', '#ausnahme', '#preset-aendern', '#aendern', '#pack-zeile-knopf', '#deinstallieren'],
+    textNamen: ['#status', '#pause-text', '#diese-seite-titel', '#diese-seite-name', '#preset-name', '#abdeckung-kurz'],
+  },
+  'Change offen (mit Pack)': {
+    mindestZiele: 16,
+    mindestTexte: 24,
+    namen: ['#pause', '#hilfe', '#alle-einstellungen', '#ausnahme', '#preset-aendern', '#aendern', '#stimmung', '#zonen [data-zone="eyes"]', '#strict', '#erw-an', '#grip-hilfe', '#pack-link', '#deinstallieren'],
+    textNamen: ['#status', '#pause-text', '#diese-seite-titel', '#stimmung-titel', '#stimmung-wert', '#zonen-titel', '#stufe-zeile', '#grip-satz'],
+  },
+  pausiert: {
+    mindestZiele: 7,
+    mindestTexte: 12,
+    namen: ['#pause', '#hilfe', '#alle-einstellungen', '#preset-aendern', '#aendern', '#pack-zeile-knopf', '#deinstallieren'],
+    textNamen: ['#status', '#pause-text', '#diese-seite-titel', '#pause-zeile'],
+  },
+};
+
+// Bringt das Popup (als Seite, eine Webseite ist der aktive Tab) in den Zustand und modus und gibt die Seite zurueck. Der Tab-Gang beginnt an einem frisch geladenen Dokument.
+async function optikPopup(zustand: ZustandName, modus: Modus): Promise<{ web: Page; seite: Page }> {
+  const { web, seite } = await popupMitWeb();
+  await seite.setViewportSize({ width: 360, height: 800 });
+  await seite.emulateMedia({ colorScheme: modus === 'dunkel' ? 'dark' : 'light' });
+  if (zustand === 'Change offen (mit Pack)') {
+    await schreibe(seite, { pack: packMit(ALLE) });
+    await seite.reload();
+    await expect(seite.locator('#status')).not.toBeEmpty();
+    await oeffneGruppe(seite); // der Merker bleibt in localStorage der Erweiterung
+  } else if (zustand === 'pausiert') {
+    await schreibe(seite, { einstellungen: { version: 1, pause: true } });
+  }
+  await seite.reload(); // frisches Dokument: der Tab-Gang beginnt am Anfang
+  await expect(seite.locator('#status')).not.toBeEmpty();
+  if (zustand === 'pausiert') await expect(seite.locator('main')).toHaveAttribute('data-pause', 'true');
+  if (zustand === 'Change offen (mit Pack)') await expect(seite.locator('#abdeckung-gruppe')).toBeVisible();
+  return { web, seite };
+}
+
+// Tab-Gang nach dem Auftrag: Tab druecken, bis der Fokus wieder beim ersten Element ist, das Dokument verlaesst oder die Obergrenze erreicht ist.
+async function tabGangChromium(seite: Page): Promise<{ erreicht: FokusMass[]; ziele: { kennung: string }[]; gruppen: Record<string, string[]>; kennungen: Record<string, string | null> }> {
+  await seite.evaluate(MESS_QUELLE);
+  await seite.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const ziele = await seite.evaluate(() => (window as any).__veilMess.ziele('body') as { kennung: string }[]);
+  // Mitglieder von Auswahlgruppen: der Browser springt je Gruppe nur EINES per Tab an
+  const gruppen = await seite.evaluate(() => {
+    const m = (window as any).__veilMess;
+    const aus: Record<string, string[]> = {};
+    for (const e of document.querySelectorAll<HTMLElement>('input[type="radio"], [role="radio"]')) {
+      if (!m.sichtbar(e)) continue;
+      const schluessel = e.closest('[role="radiogroup"]')?.id || (e as HTMLInputElement).name || 'ohne-gruppe';
+      (aus[schluessel] ??= []).push(m.kennung(e));
+    }
+    return aus;
+  });
+  const erreicht: FokusMass[] = [];
+  for (let i = 0; i < ziele.length + 5; i++) {
+    await seite.keyboard.press('Tab');
+    const m = await seite.evaluate(() => (window as any).__veilMess.fokus() as FokusMass | null);
+    if (!m) break;
+    if (erreicht.length > 0 && m.kennung === erreicht[0]!.kennung) break;
+    erreicht.push(m);
+  }
+  return { erreicht, ziele, gruppen, kennungen: {} };
+}
+
+// Wertet einen Tab-Gang aus: jeder Ring in Ordnung, Mindestzahl, Namen, Vollstaendigkeit (Punkt 5). Gibt die Fehlersaetze zurueck.
+async function wertungTabGang(seite: Page, name: string, soll: { mindestZiele: number; namen: string[] }, gang: Awaited<ReturnType<typeof tabGangChromium>>): Promise<string[]> {
+  const fehler: string[] = [];
+  const erreichteKennungen = new Set(gang.erreicht.map((m) => m.kennung));
+  for (const m of gang.erreicht) {
+    fehler.push(...wertungRing(m));
+    if (!m.bedienbar) fehler.push(`${m.kennung}: Fokus auf einem Element, das nicht als Bedienelement gilt`);
+    if (!m.sichtbar) fehler.push(`${m.kennung}: Fokus auf einem unsichtbaren Element`);
+  }
+  if (gang.erreicht.length < soll.mindestZiele) fehler.push(`${name}: nur ${gang.erreicht.length} Elemente erreicht (mindestens ${soll.mindestZiele}): ${[...erreichteKennungen].join(' | ')}`);
+  for (const sel of soll.namen) {
+    const kennung = await seite.evaluate((s) => { const e = document.querySelector(s); return e ? (window as any).__veilMess.kennung(e) : null; }, sel);
+    if (kennung === null) fehler.push(`${name}: ${sel} fehlt im Dokument`);
+    else if (!erreichteKennungen.has(kennung)) fehler.push(`${name}: ${sel} (${kennung}) wurde per Tab nicht erreicht`);
+  }
+  // Vollstaendigkeit: jedes Ziel aus ziele('body') ausser den Mitgliedern einer Auswahlgruppe; je Gruppe mindestens ein Mitglied
+  const mitglieder = new Set(Object.values(gang.gruppen).flat());
+  for (const z of gang.ziele) if (!mitglieder.has(z.kennung) && !erreichteKennungen.has(z.kennung)) fehler.push(`${name}: ${z.kennung} ist ein sichtbares Bedienelement, wurde per Tab aber nicht erreicht`);
+  for (const [gruppe, liste] of Object.entries(gang.gruppen)) if (!liste.some((k) => erreichteKennungen.has(k))) fehler.push(`${name}: Auswahlgruppe ${gruppe} wurde per Tab gar nicht betreten (${liste.join(' | ')})`);
+  return fehler;
+}
+
+for (const zustand of Object.keys(OPTIK_ZUSTAENDE) as ZustandName[]) {
+  test(`E9f Popup Fokusring (Tab-Gang): ${zustand}, hell und dunkel, jeder erreichte Ring in Ordnung, Mindestzahl, Namen, Vollstaendigkeit`, async () => {
+    const alle: string[] = [];
+    for (const modus of ['hell', 'dunkel'] as Modus[]) {
+      const { web, seite } = await optikPopup(zustand, modus);
+      try {
+        const gang = await tabGangChromium(seite);
+        const name = `${zustand}, ${modus}`;
+        const fehler = await wertungTabGang(seite, name, OPTIK_ZUSTAENDE[zustand], gang);
+        console.log(`popup-optik: Tab-Gang ${name}: ${gang.erreicht.length} Elemente erreicht von ${gang.ziele.length} Zielen, ${fehler.length} Fehler`);
+        alle.push(...fehler.map((f) => `[${modus}] ${f}`));
+      } finally {
+        await seite.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+        await seite.evaluate(() => localStorage.removeItem('veil-popup-aendern')).catch(() => {});
+        await zuruecksetzen(seite).catch(() => {});
+        await seite.close();
+        await web.close();
+      }
+    }
+    expect(alle, alle.join('\n')).toEqual([]);
+  });
+}
+
+// Jeder sichtbare Text, hell und dunkel, in drei Zustaenden: Schriftfarbe gegen den Grund dahinter, mindestens 4,5 zu 1 (Regel 2).
+for (const zustand of Object.keys(OPTIK_ZUSTAENDE) as ZustandName[]) {
+  test(`E9f Popup Kontrast: jeder sichtbare Text, ${zustand}, hell und dunkel`, async () => {
+    const alle: string[] = [];
+    for (const modus of ['hell', 'dunkel'] as Modus[]) {
+      const { web, seite } = await optikPopup(zustand, modus);
+      try {
+        await seite.evaluate(MESS_QUELLE);
+        const texte = await seite.evaluate(() => (window as any).__veilMess.texte('body') as TextMass[]);
+        const soll = OPTIK_ZUSTAENDE[zustand];
+        const fehler = wertungTexte(texte).map((f) => `[${modus}] ${zustand}: ${f}`);
+        if (texte.length < soll.mindestTexte) fehler.push(`[${modus}] ${zustand}: nur ${texte.length} Texte gemessen (mindestens ${soll.mindestTexte})`);
+        for (const sel of soll.textNamen) {
+          const kennung = await seite.evaluate((s) => { const e = document.querySelector(s); return e ? (window as any).__veilMess.kennung(e) : null; }, sel);
+          if (kennung === null) fehler.push(`[${modus}] ${zustand}: ${sel} fehlt im Dokument`);
+          else if (!texte.some((t) => t.kennung === kennung)) fehler.push(`[${modus}] ${zustand}: Text von ${sel} (${kennung}) wurde nicht gemessen`);
+        }
+        console.log(`popup-optik: Kontrast ${zustand}, ${modus}: ${texte.length} Texte, kleinster Kontrast ${Math.min(...texte.map((t) => t.kontrast)).toFixed(2)}, ${fehler.length} Fehler`);
+        alle.push(...fehler);
+      } finally {
+        await seite.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+        await seite.evaluate(() => localStorage.removeItem('veil-popup-aendern')).catch(() => {});
+        await zuruecksetzen(seite).catch(() => {});
+        await seite.close();
+        await web.close();
+      }
+    }
+    expect(alle, alle.join('\n')).toEqual([]);
+  });
+}
+
+// Kontrast im Dunkeln: dieselben Messungen und Schwellen wie "Fund 8, 27 und 9" und "Fund 10" (die hellen Tests bleiben unveraendert).
+test('Fund 8, 27 und 9 (dunkel): Lage, Breite, Schrift mindestens 12,5 px, Knopftext mit Kontrast im Dunkeln', async () => {
+  const seite = mitReitern(await context.newPage());
+  try {
+    await seite.emulateMedia({ colorScheme: 'dark' });
+    await seite.setViewportSize({ width: 360, height: 640 });
+    await seite.goto(popupUrl());
+    await expect(seite.locator('#status')).not.toBeEmpty();
+    expect(await seite.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'Dunkel ist wirklich an').toBe(true);
+    const knopf = (await seite.locator('#alle-einstellungen').boundingBox())!;
+    const pause = (await seite.locator('#pause').boundingBox())!;
+    expect(knopf.y + knopf.height).toBeLessThanOrEqual(80);
+    expect(knopf.y + knopf.height).toBeLessThan(pause.y);
+    const breite = await seite.evaluate(() => ({ body: document.body.getBoundingClientRect().width, scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(breite.body).toBe(360);
+    expect(breite.scroll).toBeLessThanOrEqual(breite.client);
+    await seite.setViewportSize({ width: 320, height: 640 });
+    const schmal = await seite.evaluate(() => ({ body: document.body.getBoundingClientRect().width, scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+    expect(schmal.body).toBe(320);
+    expect(schmal.scroll).toBeLessThanOrEqual(schmal.client);
+    await seite.setViewportSize({ width: 1280, height: 800 });
+    expect(await seite.evaluate(() => document.body.getBoundingClientRect().width)).toBeLessThanOrEqual(360);
+    await seite.setViewportSize({ width: 360, height: 900 });
+    const kleinste = await seite.evaluate(() => {
+      const sel = ['.hinweis', '.enden', '.v-schalter-text .v-hinweis', '.auch', 'footer'];
+      const w: number[] = [];
+      for (const s of sel) for (const e of document.querySelectorAll(s)) w.push(parseFloat(getComputedStyle(e).fontSize));
+      return Math.min(...w);
+    });
+    expect(kleinste).toBeGreaterThanOrEqual(12.5);
+    const kontrast = await seite.evaluate(`(() => { const g = ${GRUND}; const k = document.querySelector('button.v-knopf[data-art="umriss"]'); return (${KONTRAST})(getComputedStyle(k).color, g(k)); })()`);
+    expect(kontrast as number, 'Knopftext (umriss) im Dunkeln gegen seinen Grund').toBeGreaterThanOrEqual(4.5);
+    console.log(`popup: dunkel, Knopf bis y ${Math.round(knopf.y + knopf.height)} px, Breite ${breite.body}/${schmal.body}, kleinste Schrift ${kleinste} px, Knopfkontrast ${(kontrast as number).toFixed(2)}`);
+  } finally {
+    await seite.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+    await seite.close();
+  }
+});
+
+test('Fund 10 (dunkel): Schalterbahn (aus) und Feldrand haben mindestens 3:1 gegen den Grund im Dunkeln', async () => {
+  const seite = mitReitern(await context.newPage());
+  try {
+    await seite.emulateMedia({ colorScheme: 'dark' });
+    await seite.goto(popupUrl());
+    await expect(seite.locator('#status')).not.toBeEmpty();
+    expect(await seite.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'Dunkel ist wirklich an').toBe(true);
+    expect(await seite.locator('.v-schalter-knopf[aria-checked="true"]').count(), 'mindestens ein Schalter ist an').toBeGreaterThan(0);
+    const werte = await seite.evaluate(`(() => {
+      const k = ${KONTRAST};
+      const g = ${GRUND};
+      const f = (e, p) => getComputedStyle(e)[p];
+      const aus = document.querySelector('.v-schalter-knopf[aria-checked="false"] .v-bahn');
+      const an = document.querySelector('.v-schalter-knopf[aria-checked="true"] .v-bahn');
+      const feld = document.querySelector('.v-wahl-karte[aria-checked="false"]');
+      const gewaehlt = document.querySelector('.v-wahl-karte[aria-checked="true"]');
+      return { bahn: k(f(aus, 'borderTopColor'), g(aus.parentElement)), rand: k(f(feld, 'borderTopColor'), g(feld.parentElement)), randFeld: k(f(feld, 'borderTopColor'), g(feld)),
+        gewRand: k(f(gewaehlt, 'borderTopColor'), g(gewaehlt.parentElement)), gewRandFuellung: k(f(gewaehlt, 'borderTopColor'), g(gewaehlt)), anBahn: an ? k(f(an, 'backgroundColor'), g(an.parentElement)) : 99 };
+    })()`);
+    const w = werte as Record<string, number>;
+    for (const [name, wert] of Object.entries(w)) expect(wert, `${name} im Dunkeln`).toBeGreaterThanOrEqual(3);
+    console.log(`popup: dunkel, Kontraste ${Object.entries(w).map(([n, v]) => `${n} ${v.toFixed(2)}`).join(', ')}`);
+  } finally {
+    await seite.emulateMedia({ colorScheme: 'light' }).catch(() => {});
     await seite.close();
   }
 });

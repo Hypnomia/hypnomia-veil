@@ -43,7 +43,8 @@
   #vorschau-wahl-ort { flex: 1 1 100%; margin: 0; }
   /* `flex: 0 1 auto` statt `none` aus dem Streifen darueber: sonst waere der Platz so breit wie sein ganzer Inhalt in einer Zeile (in der Schau mit Kaufknopf, Preis und Zurueck ueber 1000 Pixel) und das Dokument rollte waagrecht */
   .vorschau-spalte .v-vorschau-platz { flex: 0 1 auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: var(--v-ab-12); width: auto; min-width: 0; }
-  .vorschau-spalte .v-vorschau-rahmen { flex: none; height: calc(var(--v-ab-64)); }
+  /* Mindestbreite: die Kachel ist mindestens `--v-ziel` breit, ihr Fokusring braucht ringsum Breite plus Abstand; ohne sie schnitte der Rahmen (48 breit bei 64 Hoehe) den Ring rechts ab */
+  .vorschau-spalte .v-vorschau-rahmen { flex: none; height: calc(var(--v-ab-64)); min-width: calc(var(--v-ziel) + 2 * (var(--v-fokus-breite) + var(--v-fokus-abstand))); }
   .vorschau-spalte .v-vorschau-etikett { align-self: center; margin: 0; }
   .vorschau-spalte .v-vorschau-zurueck { margin: 0; }
 }

@@ -12,6 +12,7 @@ import { STANDARD } from '../../src/einstellungen';
 import { FEHLER_SPEICHERN, HINWEIS_FACE_AUS, HINWEIS_PACK_OHNE_STICKER, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
 import { KLEIDUNG_ANTWORT_GILT, KLEIDUNG_HEUTE_NICHTS } from '../../src/oberflaeche/bedienung-texte';
 import { mitReitern } from './einstellungen-ordnung';
+import { MESS_QUELLE, wertungRing, type FokusMass } from '../gemeinsam/optik-mess-b.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const wurzel = path.resolve(hier, '../..');
@@ -750,6 +751,206 @@ test('R2: Seite 2, "Right now I cover nothing under clothes" bleibt neben dem Hi
     await expect(w.locator('#iv-zonen-verworfen')).toBeHidden();
     await w.close();
   } finally {
+    await v.close();
+  }
+});
+
+// ---------- E9f Regel 10: Fokusring im Tab-Gang auf jeder Frage des Interviews, hell und dunkel ----------
+// Der Gang beginnt am Titel (`#schritt-titel`, Fokus per Programm, ohne Ring, nicht per Tab erreichbar) und drueckt Tab, bis der Fokus beim ersten
+// Element wieder ankommt (einmal rund herum, ein Austritt aus dem Dokument zaehlt als Sprung in die Leiste des Browsers) oder die Obergrenze (Zahl der Ziele plus 8) erreicht ist.
+// `kachelErwartet`: Regel aus dem Quelltext (ansicht.ts): jede Seite baut ihre Vorschau neu, zuerst steht die Strichzeichnung, nach Entprellen, Laden und Malen des Beispielbilds
+// die Kachel (ein Knopf). Der Gang beginnt erst, wenn die Vorschau ruhig ist (Testhaken `data-veil-vorschau`: gezeigt gleich angefordert); dann ist die Kachel auf jeder
+// Frage ein Ziel (der Platz steht bei 800 und bei 1280 Breite), hell und dunkel gleich.
+async function tabGang(w: Page, schritt: string, wo: string, verlangt: string[], mindest: number, kachelErwartet = true): Promise<FokusMass[]> {
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', schritt);
+  await expect
+    .poll(
+      () =>
+        w.evaluate(() => {
+          const a = document.querySelector('[data-veil-vorschau]');
+          if (!a) return 'Platz fehlt';
+          try {
+            const j = JSON.parse(a.getAttribute('data-veil-vorschau') ?? '');
+            return j.angefordert && j.gezeigt === j.angefordert ? 'ruhig' : 'laeuft';
+          } catch {
+            return 'unlesbar';
+          }
+        }),
+      { message: `${wo}: Vorschau wird ruhig`, timeout: 15_000 },
+    )
+    .toBe('ruhig');
+  await w.evaluate(MESS_QUELLE);
+  await w.evaluate(() => { delete (window as any).__gesehen; });
+  await w.evaluate(() => (document.getElementById('schritt-titel') as HTMLElement).focus());
+  expect(await w.evaluate(() => document.activeElement?.id), `${wo}: Start am Titel`).toBe('schritt-titel');
+  const ziele = await w.evaluate(() => (window as any).__veilMess.ziele('body') as { kennung: string }[]);
+  // Radiogruppen (input radio mit gleichem name, role="radio" im selben Elternteil oder radiogroup): der Browser darf alle bis auf eines auslassen
+  const kachelDa = ziele.some((z) => z.kennung.includes('v-vorschau-kachel'));
+  expect.soft(kachelDa, `${wo}: Vorschau-Kachel ist ein Ziel (erwartet ${kachelErwartet})`).toBe(kachelErwartet);
+  const gruppenAlle = await w.evaluate(() => {
+    const m = (window as any).__veilMess;
+    // Schluessel ist das Element der Gruppe (nie ein Index): input radio nach name, sonst role="radiogroup" oder das Elternteil
+    // Ein Mitglied zaehlt, wenn es nicht gesperrt ist und selbst sichtbar ist ODER (Eingabefeld mit opacity 0 unter einer gezeichneten Karte) sein naechstes Geschwister
+    // sichtbar ist: dieselbe Traeger-Regel wie `fokus()` im Messhelfer. Eine Gruppe ohne solches Mitglied (versteckte Tafel) entfaellt.
+    const zaehlt = (e: Element): boolean => {
+      if ((e as HTMLInputElement).disabled || e.getAttribute('aria-disabled') === 'true' || e.closest('[inert]')) return false;
+      const nachbar = e.nextElementSibling;
+      return m.sichtbar(e) || (!!nachbar && m.sichtbar(nachbar));
+    };
+    const g = new Map<Element | string, string[]>();
+    document.querySelectorAll('input[type="radio"], [role="radio"]').forEach((e) => {
+      if (!zaehlt(e)) return;
+      const schluessel: Element | string = e instanceof HTMLInputElement ? `n:${e.name}` : (e.closest('[role="radiogroup"]') ?? e.parentElement ?? e);
+      g.set(schluessel, [...(g.get(schluessel) ?? []), m.kennung(e) as string]);
+    });
+    // Die Punkte der Vorschau haben ein wanderndes tabindex (0 am gewaehlten, -1 an den anderen): je Behaelter eine Auswahlgruppe wie Radios
+    const punkte = new Map<Element, string[]>();
+    document.querySelectorAll('.v-vorschau-punkt').forEach((e) => {
+      if (!zaehlt(e)) return;
+      const k = e.parentElement ?? e;
+      punkte.set(k, [...(punkte.get(k) ?? []), m.kennung(e) as string]);
+    });
+    return [...g.values(), ...punkte.values()];
+  });
+  // Die Gruppen enthalten nur zaehlende Mitglieder (siehe oben), leere sind schon weggefallen
+  const gruppen = gruppenAlle.filter((g) => g.length > 0);
+  const radios = gruppen.flat();
+  const grenze = ziele.length + 8;
+  const gang: FokusMass[] = [];
+  let draussen = 0;
+  for (let i = 0; i < grenze; i++) {
+    await w.keyboard.press('Tab');
+    const r = await w.evaluate(() => {
+      const m = (window as any).__veilMess;
+      const e = document.activeElement;
+      const w2 = window as any;
+      const gesehen: WeakSet<Element> = (w2.__gesehen ??= new WeakSet());
+      const schon = !!e && gesehen.has(e);
+      if (e && e !== document.body) gesehen.add(e);
+      return { m: m.fokus() as FokusMass | null, schon };
+    });
+    // Fokus verlaesst das Dokument (null): beim ersten Mal weiter (der Browser springt in seine Leiste und von dort an den Anfang), beim zweiten Mal Ende
+    if (!r.m) {
+      if (++draussen > 1) break;
+      continue;
+    }
+    if (r.schon) break; // einmal rund herum
+    gang.push(r.m);
+  }
+  const fehler = gang.flatMap((m) => wertungRing(m));
+  expect.soft(fehler, `${wo}: Ring je erreichtem Element\n${fehler.join('\n')}`).toEqual([]);
+  const namen = gang.map((m) => m.kennung);
+  console.log(`chromium: tab-gang ${wo}: ${gang.length} Elemente: ${namen.join(' | ')}`);
+  expect(gang.length, `${wo}: Zahl erreichter Elemente (${namen.join(' | ')})`).toBeGreaterThanOrEqual(mindest);
+  for (const n of verlangt) expect(namen.some((k) => k.includes(n)), `${wo}: ${n} im Tab-Gang (erreicht: ${namen.join(' | ')})`).toBe(true);
+  // Vollstaendigkeit: nur Mitglieder einer Auswahlgruppe (Radios, role="radio") darf der Browser auslassen; je Gruppe wird mindestens eines erreicht
+  const fehlt = ziele.map((z) => z.kennung).filter((k) => !namen.includes(k) && !radios.includes(k));
+  expect(fehlt, `${wo}: Bedienelemente, die per Tab nie erreicht wurden`).toEqual([]);
+  for (const g of gruppen) expect(g.some((k) => namen.includes(k)), `${wo}: Radiogruppe ohne erreichtes Mitglied (${g.join(' | ')})`).toBe(true);
+  return gang;
+}
+
+// Gemessene Zahl erreichter Elemente je Frage (Laeufe 8.12.); nicht gemessene Fragen verlangen vorerst 2
+// Erwartete Zahl bei ruhiger Vorschau: die Elemente der Frage plus Kachel und ein Punkt der Vorschau (Zahlen aus Lauf 4 der Fragen ohne Vorschau plus 2).
+const MINDEST: Record<string, number> = { 'ohne Pack-1': 6, 'ohne Pack-2': 7, 'ohne Pack-3': 17, 'ohne Pack-4': 7, 'mit Pack-1': 6, 'mit Pack-2': 7, 'mit Pack-3': 7, 'mit Pack-4': 8, 'mit Pack-5': 6, 'mit Pack-6': 7 };
+for (const [mit, pack, n] of [['ohne Pack', null, 4], ['mit Pack', PACK_VOLL, 6]] as const) {
+  test(`E9f Tab-Gang: Fokusring auf allen ${n} Fragen des Interviews ${mit}, hell und dunkel`, async () => {
+    const v = await verwaltung();
+    try {
+      for (const schema of ['light', 'dark'] as const) {
+        const w = await oeffne(v, undefined, pack, 1280, false);
+        try {
+          await w.emulateMedia({ colorScheme: schema });
+          await w.waitForTimeout(600); // Farbuebergang abwarten, dann messen
+          let kachel = false;
+          let radio = false;
+          for (let i = 1; i <= n; i++) {
+            const verlangt = ['#iv-weiter'];
+            if (i > 1) verlangt.push('#iv-zurueck');
+            if (i === 1) verlangt.push('#iv-ueberspringen');
+            const gang = await tabGang(w, `interview-${i}`, `Frage ${i} von ${n} ${mit} (${schema})`, verlangt, MINDEST[`${mit}-${i}`] ?? 2);
+            kachel ||= gang.some((m) => m.kennung.includes('v-vorschau-kachel'));
+            radio ||= (await w.locator('[role="radio"], input[type="radio"]').count()) > 0;
+            if (i < n) await weiter(w);
+          }
+          expect(kachel, `${mit} (${schema}): die Vorschau-Kachel kam in einem Tab-Gang vor`).toBe(true);
+          expect(radio, `${mit} (${schema}): mindestens eine Frage mit Wahlkarten`).toBe(true);
+        } finally {
+          await w.close();
+        }
+      }
+    } finally {
+      await entferne(v, ['einstellungen', 'pack']);
+      await v.close();
+    }
+  });
+}
+
+test('E9f Tab-Gang: Fokusring im Interview bei 800 Breite (Vorschau als Streifen), hell und dunkel', async () => {
+  const v = await verwaltung();
+  try {
+    for (const [mit, pack] of [['ohne Pack', null], ['mit Pack', PACK_VOLL]] as const) {
+      for (const schema of ['light', 'dark'] as const) {
+        const w = await oeffne(v, undefined, pack, 800, false);
+        try {
+          await w.emulateMedia({ colorScheme: schema });
+          await w.waitForTimeout(600);
+          const gang = await tabGang(w, 'interview-1', `Frage 1 ${mit} bei 800 Breite (${schema})`, ['#iv-weiter', '#iv-ueberspringen', 'v-vorschau-kachel'], 3);
+          expect(gang.some((m) => m.kennung.includes('v-vorschau-kachel')), `${mit} (${schema}): Vorschau-Kachel im Gang`).toBe(true);
+        } finally {
+          await w.close();
+        }
+      }
+    }
+  } finally {
+    await entferne(v, ['einstellungen', 'pack']);
+    await v.close();
+  }
+});
+
+test('E9f Vorschau im Interview bei 1280 Breite: Rahmen im Seitenverhaeltnis, Kachel ganz im Rahmen', async () => {
+  const VERHAELTNIS = 3 / 4; // Vorschau-Rahmen laut rose.css
+  const v = await verwaltung();
+  try {
+    for (const [mit, pack] of [['ohne Pack', null], ['mit Pack', PACK_VOLL]] as const) {
+      const w = await oeffne(v, undefined, pack, 1280, false);
+      try {
+        await w.emulateMedia({ colorScheme: 'light' });
+        await expect(w.locator('.iv-vorschau .v-vorschau-kachel'), `${mit}: Vorschau-Kachel steht da`).toBeVisible();
+        const m = await w.evaluate(() => {
+          const r = document.querySelector('.iv-vorschau .v-vorschau-rahmen') as HTMLElement | null;
+          const k = document.querySelector('.iv-vorschau .v-vorschau-kachel') as HTMLElement | null;
+          if (!r || !k) return null;
+          const platz = (r.closest('.v-vorschau-platz') ?? r.parentElement) as HTMLElement;
+          const cp = getComputedStyle(platz);
+          const innen = platz.clientWidth - parseFloat(cp.paddingLeft) - parseFloat(cp.paddingRight);
+          const br = r.getBoundingClientRect();
+          const kr = k.getBoundingClientRect();
+          return {
+            sichtbar: r.getClientRects().length > 0 && getComputedStyle(r).visibility !== 'hidden' && getComputedStyle(r).display !== 'none',
+            b: br.width, h: br.height, innen, ar: getComputedStyle(r).aspectRatio,
+            rahmen: { l: br.left, o: br.top, r: br.right, u: br.bottom }, kachel: { l: kr.left, o: kr.top, r: kr.right, u: kr.bottom, b: kr.width, h: kr.height },
+          };
+        });
+        expect(m, `${mit}: Rahmen und Kachel gefunden`).not.toBeNull();
+        const x = m!;
+        expect(x.sichtbar && x.b > 0 && x.h > 0, `${mit}: Rahmen sichtbar und gross (${x.b.toFixed(1)} mal ${x.h.toFixed(1)})`).toBe(true);
+        expect(Math.abs(x.b - x.innen), `${mit}: Rahmenbreite ${x.b.toFixed(1)} gegen innere Breite des Platzes ${x.innen.toFixed(1)} (hoechstens 1 px)`).toBeLessThanOrEqual(1);
+        const teile = x.ar.split('/').map((t) => parseFloat(t));
+        if (teile.length < 1 || teile.length > 2 || teile.some((t) => !(t > 0))) throw new Error(`aspect-ratio nicht als Bruch lesbar: ${x.ar}`);
+        const bruch = teile.length === 2 ? teile[0]! / teile[1]! : teile[0]!;
+        expect(Math.abs(bruch - VERHAELTNIS), `${mit}: aspect-ratio ${x.ar} gelesen als ${bruch.toFixed(4)}, Soll 3 / 4 (hoechstens 0,001 daneben)`).toBeLessThanOrEqual(0.001);
+        const sollH = x.b / bruch;
+        expect(Math.abs(x.h - sollH), `${mit}: Rahmenhoehe ${x.h.toFixed(1)} gegen Breite ${x.b.toFixed(1)} durch aspect-ratio ${x.ar} = ${sollH.toFixed(1)} (hoechstens 1 px)`).toBeLessThanOrEqual(1);
+        const k = x.kachel;
+        const ganzDrin = k.b > 0 && k.h > 0 && k.l >= x.rahmen.l - 0.5 && k.o >= x.rahmen.o - 0.5 && k.r <= x.rahmen.r + 0.5 && k.u <= x.rahmen.u + 0.5;
+        expect(ganzDrin, `${mit}: Kachel (${k.l.toFixed(1)}, ${k.o.toFixed(1)}, ${k.r.toFixed(1)}, ${k.u.toFixed(1)}) ganz im Rahmen (${x.rahmen.l.toFixed(1)}, ${x.rahmen.o.toFixed(1)}, ${x.rahmen.r.toFixed(1)}, ${x.rahmen.u.toFixed(1)}), Toleranz 0,5 px`).toBe(true);
+      } finally {
+        await w.close();
+      }
+    }
+  } finally {
+    await entferne(v, ['einstellungen', 'pack']);
     await v.close();
   }
 });

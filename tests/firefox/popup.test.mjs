@@ -14,6 +14,7 @@ import { createServer } from 'node:http';
 import { GRIFF_VOLL_SATZ } from '../../src/oberflaeche/abdeckung.ts';
 import { FEHLER_SPEICHERN, STIMMUNG_WOERTER, stimmungsWort } from '../../src/oberflaeche/gemeinsam.ts';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
+import { MESS_QUELLE, wertungRing } from '../gemeinsam/optik-mess-b.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 90 s ueberschritten');
@@ -138,6 +139,51 @@ try {
   const popup = await oeffne('popup.html');
   await bis('Popup gezeichnet', async () => (await text('#status')).length > 0);
   console.log(`firefox: Version ${version}, Popup nach ${Date.now() - t0} ms gezeichnet`);
+
+  // Etappe 9, Schritt E9f (Regel 10): Tab-Gang im Grundzustand (hell, ohne Pack, frisches Dokument): jeder erreichte Ring in Ordnung, Mindestzahl, Namen, Vollstaendigkeit.
+  {
+    await bis('Pack-Zeile gezeichnet (Tab-Gang)', async () => (await text('#pack-zeile-knopf')).length > 0);
+    // Firefox auf dem Mac springt per Tab sonst nicht an alle Bedienelemente: nur fuer diesen Tab-Gang auf 7 (alles), danach zurueck, damit die anderen Faelle der Datei unberuehrt bleiben
+    const tabfocus = async (wert) => {
+      await driver.setContext(firefox.Context.CHROME);
+      try {
+        return await driver.executeScript(`const alt = Services.prefs.getIntPref('accessibility.tabfocus', 7); if (arguments[0] === null) Services.prefs.clearUserPref('accessibility.tabfocus'); else Services.prefs.setIntPref('accessibility.tabfocus', arguments[0]); return alt;`, wert);
+      } finally {
+        await driver.setContext(firefox.Context.CONTENT);
+      }
+    };
+    await tabfocus(7);
+    try {
+    const messe = (aufruf) => driver.executeScript(`return (function(){ ${MESS_QUELLE}; return ${aufruf}; })()`);
+    await driver.executeScript('document.activeElement && document.activeElement.blur();');
+    const ziele = await bis('Ziele gemessen', async () => {
+      const z = await messe(`window.__veilMess.ziele('body')`);
+      return z && z.length > 0 ? z : null;
+    });
+    const erreicht = [];
+    for (let i = 0; i < ziele.length + 5; i++) {
+      await driver.actions().sendKeys(Key.TAB).perform();
+      const m = await messe(`window.__veilMess.fokus()`);
+      if (!m) break;
+      if (erreicht.length > 0 && m.kennung === erreicht[0].kennung) break;
+      erreicht.push(m);
+    }
+    const kennungen = new Set(erreicht.map((m) => m.kennung));
+    let fehlerZahl = 0;
+    for (const m of erreicht) for (const f of wertungRing(m)) { fehlerZahl++; pruefe(false, `E9f Fokusring (Firefox, hell): ${f}`); }
+    pruefe(erreicht.length >= 6, `E9f Tab-Gang: nur ${erreicht.length} Elemente erreicht (mindestens 6): ${[...kennungen].join(' | ')}`);
+    for (const sel of ['#pause', '#hilfe', '#alle-einstellungen', '#preset-aendern', '#aendern', '#pack-zeile-knopf', '#deinstallieren']) {
+      const k = await messe(`(function(){ const e = document.querySelector(${JSON.stringify(sel)}); return e ? window.__veilMess.kennung(e) : null; })()`);
+      pruefe(k !== null && kennungen.has(k), `E9f Tab-Gang: ${sel} (${k}) wurde per Tab nicht erreicht`);
+    }
+    for (const z of ziele) pruefe(kennungen.has(z.kennung), `E9f Tab-Gang: ${z.kennung} ist ein sichtbares Bedienelement, wurde aber per Tab nicht erreicht`);
+    pruefe(true, `E9f Tab-Gang Firefox: ${erreicht.length} von ${ziele.length} Zielen erreicht, ${fehlerZahl} Ring-Fehler`);
+    console.log(`firefox: Tab-Gang Grundzustand hell: ${erreicht.length} von ${ziele.length} Zielen erreicht, ${fehlerZahl} Ring-Fehler`);
+    await driver.executeScript('document.activeElement && document.activeElement.blur();');
+    } finally {
+      await tabfocus(null); // immer zurueck, auch bei einem roten Fall
+    }
+  }
 
   // Pause schaltet storage.local (und der Knopf folgt)
   const vorher = await speicher('einstellungen');

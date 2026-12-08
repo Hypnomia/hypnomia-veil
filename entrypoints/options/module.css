@@ -54,6 +54,7 @@ button.klein:disabled, button.gross:disabled { border-style: dashed; border-colo
 .zeile input[type='text'], .regel input[type='number'], .zeit-zeile input[type='time'], .zeit-zeile input[type='number'], .regel select:not(.v-auswahl-feld), .zeit-zeile select:not(.v-auswahl-feld) { box-sizing: border-box; min-width: var(--v-ziel); min-height: var(--v-ziel); margin: 0; padding: 0 var(--v-ab-12); border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); color: var(--v-f-text); font-family: var(--v-fam-text); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-text); }
 .zeile input[type='text']:hover:not(:disabled), .regel input[type='number']:hover:not(:disabled), .zeit-zeile input[type='time']:hover:not(:disabled), .regel select:not(.v-auswahl-feld):hover:not(:disabled) { border-color: var(--v-f-text); }
 .zeile input[type='text']:disabled, .regel input[type='number']:disabled, .zeit-zeile input[type='time']:disabled, .regel select:not(.v-auswahl-feld):disabled { border-style: dashed; background: var(--v-f-grund); color: var(--v-f-text-leise); cursor: not-allowed; }
+.zeile input[type='text']::placeholder { color: var(--v-f-text-leise); opacity: 1; }
 .regel > input[type='number'] { width: var(--v-feld-zahl); text-align: right; font-variant-numeric: tabular-nums; }
 .zeit-zeile > input[type='time'] { width: calc(var(--v-feld-zahl) * 1.4); }
 .zeile > input[type='text'] { flex: 1; width: 100%; max-width: var(--v-feld-text); }

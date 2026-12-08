@@ -1,6 +1,6 @@
 // Firefox-Test Hilfe-Seite (Session 17, Entscheidung 179): die Anleitungen aus docs/ stehen offline in der Erweiterung, Adresse #name zeigt
 // das Thema, Suche filtert, aeussere Links nur https mit noopener, Popup hat den Weg dorthin. Hilfsfunktionen wie version.test.mjs.
-import { Builder, By } from 'selenium-webdriver';
+import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
 import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
@@ -10,6 +10,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { MESS_QUELLE, wertungRing, wertungTexte } from '../gemeinsam/optik-mess-b.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 150 s ueberschritten');
@@ -116,6 +117,8 @@ let code = 0;
 try {
   const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
   optionen.setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: uuid }));
+  // Tab erreicht auch Verweise und Knoepfe (macOS-Firefox springt sie sonst nicht an), noetig fuer den Tab-Gang unten.
+  optionen.setPreference('accessibility.tabfocus', 7);
   const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
   await driver.manage().setTimeouts({ pageLoad: 30_000, script: 30_000 });
@@ -178,6 +181,47 @@ try {
   await oeffne('popup.html');
   await bis('Popup steht', async () => (await sichtbar('#hilfe')) === true);
   pruefe((await eigenschaft('#hilfe', 'ariaLabel')) === 'Help' || (await driver.executeScript(`return document.querySelector('#hilfe').getAttribute('aria-label')`)) === 'Help', 'Popup hat den Hilfe-Knopf');
+  // ---------- Optik messen (E9f, Regeln 2 und 10), erstes Thema (readme), hell ----------
+  // Die Messung laeuft je Aufruf neu in der Seite (Selenium gibt dem Skript eine eigene Umgebung, ein Merken an window waere unsicher).
+  const mess = (js) => driver.executeScript(`${MESS_QUELLE};\n${js}`);
+  const oeffneThema = async (name) => {
+    await oeffne(`hilfe.html#${name}`);
+    await bis(`Thema ${name} da`, async () => (await driver.executeScript(`const e = document.querySelector('#inhalt'); return !!e && e.dataset.anleitung === arguments[0] && !!e.querySelector('h2')`, name)) === true);
+  };
+  // Kontrast
+  await oeffneThema('readme');
+  const texte = await mess(`return window.__veilMess.texte('body');`);
+  const textFehler = wertungTexte(texte);
+  pruefe(texte.length >= 10, `Kontrast: genug Texte gemessen (${texte.length})`);
+  pruefe(texte.filter((t) => t.kennung.startsWith('a.v-knopf')).length >= anzahlDocs, 'Kontrast: Themen-Knoepfe unter den Texten');
+  pruefe(textFehler.length === 0, `Kontrast: ${textFehler.join(' | ')}`);
+  console.log(`firefox: hilfe Kontrast hell: ${texte.length} Texte, ${textFehler.length} Fehler`);
+  // Tab-Gang
+  const ziele = await mess(`return window.__veilMess.ziele('body');`);
+  const erreicht = [];
+  // Gang einmal rund herum: Austritt aus dem Dokument ist ein Sprung, Ende erst bei einem schon gesehenen Element (Marke am Element, weil Selenium keine Seitenvariablen behaelt).
+  await driver.executeScript(`document.activeElement && document.activeElement.blur();`);
+  for (let i = 0; i < ziele.length + 8; i++) {
+    await driver.actions().sendKeys(Key.TAB).perform();
+    const f = await mess(`const e = document.activeElement;
+      if (!e || e === document.body || e === document.documentElement) return { aus: true };
+      if (e.hasAttribute('data-gesehen-h')) return { wieder: true };
+      e.setAttribute('data-gesehen-h', '1');
+      return Object.assign(window.__veilMess.fokus(), { themen: !!e.closest('#themen-liste') });`);
+    if (!f || f.aus) continue;
+    if (f.wieder) break;
+    erreicht.push(f);
+  }
+  const ringFehler = erreicht.flatMap((f) => wertungRing(f));
+  pruefe(erreicht.length >= anzahlDocs + 3, `Fokusring: genug Elemente per Tab erreicht (${erreicht.length})`);
+  pruefe(erreicht.filter((f) => f.themen && f.kennung.startsWith('a.v-knopf')).length >= anzahlDocs, 'Fokusring: Themen-Knoepfe per Tab erreicht');
+  pruefe(ringFehler.length === 0, `Fokusring: ${ringFehler.join(' | ')}`);
+  const rest = new Map();
+  for (const z of ziele) rest.set(z.kennung, (rest.get(z.kennung) ?? 0) + 1);
+  for (const f of erreicht) rest.set(f.kennung, (rest.get(f.kennung) ?? 0) - 1);
+  const fehlt = [...rest].filter(([, k]) => k > 0).map(([k]) => k);
+  pruefe(fehlt.length === 0, `Fokusring: nicht per Tab erreicht: ${fehlt.join(' | ')}`);
+  console.log(`firefox: hilfe Fokusring hell: ${erreicht.length} von ${ziele.length} Zielen per Tab, ${ringFehler.length} Fehler`);
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);
   code = 1;

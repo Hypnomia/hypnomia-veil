@@ -2,14 +2,14 @@
 // (entrypoints/options/index.html, uebersicht.ts, uebersicht-texte.ts, mia.ts, reiter.ts, grund.ts, pack-feld.ts, notiz-schalter.ts, schau-anker.ts, vorschau-platz.ts,
 // src/oberflaeche/presets-ansicht.ts). Texte und Namen kommen ueber die exportierten Konstanten, nie als zweites Literal.
 // Ein Pack steht als Kurzfassung in storage.local (wie reiter.spec.ts) und wird NACH dem Laden der Seite geschrieben, weil der Abgleich beim Laden eine blosse Kurzfassung loescht.
-// E1 Aufbau, E2 Anker, E3 Zustandsliste, E4 voller Griff, E5 vierzehn Schalter, E6 Videos, E7 ein Kopf, E8 bis E14 Demo ohne Pack, E15 Mia, E16 Handy, E17 Dunkel.
+// E1 Aufbau, E2 Anker, E3 Zustandsliste, E4 voller Griff, E5 vierzehn Schalter, E6 Videos, E7 ein Kopf, E8 bis E14 Demo ohne Pack, E15 Mia, E16 Handy, E17 Dunkel, E26 Fokusring im Tab-Gang, E27 Kontrast hell vollstaendig.
 import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { STANDARD, vervollstaendige } from '../../src/einstellungen';
-import { ROSE_DUNKEL } from '../../src/oberflaeche/design/werte';
+import { ROSE_DUNKEL, ROSE_HELL } from '../../src/oberflaeche/design/werte';
 import { GRIFF_VOLL_SATZ } from '../../src/oberflaeche/abdeckung';
 import { PACK_STILE_TEXTE, SCHAU_TEXTE } from '../../src/oberflaeche/bedienung-texte';
 import {
@@ -1425,4 +1425,498 @@ test('E25: Fehlersatz am Handy nach dem Rollen (360 x 640 und 320 x 568, Look): 
       await seite.close();
     }
   }
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+// E26 und E27 (Strom A, Runde 2, Festlegungen 48 und 49): Fokusring im Tab-Gang und Kontrast hell vollstaendig, in allen acht Bereichen
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+// Messer im Seitenskript (eine Stelle fuer E26 und E27). Er liegt nach dem Laden als window.__veilMessung an der Seite. `erster` wie in E17: der erste Hintergrund ab dem
+// Element aufwaerts, der nicht ganz durchsichtig ist; ein halbdurchsichtiger Hintergrund wird ueber den naechsten gelegt, bis einer deckt (ohne Treffer: weiss).
+function installiereMessung(): void {
+  const W = globalThis as any;
+  const farbe = (c: string): [number, number, number, number] => {
+    const m = c.match(/rgba?\(\s*([\d.]+)[ ,]+([\d.]+)[ ,]+([\d.]+)(?:\s*[,/]\s*([\d.]+)(%?))?/);
+    if (m) return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : m[5] ? Number(m[4]) / 100 : Number(m[4])];
+    const z = document.createElement('canvas').getContext('2d')!;
+    z.fillStyle = '#000';
+    z.fillStyle = c;
+    z.fillRect(0, 0, 1, 1);
+    const d = z.getImageData(0, 0, 1, 1).data;
+    return [d[0]!, d[1]!, d[2]!, d[3]! / 255];
+  };
+  const druebergelegt = (v: [number, number, number, number], g: [number, number, number]): [number, number, number] =>
+    [0, 1, 2].map((i) => v[i]! * v[3] + g[i]! * (1 - v[3])) as [number, number, number];
+  // Grund eines Elements: der erste deckende Hintergrund ab dem Element selbst aufwaerts. `bild`: auf dem Weg dorthin liegt ein background-image.
+  const erster = (e: Element): { grund: [number, number, number]; bild: boolean } => {
+    const schichten: [number, number, number, number][] = [];
+    let bild = false;
+    let grund: [number, number, number] = [255, 255, 255];
+    for (let x: Element | null = e; x; x = x.parentElement) {
+      const cs = getComputedStyle(x);
+      if (cs.backgroundImage !== 'none') bild = true;
+      const v = farbe(cs.backgroundColor);
+      if (v[3] > 0) {
+        schichten.push(v);
+        if (v[3] >= 1) break;
+      }
+    }
+    for (let i = schichten.length - 1; i >= 0; i--) grund = druebergelegt(schichten[i]!, grund);
+    return { grund, bild };
+  };
+  const wer = (e: Element): string => {
+    const t = ['BUTTON', 'A', 'SUMMARY', 'LABEL', 'H1', 'H2', 'H3'].includes(e.tagName) ? (e.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 24) : '';
+    const typ = e instanceof HTMLInputElement ? `[${e.type}]` : '';
+    const kl = typeof (e as HTMLElement).className === 'string' ? [...e.classList].join('.') : '';
+    return `${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}${kl ? '.' + kl : ''}${typ}${t ? ` "${t}"` : ''}`;
+  };
+  // Der Inhalt eines zugeklappten <details> hat in Chromium noch Kasten (getClientRects ist nicht leer), ist aber weder zu sehen noch mit Tab erreichbar; die summary selbst schon.
+  const imZugeklappten = (e: Element): boolean => {
+    let kind: Element = e;
+    for (let d = e.parentElement?.closest('details') ?? null; d; d = d.parentElement?.closest('details') ?? null) {
+      if (!d.open && !(kind.tagName === 'SUMMARY' && kind.parentElement === d)) return true;
+      kind = d;
+    }
+    return false;
+  };
+  const sichtbar = (e: Element): boolean => {
+    if (e.getClientRects().length === 0 || imZugeklappten(e)) return false;
+    const cs = getComputedStyle(e);
+    return cs.visibility === 'visible' || cs.visibility === '';
+  };
+  const wirksameDeckkraft = (e: Element): number => {
+    let o = 1;
+    for (let x: Element | null = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity);
+    return o;
+  };
+  // Karten und Huellen, in denen ein Ringtraeger zum aktiven Element gehoert (die neun Ring-Regeln der Seite und rose.css setzen den Ring am Eingabefeld selbst, an seinem
+  // naechsten Geschwister oder an einem Knopf in derselben Huelle).
+  // Zwei Grenzen dieser Zuordnung: Ein Ring an einem anderen Bedienelement derselben Huelle (label, Karte) gilt als zugehoerig und kann deshalb einen fehlenden Ring am aktiven
+  // Element decken; und ein Ring, den `overflow` eines Vorfahren abschneidet, wird nicht erkannt (gemessen wird nur der berechnete Stil, nicht das Gezeichnete).
+  const KARTE = '.preset-karte, .pack-wahl, .wort-chip, .v-bk-huelle, .preset-huelle, label';
+  const beziehung = (a: Element, t: Element): string | null => {
+    if (t === a) return 'selbst';
+    if (a.nextElementSibling === t) return 'geschwister';
+    const k = a.closest(KARTE);
+    if (k && k.contains(t)) return 'karte';
+    return null;
+  };
+  // Alle Elemente mit Ring (outline-style nicht none und Breite ueber 0)
+  const ringtraeger = (): Element[] =>
+    [document.documentElement, document.body, ...document.body.querySelectorAll('*')].filter((e) => {
+      const cs = getComputedStyle(e);
+      return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0;
+    });
+  const schritt = () => {
+    const a = document.activeElement;
+    if (!a || a === document.body || a === document.documentElement) return { aktiv: null, ringe: [] as any[] };
+    const ringe = ringtraeger().map((t) => {
+      const cs = getComputedStyle(t);
+      const eltern = t.parentElement ?? document.body;
+      const g = erster(eltern);
+      return {
+        wer: wer(t),
+        bezug: beziehung(a, t),
+        stil: cs.outlineStyle,
+        breite: cs.outlineWidth,
+        abstand: cs.outlineOffset,
+        farbe: cs.outlineColor,
+        grund: g.grund,
+        sichtbar: sichtbar(t) && wirksameDeckkraft(t) > 0.05,
+      };
+    });
+    return { aktiv: wer(a), ringe };
+  };
+  // Elemente, die die Tab-Taste erreichen muss: sichtbar, nicht gesperrt, tabIndex mindestens 0, nicht in [hidden] oder inert; native Radiogruppen zaehlen einmal je Gruppe.
+  const pflicht = (): Element[][] => {
+    const kandidaten = [...document.querySelectorAll<HTMLElement>('a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]')];
+    const gruppen = new Map<string, Element[]>();
+    const liste: Element[][] = [];
+    for (const e of kandidaten) {
+      if (e.matches(':disabled') || e.tabIndex < 0 || (e instanceof HTMLInputElement && e.type === 'hidden')) continue;
+      if (e.closest('[hidden], [inert]') || !sichtbar(e)) continue;
+      if (e instanceof HTMLInputElement && e.type === 'radio' && e.name) {
+        const schluessel = `${e.form ? [...document.forms].indexOf(e.form) : 'ohne'}|${e.name}`;
+        const g = gruppen.get(schluessel);
+        if (g) g.push(e);
+        else {
+          const neu = [e];
+          gruppen.set(schluessel, neu);
+          liste.push(neu);
+        }
+      } else liste.push([e]);
+    }
+    return liste;
+  };
+  // Text und Grund fuer E27: jedes sichtbare Element in body mit eigenem Textknoten, der nicht nur Leerraum ist; dazu sichtbare input (Textarten und Zeitfelder, auch leer), textarea und select
+  // mit ihrer Farbe, der Platzhalter (::placeholder) wo einer gesetzt ist, und ::before und ::after sichtbarer Elemente mit Inhalt. Das Alpha der Textfarbe wird mit der wirksamen
+  // Deckkraft (opacity des Elements und aller Vorfahren) malgenommen und erst dann ueber den Grund gelegt. NICHT gemessen (benannte Grenzen): Text in `option` der aufgeklappten
+  // Liste (liegt im Browser, nicht im Dokument), Text in Bildern, Leinwaenden, Video und SVG-Grafik ohne Textknoten, ::marker, ::first-line und ::first-letter, Text im Schatten-DOM,
+  // Zustaende Hover, Fokus und Gedrueckt, Text in zugeklappten Bereichen (zugeklappte details, hidden) und Elemente unter 2 mal 2 Pixel.
+  const texte = () => {
+    const medien = [...document.querySelectorAll('img, canvas, video')].filter((m) => m.getClientRects().length > 0);
+    const aus: { wer: string; farbe: string; text: [number, number, number]; grund: [number, number, number]; bild: string | null; imPanel: boolean }[] = [];
+    const verworfen = { unsichtbar: 0, winzig: 0, durchsichtig: 0 };
+    const nimm = (e: Element, art: string, f: string, r: DOMRect) => {
+      const g = erster(e);
+      const v = farbe(f);
+      v[3] *= wirksameDeckkraft(e);
+      let bild: string | null = g.bild ? 'Hintergrundbild im Weg zum Grund' : null;
+      if (!bild) {
+        for (const m of medien) {
+          if (m.contains(e) || e.contains(m)) continue;
+          const b = m.getBoundingClientRect();
+          if (Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1) {
+            bild = `ueberlappt ${wer(m)}`;
+            break;
+          }
+        }
+      }
+      aus.push({ wer: wer(e) + art, farbe: f, text: druebergelegt(v, g.grund), grund: g.grund, bild, imPanel: !!e.closest('[role=tabpanel]') });
+    };
+    for (const e of document.body.querySelectorAll('*')) {
+      if (['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName)) continue;
+      const feld = (e instanceof HTMLInputElement && ['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'time', 'date', 'datetime-local', 'month', 'week', ''].includes(e.type)) || e instanceof HTMLTextAreaElement || e instanceof HTMLSelectElement;
+      const eigen = [...e.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '') && !(e instanceof HTMLSelectElement) && !(e instanceof HTMLTextAreaElement);
+      const pseudo = (['::before', '::after'] as const).filter((q) => {
+        const c = getComputedStyle(e, q).content;
+        return c !== 'none' && c !== 'normal' && c !== '""' && c !== "''";
+      });
+      if (!eigen && !feld && pseudo.length === 0) continue;
+      if (!sichtbar(e)) {
+        verworfen.unsichtbar++;
+        continue;
+      }
+      const r = e.getBoundingClientRect();
+      if (r.width <= 1 && r.height <= 1) {
+        verworfen.winzig++;
+        continue;
+      }
+      if (wirksameDeckkraft(e) <= 0.05) {
+        verworfen.durchsichtig++;
+        continue;
+      }
+      const cs = getComputedStyle(e);
+      if (eigen) {
+        const f = e instanceof SVGElement ? cs.fill : cs.color;
+        if (f !== 'none') nimm(e, '', f, r);
+      }
+      if (feld) {
+        nimm(e, ' (Feld)', cs.color, r);
+        if ((e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement) && e.placeholder) nimm(e, ' (Platzhalter)', getComputedStyle(e, '::placeholder').color, r);
+      }
+      for (const q of pseudo) nimm(e, ` ${q}`, getComputedStyle(e, q).color, r);
+    }
+    return { aus, verworfen };
+  };
+  // Karten wie in E17 (dieselbe Auswahl) mit ihrem Grund
+  const karten = () => {
+    const panel = document.querySelector('[role=tabpanel]:not([hidden])')!;
+    return [...panel.querySelectorAll(".blase, .tafel-kopf, .abschnitt, section, .pack-karte, .karte, .v-wahl-karte:not([aria-checked='true']), .preset-karte")]
+      .filter((e) => sichtbar(e))
+      .map((e) => ({ wer: wer(e), grund: erster(e).grund }));
+  };
+  W.__veilMessung = { erster, wer, schritt, pflicht, texte, karten, ringtraeger };
+}
+
+const cssRgb = (hex: string): string => {
+  const [r, g, b] = hexZuRgb(hex);
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
+// Setzt den Fokus an den Anfang des Dokuments (ein unsichtbarer, nicht tabbarer Anker als erstes Kind von body) und merkt sich die Pflichtliste.
+async function tabGangStart(seite: Page): Promise<void> {
+  await seite.evaluate(() => {
+    const W = globalThis as any;
+    (document.activeElement as HTMLElement | null)?.blur();
+    window.scrollTo(0, 0);
+    const anker = document.createElement('span');
+    anker.id = 'veil-test-anker';
+    anker.tabIndex = -1;
+    document.body.prepend(anker);
+    anker.focus();
+    W.__veilPflicht = W.__veilMessung.pflicht();
+    W.__veilBesucht = new Set<Element>();
+  });
+}
+
+interface RingMessung {
+  schritte: number;
+  schluss: string;
+  ringtraeger: Set<string>;
+  kleinsterKontrast: number;
+  kleinsterWer: string;
+  pflichtZahl: number;
+  fehler: string[];
+  beziehungen: Record<string, number>;
+  pfad: string[];
+}
+
+// Ein Tab-Gang ueber die ganze Seite im geoeffneten Bereich. Alle Verstoesse werden gesammelt.
+async function tabGang(seite: Page, bereich: string, schema: string, fokusFarbe: string): Promise<RingMessung> {
+  await tabGangStart(seite);
+  const soll = cssRgb(fokusFarbe);
+  const m: RingMessung = { schritte: 0, schluss: 'deckel', ringtraeger: new Set(), kleinsterKontrast: Infinity, kleinsterWer: '', pflichtZahl: 0, fehler: [], beziehungen: {}, pfad: [] };
+  let erstes: string | null = null;
+  for (let i = 1; i <= 400; i++) {
+    await seite.keyboard.press('Tab');
+    const s = await seite.evaluate(
+      () =>
+        new Promise<{ aktiv: string | null; ringe: any[]; nummer: number }>((fertig) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => {
+              const W = globalThis as any;
+              const a = document.activeElement;
+              const r = W.__veilMessung.schritt();
+              if (a && a !== document.body && a !== document.documentElement) W.__veilBesucht.add(a);
+              fertig({ ...r, nummer: a ? [...W.__veilBesucht].indexOf(a) : -1 });
+            }),
+          ),
+        ),
+    );
+    if (s.aktiv === null) {
+      m.schluss = 'verlassen';
+      break;
+    }
+    if (erstes === null) erstes = s.aktiv + '#' + s.nummer;
+    else if (s.aktiv + '#' + s.nummer === erstes) {
+      m.schluss = 'zurueck';
+      break;
+    }
+    m.schritte++;
+    m.pfad.push(s.aktiv);
+    const wo = `${bereich} (${schema}), Schritt ${i}, aktiv ${s.aktiv}`;
+    if (s.ringe.length === 0) m.fehler.push(`${wo}: kein Ringtraeger`);
+    else if (!s.ringe.some((r) => r.sichtbar)) m.fehler.push(`${wo}: kein sichtbarer Ringtraeger (alle ohne Deckkraft oder ohne Flaeche): ${s.ringe.map((r) => r.wer).join(' | ')}`);
+    for (const r of s.ringe) {
+      m.ringtraeger.add(r.wer);
+      m.beziehungen[r.bezug ?? 'fremd'] = (m.beziehungen[r.bezug ?? 'fremd'] ?? 0) + 1;
+      const k = kontrast(rgbAusCss(r.farbe), r.grund);
+      if (r.sichtbar && k < m.kleinsterKontrast) {
+        m.kleinsterKontrast = k;
+        m.kleinsterWer = r.wer;
+      }
+      const werte = `Stil ${r.stil}, Breite ${r.breite}, Abstand ${r.abstand}, Farbe ${r.farbe} (soll ${soll}), Kontrast ${k.toFixed(2)} auf Grund rgb(${r.grund.map(Math.round).join(', ')})`;
+      if (r.bezug === null) m.fehler.push(`${wo}: Ringtraeger ${r.wer} gehoert nicht zum aktiven Element: ${werte}`);
+      if (r.stil !== 'solid' || r.breite !== '2px' || r.abstand !== '2px' || r.farbe !== soll) m.fehler.push(`${wo}: Ringtraeger ${r.wer} hat ein falsches Mass oder eine falsche Farbe: ${werte}`);
+      if (k < 3) m.fehler.push(`${wo}: Ringtraeger ${r.wer} Kontrast unter 3: ${werte}`);
+    }
+  }
+  if (m.schluss === 'deckel') m.fehler.push(`${bereich} (${schema}): nach 400 Schritten kein Ende des Gangs`);
+  // Pflichtliste: jedes Element, das die Tab-Taste erreichen muss, kam im Gang vor
+  const pflicht = await seite.evaluate(() => {
+    const W = globalThis as any;
+    const fehlt = (W.__veilPflicht as Element[][]).filter((g) => !g.some((e) => W.__veilBesucht.has(e))).map((g) => W.__veilMessung.wer(g[0]!));
+    const hatPause = (W.__veilPflicht as Element[][]).some((g) => g[0]!.id === 'pause');
+    const hatReiter = (W.__veilPflicht as Element[][]).some((g) => g[0]!.getAttribute('role') === 'tab');
+    const imPanel = (W.__veilPflicht as Element[][]).filter((g) => g[0]!.closest('[role=tabpanel]')).length;
+    const besuchtPause = W.__veilBesucht.has(document.getElementById('pause'));
+    const besuchtReiter = [...W.__veilBesucht].some((e: Element) => e.getAttribute('role') === 'tab');
+    const besuchtPanel = [...W.__veilBesucht].filter((e: Element) => e.closest('[role=tabpanel]')).length;
+    document.getElementById('veil-test-anker')?.remove();
+    return { fehlt, zahl: (W.__veilPflicht as Element[][]).length, hatPause, hatReiter, imPanel, besuchtPause, besuchtReiter, besuchtPanel };
+  });
+  m.pflichtZahl = pflicht.zahl;
+  for (const w of pflicht.fehlt) m.fehler.push(`${bereich} (${schema}): Pflichtelement vom Tab-Gang nicht erreicht: ${w}`);
+  if (!pflicht.hatPause || !pflicht.besuchtPause) m.fehler.push(`${bereich} (${schema}): der Pause-Knopf im Kopf fehlt in der Pflichtliste (${pflicht.hatPause}) oder im Gang (${pflicht.besuchtPause})`);
+  if (!pflicht.hatReiter || !pflicht.besuchtReiter) m.fehler.push(`${bereich} (${schema}): kein Reiter in der Pflichtliste (${pflicht.hatReiter}) oder im Gang (${pflicht.besuchtReiter})`);
+  if (pflicht.imPanel < 1 || pflicht.besuchtPanel < 1) m.fehler.push(`${bereich} (${schema}): kein Element im Panel in der Pflichtliste (${pflicht.imPanel}) oder im Gang (${pflicht.besuchtPanel})`);
+  if (m.schritte < 3) m.fehler.push(`${bereich} (${schema}): der Gang hatte nur ${m.schritte} Schritte`);
+  return m;
+}
+
+for (const dunkel of [false, true]) {
+  const schema = dunkel ? 'dunkel' : 'hell';
+  test(`E26 ${schema}: im Tab-Gang durch jeden der acht Bereiche hat jedes Fokusziel einen Ring (solid, 2 px, Abstand 2 px, Farbe f-fokus, Kontrast mindestens 3 gegen den Grund), jeder Ringtraeger gehoert zum aktiven Element, jedes Pflichtelement kommt im Gang vor`, async () => {
+    test.setTimeout(300_000);
+    const fokus = (dunkel ? ROSE_DUNKEL : ROSE_HELL)['f-fokus']!;
+    const seite = await frischeSeite({ dunkel });
+    try {
+      await seite.evaluate(installiereMessung);
+      expect(await seite.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), `${schema}: Farbschema der Seite`).toBe(dunkel);
+      const alle: string[] = [];
+      for (const r of REITER) {
+        await reiter(seite, r.name);
+        const m = await tabGang(seite, r.name, schema, fokus);
+        console.log(`E26 ${schema} ${r.name}: ${m.schritte} Schritte, Schluss ${m.schluss}, ${m.ringtraeger.size} verschiedene Ringtraeger, Pflichtliste ${m.pflichtZahl}, kleinster Kontrast ${m.kleinsterKontrast.toFixed(2)} an ${m.kleinsterWer}, Beziehungen ${JSON.stringify(m.beziehungen)}`);
+        if (m.fehler.length > 0) console.log(`E26 ${schema} ${r.name}: Pfad des Gangs: ${m.pfad.join(' > ')}`);
+        alle.push(...m.fehler);
+      }
+      expect(alle).toEqual([]);
+    } finally {
+      await seite.close();
+    }
+  });
+}
+
+// E26 Streifen (Strom A, Runde 3 am 8.12.2026, Wunsch b-an-a-6): unter 1200 Breite steht die Vorschau als Streifen, ihr Rahmen schneidet ab (`overflow: hidden`).
+// Unter 700 ist der Rahmen nur 64 hoch (reiter.css), dort braucht er die Mindestbreite fuer Kachel und Ring. Der Fokusring der Kachel (Breite plus Abstand
+// ringsum) muss ganz im Rahmen und in jedem weiteren Vorfahren liegen, der abschneidet.
+// Gemessen bei 1100 (Streifen am Rechner, Rahmen 88 breit) und 360 (Handy, Ziel 48, Rahmen 64 hoch), Bereich Look, die Kachel wird mit der Tab-Taste erreicht.
+test('E26 Streifen (hell): die Vorschau-Kachel im schmalen Streifen (1100 und 360, Bereich Look) traegt im Tab-Gang den ganzen Ring (solid, 2 px, Abstand 2 px), kein Vorfahr schneidet ihn ab', async () => {
+  test.setTimeout(180_000);
+  const fehler: string[] = [];
+  for (const breite of [1100, 360]) {
+    const seite = await frischeSeite({ breite, hoehe: 800 });
+    try {
+      await seite.evaluate(installiereMessung);
+      await reiter(seite, 'Look');
+      await tabGangStart(seite);
+      let erreicht = false;
+      for (let i = 1; i <= 200 && !erreicht; i++) {
+        await seite.keyboard.press('Tab');
+        erreicht = await seite.evaluate(() => !!document.activeElement?.matches('.vorschau-spalte .v-vorschau-kachel'));
+      }
+      await seite.evaluate(() => document.getElementById('veil-test-anker')?.remove());
+      if (!erreicht) {
+        fehler.push(`${breite}: die Tab-Taste erreicht die Vorschau-Kachel im Streifen nicht (200 Schritte)`);
+        continue;
+      }
+      const m = await seite.evaluate(
+        () =>
+          new Promise<any>((fertig) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                try {
+                  const e = document.activeElement as HTMLElement;
+                  const cs = getComputedStyle(e);
+                  const aus = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+                  const b = e.getBoundingClientRect();
+                  const ring = { l: b.left - aus, t: b.top - aus, r: b.right + aus, u: b.bottom + aus };
+                  const schnitt = { l: 0, t: 0, r: 0, u: 0 };
+                  const klemmer: string[] = [];
+                  let vorfahren = 0;
+                  for (let v = e.parentElement; v; v = v.parentElement) {
+                    const s = getComputedStyle(v);
+                    const x = s.overflowX !== 'visible';
+                    const y = s.overflowY !== 'visible';
+                    if (!x && !y) continue;
+                    vorfahren++;
+                    const q = v.getBoundingClientRect();
+                    const kl = q.left + v.clientLeft;
+                    const kt = q.top + v.clientTop;
+                    const d = { l: x ? Math.max(0, kl - ring.l) : 0, t: y ? Math.max(0, kt - ring.t) : 0, r: x ? Math.max(0, ring.r - (kl + v.clientWidth)) : 0, u: y ? Math.max(0, ring.u - (kt + v.clientHeight)) : 0 };
+                    if (Math.max(d.l, d.t, d.r, d.u) > 0.5) klemmer.push(`${v.tagName.toLowerCase()}${v.id ? '#' + v.id : ''}${typeof v.className === 'string' && v.className ? '.' + v.className.trim().split(/\s+/).join('.') : ''} (links ${d.l.toFixed(1)}, oben ${d.t.toFixed(1)}, rechts ${d.r.toFixed(1)}, unten ${d.u.toFixed(1)})`);
+                    schnitt.l = Math.max(schnitt.l, d.l);
+                    schnitt.t = Math.max(schnitt.t, d.t);
+                    schnitt.r = Math.max(schnitt.r, d.r);
+                    schnitt.u = Math.max(schnitt.u, d.u);
+                  }
+                  const fenster = { l: Math.max(0, -ring.l), r: Math.max(0, ring.r - document.documentElement.clientWidth) };
+                  const rahmen = e.closest('.v-vorschau-rahmen')?.getBoundingClientRect();
+                  fertig({ sichtbarFokus: e.matches(':focus-visible'), stil: cs.outlineStyle, breite: cs.outlineWidth, abstand: cs.outlineOffset, aus, kachel: [b.width, b.height], rahmen: rahmen ? [rahmen.width, rahmen.height] : null, rahmenKlemmt: rahmen ? getComputedStyle(e.closest('.v-vorschau-rahmen')!).overflowX : '', schnitt, klemmer, vorfahren, fenster });
+                } catch (f) {
+                  fertig({ messfehler: String(f) });
+                }
+              }),
+            ),
+          ),
+      );
+      if (m.messfehler) {
+        fehler.push(`${breite}: der Messer wirft: ${m.messfehler}`);
+        continue;
+      }
+      console.log(`E26 Streifen ${breite}: Rahmen ${m.rahmen?.map((z: number) => z.toFixed(1)).join(' x ')}, Kachel ${m.kachel.map((z: number) => z.toFixed(1)).join(' x ')}, Ring ragt ${m.aus} hinaus, beschnitten links ${m.schnitt.l.toFixed(1)}, oben ${m.schnitt.t.toFixed(1)}, rechts ${m.schnitt.r.toFixed(1)}, unten ${m.schnitt.u.toFixed(1)}, abschneidende Vorfahren ${m.vorfahren}`);
+      if (!m.sichtbarFokus || m.stil !== 'solid' || m.breite !== '2px' || m.abstand !== '2px') fehler.push(`${breite}: die Kachel traegt nach der Tab-Taste nicht den einen Ring (focus-visible ${m.sichtbarFokus}, Stil ${m.stil}, Breite ${m.breite}, Abstand ${m.abstand})`);
+      if (!m.rahmen || m.rahmenKlemmt === 'visible' || m.vorfahren < 1) fehler.push(`${breite}: der Rahmen der Vorschau fehlt oder schneidet nicht mehr ab (Rahmen ${JSON.stringify(m.rahmen)}, overflow ${m.rahmenKlemmt}, abschneidende Vorfahren ${m.vorfahren}): die Messung griffe ins Leere`);
+      if (m.klemmer.length > 0) fehler.push(`${breite}: der Fokusring der Vorschau-Kachel ist beschnitten von ${m.klemmer.join(' | ')}`);
+      if (m.fenster.l > 0.5 || m.fenster.r > 0.5) fehler.push(`${breite}: der Fokusring der Vorschau-Kachel ragt aus dem Fenster (links ${m.fenster.l.toFixed(1)}, rechts ${m.fenster.r.toFixed(1)})`);
+    } finally {
+      await seite.close();
+    }
+  }
+  expect(fehler, fehler.join('\n')).toEqual([]);
+});
+
+// E27: Kontrast hell vollstaendig. Die Messung eines Bereichs: jedes sichtbare Element mit eigenem Text, Karten wie in E17.
+async function textKontrast(seite: Page, schema: string, mitKarten: boolean, palette: Record<string, string>): Promise<{ fehler: string[]; zahlen: string[]; leise: number; ausnahmen: string[] }> {
+  const fehler: string[] = [];
+  const zahlen: string[] = [];
+  const ausnahmen: string[] = [];
+  let leise = 0;
+  const leiseFarbe = cssRgb(palette['f-text-leise']!);
+  for (const r of REITER) {
+    await reiter(seite, r.name);
+    await seite.evaluate(() => new Promise((fertig) => requestAnimationFrame(() => requestAnimationFrame(fertig))));
+    const t = await seite.evaluate(() => (globalThis as any).__veilMessung.texte());
+    let imPanel = 0;
+    let kleinster = Infinity;
+    let kleinsterWer = '';
+    for (const x of t.aus) {
+      if (x.bild) {
+        ausnahmen.push(`${r.name} (${schema}): ${x.wer} (${x.bild}), Kontrast ${kontrast(x.text, x.grund).toFixed(2)}`);
+        continue;
+      }
+      const k = kontrast(x.text, x.grund);
+      if (k < kleinster) {
+        kleinster = k;
+        kleinsterWer = x.wer;
+      }
+      if (x.farbe === leiseFarbe) leise++;
+      if (k < 4.5) fehler.push(`${r.name} (${schema}): ${x.wer} Text ${x.farbe} auf Grund rgb(${x.grund.map(Math.round).join(', ')}): Kontrast ${k.toFixed(2)}`);
+    }
+    imPanel = t.aus.filter((x: { imPanel: boolean; bild: string | null }) => x.imPanel && !x.bild).length; // aus der geprueften Menge, nicht aus allen Textelementen
+    if (imPanel < 1) fehler.push(`${r.name} (${schema}): kein geprueftes Element mit Text im Panel`);
+    if (t.aus.length < 5) fehler.push(`${r.name} (${schema}): nur ${t.aus.length} gepruefte Elemente im ganzen Bereich`);
+    zahlen.push(`${r.name} (${schema}): ${t.aus.length} Elemente geprueft, ${imPanel} im Panel, kleinster Kontrast ${kleinster.toFixed(2)} an ${kleinsterWer}, verworfen ${JSON.stringify(t.verworfen)}`);
+    if (mitKarten) {
+      const karten = await seite.evaluate(() => (globalThis as any).__veilMessung.karten());
+      if (karten.length < 1) fehler.push(`${r.name} (${schema}): keine Karte gemessen`);
+      for (const k of karten) if (leuchtdichte(k.grund) < 0.5) fehler.push(`${r.name} (${schema}): ${k.wer} hat im Hellen einen dunklen Grund rgb(${k.grund.map(Math.round).join(', ')}), Leuchtdichte ${leuchtdichte(k.grund).toFixed(3)}`);
+      zahlen.push(`${r.name} (${schema}): ${karten.length} Karten`);
+    }
+  }
+  return { fehler, zahlen, leise, ausnahmen };
+}
+
+test('E27: hell ist der Grund des body f-grund aus ROSE_HELL und jedes sichtbare Element mit eigenem Text hat Kontrast mindestens 4,5 zu seinem Grund, auch gesperrte und leise Texte, in jedem der acht Bereiche; keine Karte hat einen dunklen Grund; dasselbe mit Pack und im Dunkeln', async () => {
+  test.setTimeout(300_000);
+  const fehler: string[] = [];
+  // hell, ohne Pack: mit den Karten (E17 misst sie im Dunkeln)
+  const seite = await frischeSeite();
+  try {
+    await seite.evaluate(installiereMessung);
+    const grund = hexZuRgb(ROSE_HELL['f-grund']!);
+    const b = await seite.evaluate(() => ({ hintergrund: getComputedStyle(document.body).backgroundColor, schema: getComputedStyle(document.documentElement).colorScheme }));
+    expect(rgbAusCss(b.hintergrund), 'Hintergrund des body ist f-grund (hell)').toEqual(grund);
+    expect(b.schema, 'color-scheme enthaelt light').toContain('light');
+    const m = await textKontrast(seite, 'hell', true, ROSE_HELL);
+    for (const z of m.zahlen) console.log(`E27 ${z}`);
+    console.log(`E27 hell: ${m.leise} Elemente mit der Farbe f-text-leise ueber alle Bereiche; Ausnahmen (Text ueber Bild oder Leinwand): ${m.ausnahmen.length}`);
+    for (const a of m.ausnahmen) console.log(`E27 Ausnahme ${a}`);
+    expect(m.leise, 'mindestens ein Element mit f-text-leise ueber alle Bereiche').toBeGreaterThan(0);
+    expect(m.ausnahmen, 'Text ueber Bild oder Leinwand (jede Ausnahme muss benannt und begruendet sein)').toEqual([]);
+    fehler.push(...m.fehler);
+  } finally {
+    await seite.close();
+  }
+  // hell, mit Pack (alle Freischaltungen wie in E16): die zugeklappten Bereiche sind dann offen
+  const mitPack = await frischeSeite({ pack: ALLE });
+  try {
+    await mitPack.evaluate(installiereMessung);
+    const m = await textKontrast(mitPack, 'hell mit Pack', true, ROSE_HELL);
+    for (const z of m.zahlen) console.log(`E27 ${z}`);
+    console.log(`E27 hell mit Pack: ${m.leise} Elemente mit f-text-leise; Ausnahmen: ${m.ausnahmen.length}`);
+    for (const a of m.ausnahmen) console.log(`E27 Ausnahme ${a}`);
+    expect(m.ausnahmen, 'mit Pack: Text ueber Bild oder Leinwand').toEqual([]);
+    fehler.push(...m.fehler);
+  } finally {
+    await mitPack.close();
+  }
+  // dunkel, ohne Pack: dieselbe Messung des Textes
+  const nachts = await frischeSeite({ dunkel: true });
+  try {
+    await nachts.evaluate(installiereMessung);
+    const m = await textKontrast(nachts, 'dunkel', false, ROSE_DUNKEL);
+    for (const z of m.zahlen) console.log(`E27 ${z}`);
+    console.log(`E27 dunkel: ${m.leise} Elemente mit f-text-leise; Ausnahmen: ${m.ausnahmen.length}`);
+    for (const a of m.ausnahmen) console.log(`E27 Ausnahme ${a}`);
+    // Festlegung 49 Punkt 5: die Messung im Dunkeln ist fest. Der Fund vom 8.12. (input#ausnahme-feld, Platzhalter: hell 4,61 und dunkel 3,78 mit der Vorgabefarbe des Browsers
+    // rgb(117, 117, 117)) ist im Produkt behoben (module.css, Platzhalterfarbe f-text-leise); es gibt keine Ausnahme fuer Platzhalter.
+    expect(m.ausnahmen, 'dunkel: Text ueber Bild oder Leinwand').toEqual([]);
+    fehler.push(...m.fehler);
+  } finally {
+    await nachts.close();
+  }
+  expect(fehler).toEqual([]);
 });

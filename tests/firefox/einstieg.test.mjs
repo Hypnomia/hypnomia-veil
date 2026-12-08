@@ -1,6 +1,6 @@
 // Firefox-Test Auftrag E (Einstieg, Session 11): Testbau-Stand nach der Installation, einstieg-test, ganzer Durchgang mit Klicks, Ueberspringen,
 // "I’m not", Popup-Hinweis, #interview. Hilfsfunktionen wie tests/firefox/kontrolle-optionen.test.mjs.
-import { Builder, By } from 'selenium-webdriver';
+import { Builder, By, Key } from 'selenium-webdriver';
 import firefox from 'selenium-webdriver/firefox.js';
 import { treiberDienst } from './treiber-protokoll.mjs';
 import { Command } from 'selenium-webdriver/lib/command.js';
@@ -14,6 +14,7 @@ import { TEXT } from '../../src/einstieg/texte.ts';
 import { STANDARD } from '../../src/einstellungen.ts';
 import { FEHLER_SPEICHERN, HINWEIS_PACK_OHNE_STICKER, stimmungsWort } from '../../src/oberflaeche/gemeinsam.ts';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
+import { MESS_QUELLE, wertungRing } from '../gemeinsam/optik-mess-b.mjs';
 
 setTimeout(() => {
   console.error('firefox: Zeitlimit von 150 s ueberschritten');
@@ -139,7 +140,7 @@ let messzahl = 0;
 
 let code = 0;
 try {
-  const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').addArguments('-headless').setBinary(firefoxBin);
+  const optionen = new firefox.Options().setPreference('media.volume_scale', '0.0').setPreference('accessibility.tabfocus', 7).addArguments('-headless').setBinary(firefoxBin);
   optionen.setPreference('extensions.webextensions.uuids', JSON.stringify({ [GECKO_ID]: uuid }));
   const dienst = treiberDienst('--allow-system-access');
   driver = await new Builder().forBrowser('firefox').setFirefoxOptions(optionen).setFirefoxService(dienst).build();
@@ -668,6 +669,34 @@ try {
     await bahnIst(n, 1, TEXT.frageVon(1, n), `Wiederholen nach Back ${mitPack ? 'mit' : 'ohne'} Pack`);
   }
   messzahl += 30;
+  // E9f Regel 10: Tab-Gang auf der Warnseite (hell): beide Knoepfe per Tab erreicht, jeder Ring in Ordnung. `accessibility.tabfocus` 7 (oben bei den
+  // Optionen): Firefox auf dem Mac springt sonst nicht auf alle Bedienelemente.
+  await imSeitenkontext(`await api.storage.local.remove(['pack', 'einstellungen']);`);
+  await sende({ zuruecksetzen: true });
+  await driver.get(`moz-extension://${uuid}/willkommen.html`);
+  await neuLaden('warnung');
+  await driver.executeScript(`return ${MESS_QUELLE}`);
+  await driver.executeScript(`document.getElementById('schritt-titel').focus()`);
+  pruefe((await driver.executeScript(`return document.activeElement && document.activeElement.id`)) === 'schritt-titel', 'Tab-Gang Warnung: Start am Titel');
+  const gangZiele = await driver.executeScript(`return window.__veilMess.ziele('body').map((z) => z.kennung)`);
+  const gang = [];
+  for (let i = 0; i < gangZiele.length + 5; i++) {
+    await driver.actions().sendKeys(Key.TAB).perform();
+    const r = await bis('Fokus nach Tab', async () =>
+      driver.executeScript(`const e = document.activeElement; const m = window.__veilMess.fokus(); return { m, ende: !m, wieder: !!e && e === window.__erster };`).catch(() => null));
+    if (r.ende) break;
+    if (r.wieder) break;
+    await driver.executeScript(`if (!window.__erster) window.__erster = document.activeElement;`);
+    gang.push(r.m);
+  }
+  const ringFehler = gang.flatMap((m) => wertungRing(m));
+  pruefe(ringFehler.length === 0, `Tab-Gang Warnung: Ring je Element\n${ringFehler.join('\n')}`);
+  const gangNamen = gang.map((m) => m.kennung);
+  pruefe(gang.length >= 2, `Tab-Gang Warnung: mindestens 2 Elemente erreicht (erreicht: ${gangNamen.join(' | ')})`);
+  for (const n of ['#warnung-ok', '#warnung-ruhig']) pruefe(gangNamen.some((k) => k.includes(n)), `Tab-Gang Warnung: ${n} erreicht (erreicht: ${gangNamen.join(' | ')})`);
+  const gangFehlt = gangZiele.filter((k) => !gangNamen.includes(k));
+  pruefe(gangFehlt.length === 0, `Tab-Gang Warnung: nie erreicht: ${gangFehlt.join(' | ')}`);
+  messzahl += gang.length;
   await driver.close();
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);

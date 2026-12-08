@@ -1,13 +1,14 @@
 // Chromium: Hilfe-Seite (Session 17, Entscheidung 179). Die Anleitungen aus docs/ stehen offline in der Erweiterung; Adresse #name und
 // #name/anker, Suche, Links (innen als #name, aussen nur https mit noopener), 360 px ohne waagrechtes Scrollen, Wege aus Popup, Einstellungen
 // und Willkommensseite.
-import { chromium, expect, test, type BrowserContext } from '@playwright/test';
+import { chromium, expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mitReitern } from './einstellungen-ordnung';
+import { MESS_QUELLE, wertungRing, wertungTexte, wertungZiele, type FokusMass, type TextMass, type ZielMass } from '../gemeinsam/optik-mess-b.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const wurzel = path.resolve(hier, '../..');
@@ -231,4 +232,168 @@ test('Wege zur Hilfe: Popup, Einstellungen, Willkommensseite', async () => {
   } finally {
     if (!popup.isClosed()) await popup.close().catch(() => {});
   }
+});
+
+// ---------- Optik messen (Etappe 9 Schritt E9f, Regeln 2 und 10): Kontrast, Fingerziele, Fokusring, je Thema der Themenliste ----------
+// Die Schwellen stehen in tests/gemeinsam/optik-mess-b.mjs. Jedes Thema bekommt ein frisches Dokument (Tab-Gang) oder einen Wechsel per Adresse (Kontrast, Ziele).
+const THEMEN = 'a.v-knopf';
+const istThemenKnopf = (k: string) => k.startsWith(`${THEMEN} `) || k === THEMEN;
+
+async function themenNamen(seite: Page): Promise<string[]> {
+  await expect(seite.locator('#themen-liste a[data-name]')).toHaveCount(anzahlDocs);
+  return seite.locator('#themen-liste a[data-name]').evaluateAll((as) => as.map((a) => (a as HTMLElement).dataset.name ?? ''));
+}
+async function oeffneThema(seite: Page, name: string): Promise<void> {
+  // Erst leere Seite: ein Wechsel nur der Adresse nach dem Anker wuerde das Dokument behalten und den Fokus in den Inhalt setzen.
+  await seite.goto('about:blank');
+  await seite.goto(`chrome-extension://${id}/hilfe.html#${name}`);
+  await expect(seite.locator('#inhalt')).toHaveAttribute('data-anleitung', name);
+  await expect(seite.locator('#inhalt h2').first()).toBeVisible();
+  await seite.evaluate(MESS_QUELLE);
+}
+async function wechsleThema(seite: Page, name: string): Promise<void> {
+  await seite.evaluate((n) => { location.hash = `#${n}`; }, name);
+  await expect(seite.locator('#inhalt')).toHaveAttribute('data-anleitung', name);
+  await expect(seite.locator('#themen-liste a[aria-current="page"]')).toHaveAttribute('data-name', name);
+}
+const messeTexte = (seite: Page, wurzel: string) => seite.evaluate((w) => (window as unknown as { __veilMess: { texte(s: string): unknown } }).__veilMess.texte(w), wurzel) as Promise<TextMass[]>;
+const messeZiele = (seite: Page, wurzel: string) => seite.evaluate((w) => (window as unknown as { __veilMess: { ziele(s: string): unknown } }).__veilMess.ziele(w), wurzel) as Promise<ZielMass[]>;
+
+// Eigene Gruppe ohne serial: ein rotes Messergebnis laesst die uebrigen Messungen weiterlaufen.
+test.describe('Hilfe Optik', () => {
+test.describe.configure({ mode: 'default' });
+for (const modus of ['hell', 'dunkel'] as const) {
+  test(`Hilfe Kontrast ${modus}: jeder Text jedes Themas mindestens 4,5 zu 1`, async () => {
+    test.setTimeout(180_000);
+    const seite = mitReitern(await context.newPage());
+    try {
+      await seite.emulateMedia({ colorScheme: modus === 'hell' ? 'light' : 'dark' });
+      await seite.setViewportSize({ width: 1280, height: 800 });
+      await seite.goto(`chrome-extension://${id}/hilfe.html`);
+      const namen = await themenNamen(seite);
+      await seite.evaluate(MESS_QUELLE);
+      const fehler: string[] = [];
+      let verweise = 0;
+      let summe = 0;
+      for (const name of namen) {
+        await wechsleThema(seite, name);
+        const alle = await messeTexte(seite, 'body');
+        const liste = await messeTexte(seite, '#themen-liste');
+        const inhalt = await messeTexte(seite, '#inhalt');
+        expect(alle.length, `${modus} ${name}: zu wenige Texte`).toBeGreaterThanOrEqual(10);
+        expect(liste.length, `${modus} ${name}: Texte der Themenliste`).toBeGreaterThanOrEqual(anzahlDocs);
+        expect(alle.filter((t) => istThemenKnopf(t.kennung)).length, `${modus} ${name}: Themen-Knoepfe unter den Texten`).toBeGreaterThanOrEqual(anzahlDocs);
+        expect(alle.some((t) => (t as TextMass & { platzhalter?: boolean }).platzhalter && t.kennung.includes('#suche')), `${modus} ${name}: Platzhalter des Suchfelds gemessen`).toBe(true);
+        expect(inhalt.length, `${modus} ${name}: Texte im Inhalt`).toBeGreaterThanOrEqual(3);
+        verweise += inhalt.filter((t) => t.verweis).length;
+        summe += alle.length;
+        for (const f of wertungTexte(alle)) fehler.push(`${modus} ${name}: ${f}`);
+      }
+      expect(verweise, `${modus}: Verweise im Inhalt gemessen`).toBeGreaterThanOrEqual(1);
+      console.log(`hilfe kontrast ${modus}: ${namen.length} Themen, ${summe} Texte, ${verweise} Verweise im Inhalt, ${fehler.length} Fehler`);
+      expect(fehler, fehler.join('\n')).toEqual([]);
+    } finally {
+      await seite.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+      await seite.close();
+    }
+  });
+}
+
+test('Hilfe Fingerziele bei 360 Breite: jedes Bedienelement jedes Themas mindestens 44 mal 44', async () => {
+  test.setTimeout(180_000);
+  const seite = mitReitern(await context.newPage());
+  try {
+    await seite.setViewportSize({ width: 360, height: 800 });
+    await seite.goto(`chrome-extension://${id}/hilfe.html`);
+    await expect(seite.locator('html')).toHaveAttribute('data-handy', '1');
+    const namen = await themenNamen(seite);
+    await seite.evaluate(MESS_QUELLE);
+    const fehler: string[] = [];
+    let summe = 0;
+    let imText = 0;
+    for (const name of namen) {
+      await wechsleThema(seite, name);
+      await expect(seite.locator('html')).toHaveAttribute('data-handy', '1');
+      expect(await seite.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `${name}: waagrechtes Scrollen bei 360`).toBe(true);
+      const ziele = await messeZiele(seite, 'body');
+      expect(ziele.length, `${name}: zu wenige Ziele`).toBeGreaterThanOrEqual(anzahlDocs + 2);
+      expect(ziele.filter((z) => istThemenKnopf(z.kennung)).length, `${name}: Themen-Knoepfe unter den Zielen`).toBeGreaterThanOrEqual(anzahlDocs);
+      summe += ziele.length;
+      imText += ziele.filter((z) => z.imText).length;
+      for (const f of wertungZiele(ziele)) fehler.push(`Thema ${name}: ${f}`);
+    }
+    console.log(`hilfe ziele 360: ${namen.length} Themen, ${summe} Ziele, ${imText} Verweise im Fliesstext, ${fehler.length} zu klein`);
+    expect(fehler, fehler.join('\n')).toEqual([]);
+  } finally {
+    await seite.close();
+  }
+});
+
+type TabFokus = FokusMass & { inhalt: boolean; themen: boolean };
+// Tab-Gang auf einem frischen Dokument: Fokus per Tab-Taste von vorn, bis er das Dokument verlaesst, zum ersten Element zurueckkehrt oder die Obergrenze erreicht ist.
+async function tabGang(seite: Page): Promise<{ erreicht: TabFokus[]; ziele: ZielMass[] }> {
+  const ziele = await messeZiele(seite, 'body');
+  const erreicht: TabFokus[] = [];
+  // Ein Austritt aus dem Dokument (Browserleiste) ist kein Ende; Ende erst, wenn ein schon gesehenes Element (nach Element, nicht nach Kennung) wiederkommt.
+  await seite.evaluate('window.__gesehen = new WeakSet()');
+  for (let i = 0; i < ziele.length + 8; i++) {
+    await seite.keyboard.press('Tab');
+    const f = (await seite.evaluate(`(() => {
+      const e = document.activeElement;
+      if (!e || e === document.body || e === document.documentElement) return { aus: true };
+      if (window.__gesehen.has(e)) return { wieder: true };
+      window.__gesehen.add(e);
+      const f = window.__veilMess.fokus();
+      return Object.assign(f, { inhalt: !!e.closest('#inhalt'), themen: !!e.closest('#themen-liste') });
+    })()`)) as (TabFokus & { aus?: boolean; wieder?: boolean }) | null;
+    if (!f || f.aus) continue;
+    if (f.wieder) break;
+    erreicht.push(f);
+  }
+  return { erreicht, ziele };
+}
+
+// Ein Test fuer alle sechs Faelle (hell und dunkel, Themenliste links bei 1280, oben bei 800 und 360): ein rotes Ergebnis darf die uebrigen Faelle nicht ueberspringen.
+test('Hilfe Fokusring: Tab-Gang auf jedem Thema, hell und dunkel, 1280, 800 und 360 Breite, jeder Ring 2 px, Abstand 2 px, Farbe des Tokens, Kontrast mindestens 3', async () => {
+  test.setTimeout(400_000);
+  const fehler: string[] = [];
+  for (const [modus, breite] of [['hell', 1280], ['dunkel', 1280], ['hell', 800], ['dunkel', 800], ['hell', 360], ['dunkel', 360]] as const) {
+    const seite = mitReitern(await context.newPage());
+    try {
+      await seite.emulateMedia({ colorScheme: modus === 'hell' ? 'light' : 'dark' });
+      await seite.setViewportSize({ width: breite, height: 800 });
+      await seite.goto(`chrome-extension://${id}/hilfe.html`);
+      if (breite === 360) await expect(seite.locator('html')).toHaveAttribute('data-handy', '1');
+      const namen = await themenNamen(seite);
+      let summe = 0;
+      let verweisImInhalt = 0;
+      for (const name of namen) {
+        const m = `${modus} ${breite} ${name}`;
+        await oeffneThema(seite, name);
+        const { erreicht, ziele } = await tabGang(seite);
+        summe += erreicht.length;
+        if (name === namen[0]) console.log(`hilfe ring ${modus} ${breite} ${name}: erreicht ${erreicht.map((f) => f.kennung).join(' > ')}`);
+        if (erreicht.length < anzahlDocs + 3) fehler.push(`${m}: nur ${erreicht.length} Elemente per Tab erreicht (mindestens ${anzahlDocs + 3}); erreicht: ${erreicht.map((f) => f.kennung).join(' > ')}`);
+        const knoepfe = erreicht.filter((f) => f.themen && istThemenKnopf(f.kennung)).length;
+        if (knoepfe < anzahlDocs) fehler.push(`${m}: nur ${knoepfe} Themen-Knoepfe per Tab erreicht (mindestens ${anzahlDocs})`);
+        verweisImInhalt += erreicht.filter((f) => f.inhalt && f.kennung.startsWith('a')).length;
+        for (const f of erreicht) for (const w of wertungRing(f)) fehler.push(`${m}: ${w}`);
+        // Vollstaendigkeit: jedes bedienbare Ziel (nach Kennung, mit Vielfachheit) wurde im Tab-Gang erreicht
+        const rest = new Map<string, number>();
+        for (const z of ziele) rest.set(z.kennung, (rest.get(z.kennung) ?? 0) + 1);
+        for (const f of erreicht) rest.set(f.kennung, (rest.get(f.kennung) ?? 0) - 1);
+        for (const [k, n] of rest) if (n > 0) fehler.push(`${m}: ${k} nicht per Tab erreicht (${n} mal)`);
+      }
+      if (verweisImInhalt < 1) fehler.push(`${modus} ${breite}: kein Verweis im Inhalt per Tab erreicht`);
+      console.log(`hilfe ring ${modus} ${breite}: ${namen.length} Themen, ${summe} Elemente per Tab, ${verweisImInhalt} Verweise im Inhalt`);
+    } finally {
+      await seite.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+      await seite.close();
+    }
+  }
+  console.log(`hilfe ring: ${fehler.length} Fehler`);
+  expect(fehler, fehler.join('\n')).toEqual([]);
+});
+
+
 });

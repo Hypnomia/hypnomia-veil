@@ -799,7 +799,7 @@ test('Sakura Glas: Schrift VEIL Text steht nach dem Oeffnen bereit, Marke, numme
     await expect.poll(() => geladen('VEIL Serif'), { timeout: 8000 }).toBe(true);
     expect(a.marke).toBe('Mia’s quiz');
     expect(a.fussNummer).toMatch(/^Question \d+$/);
-    expect(a.pause.h).toBeGreaterThanOrEqual(40);
+    expect(a.pause.h).toBeGreaterThanOrEqual(44);
     expect(a.antworten.length).toBeGreaterThanOrEqual(2);
     for (const b of a.antworten) expect(b.h).toBeGreaterThanOrEqual(44);
     await s.setViewportSize({ width: 360, height: 700 });
@@ -818,7 +818,7 @@ test('Strenge Seiten-CSP: Riegel ist trotzdem gestaltet und bedienbar', async ()
     await oeffne(s, { frage: 'test-w1', verweigern: 0, richtigMs: 100 });
     const a = await bis(s, (x) => x.zustand === 'frage');
     expect(a.kartenFarbe).toBe('rgb(255, 255, 255)');
-    expect(a.pause.h).toBeGreaterThanOrEqual(40);
+    expect(a.pause.h).toBeGreaterThanOrEqual(44);
     await klickeAuf(s, a.antworten.find((b: any) => b.text === 'alpha'));
     await expect.poll(() => ergebnis(s), { timeout: 5000 }).toBe('geloest');
   } finally {
@@ -851,7 +851,7 @@ test('Anker und schmaler Bildschirm: Riegel folgt dem Player, fuellt auf 375 px 
     await s.setViewportSize({ width: 375, height: 700 });
     const k = await bis(s, (x) => x.host.w <= 375 && x.host.w >= 370);
     expect(k.pause.x + k.pause.w).toBeLessThanOrEqual(376);
-    expect(k.pause.h).toBeGreaterThanOrEqual(40);
+    expect(k.pause.h).toBeGreaterThanOrEqual(44);
     for (const b of k.antworten) expect(b.h).toBeGreaterThanOrEqual(44);
     // Layout setzt sich (Neuaufbau nach Groessenwechsel): erst klicken, wenn das Ziel ruhig liegt.
     await bis(s, (x) => x.zustand === 'frage' && x.antworten.length === 3);

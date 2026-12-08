@@ -279,12 +279,25 @@ function r7Bewegung(css) {
 // Benannte Ausnahme: der Seitentitel der Willkommen-Seite (tabIndex -1, bekommt den Fokus nur fuer die Ansage des Seitenwechsels) ist kein Bedienelement und
 // hat keinen Ring. Gilt nur fuer genau diese Datei, genau diesen Selektor (allein, nicht in @media) und genau diese eine Deklaration.
 export const OUTLINE_AUSNAHME = { datei: 'entrypoints/willkommen/willkommen.css', selektor: '#schritt-titel:focus', prop: 'outline', wert: 'none' };
+// Zweite benannte Ausnahme: der Fokusring schlichter Verweise ohne v-Klasse (Hilfe: Verweise im Text, Popup: Verweis im Fusssatz). Der gemeinsame Ring in
+// rose.css nennt sie nicht; die Werte sind genau die des gemeinsamen Rings. Die Ausnahme faellt weg, sobald rose.css `a:focus-visible` selbst nennt.
+// Gilt nur fuer genau die Datei und den Selektor des Eintrags (allein, nicht in @media) und nur, wenn die Regel genau diese zwei Deklarationen hat.
+export const RING_AUSNAHMEN = {
+  eintraege: [
+    { datei: 'entrypoints/hilfe/hilfe.css', selektor: '#inhalt a:focus-visible' },
+    { datei: 'entrypoints/popup/popup.css', selektor: '#fuss-satz a:focus-visible' },
+  ],
+  decls: [['outline', 'var(--v-fokus-breite) solid var(--v-f-fokus)'], ['outline-offset', 'var(--v-fokus-abstand)']],
+};
+const istRingAusnahme = (r, datei) => RING_AUSNAHMEN.eintraege.some((e) => datei === e.datei && !r.media && r.selektoren.length === 1 && r.selektoren[0] === e.selektor)
+  && r.decls.length === RING_AUSNAHMEN.decls.length && RING_AUSNAHMEN.decls.every(([prop, wert], i) => r.decls[i].prop === prop && r.decls[i].wert === wert);
 function r8Outline(css, _ids, datei = null) {
   const aus = [];
   for (const r of zerlege(css).regeln) {
+    const ring = istRingAusnahme(r, datei);
     for (const d of r.decls) {
       if (!d.prop.startsWith('outline')) continue;
-      const ausnahme = datei === OUTLINE_AUSNAHME.datei && !r.media && r.selektoren.length === 1 && r.selektoren[0] === OUTLINE_AUSNAHME.selektor && d.prop === OUTLINE_AUSNAHME.prop && d.wert === OUTLINE_AUSNAHME.wert;
+      const ausnahme = ring || (datei === OUTLINE_AUSNAHME.datei && !r.media && r.selektoren.length === 1 && r.selektoren[0] === OUTLINE_AUSNAHME.selektor && d.prop === OUTLINE_AUSNAHME.prop && d.wert === OUTLINE_AUSNAHME.wert);
       if (!ausnahme) aus.push(`R8 ${d.prop} in ${r.kopf}`);
     }
   }
@@ -652,6 +665,55 @@ test('echte willkommen.css enthaelt die Ausnahme-Regel genau einmal (sonst steht
   assert.ok(d, `${OUTLINE_AUSNAHME.datei} nicht gefunden`);
   const treffer = zerlege(d.text).regeln.filter((r) => !r.media && r.selektoren.length === 1 && r.selektoren[0] === OUTLINE_AUSNAHME.selektor && r.decls.some((x) => x.prop === OUTLINE_AUSNAHME.prop && x.wert === OUTLINE_AUSNAHME.wert));
   assert.equal(treffer.length, 1);
+});
+test('Gegenprobe R8: benannte Ausnahme fuer den Ring schlichter Verweise', () => {
+  const [HILFE, POPUP] = RING_AUSNAHMEN.eintraege;
+  const WERTE = 'outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand);';
+  const regel = (sel, rumpf = WERTE) => `${sel} { ${rumpf} }`;
+  const mit = (e, css, datei = e.datei) => r8Outline(css, undefined, datei);
+  for (const e of RING_AUSNAHMEN.eintraege) {
+    const R = regel(e.selektor);
+    assert.deepEqual(mit(e, R), [], `genau die Regel in genau der Datei: ${e.datei}`);
+    assert.deepEqual(mit(e, `${e.selektor} {\n  outline: var(--v-fokus-breite) solid var(--v-f-fokus);\n  outline-offset: var(--v-fokus-abstand);\n}`), [], 'mehrzeilig');
+    assert.ok(mit(e, R, 'entrypoints/willkommen/willkommen.css').length > 0, 'andere Datei: willkommen.css');
+    assert.ok(mit(e, R, null).length > 0, 'ohne Dateiname');
+    assert.ok(mit(e, regel('a:focus-visible')).length > 0, 'anderer Selektor a:focus-visible');
+    assert.ok(mit(e, regel(e.selektor.replace(':focus-visible', ':focus'))).length > 0, 'anderer Selektor :focus');
+    assert.ok(mit(e, regel(e.selektor.replace(':focus-visible', ''))).length > 0, 'anderer Selektor ohne Pseudoklasse');
+    assert.ok(mit(e, regel(`${e.selektor}, .x`)).length > 0, 'Selektorliste');
+    assert.ok(mit(e, `@media (max-width: 699px) { ${R} }`).length > 0, 'in @media');
+    const mitWert = (alt, neu) => mit(e, regel(e.selektor, WERTE.replace(alt, neu)));
+    assert.ok(mitWert('var(--v-fokus-breite)', 'var(--v-strich)').length > 0, 'andere Breite');
+    assert.ok(mitWert(' solid ', ' dashed ').length > 0, 'anderer Stil');
+    assert.ok(mitWert('var(--v-f-fokus)', 'var(--v-f-akzent)').length > 0, 'andere Farbe');
+    assert.ok(mit(e, regel(e.selektor, 'outline: none;')).length > 0, 'outline: none');
+    assert.ok(mitWert('var(--v-fokus-abstand)', '0').length > 0, 'anderer Abstand 0');
+    assert.ok(mitWert('var(--v-fokus-abstand)', 'var(--v-ab-4)').length > 0, 'anderer Abstand v-ab-4');
+    assert.ok(mit(e, regel(e.selektor, 'outline: var(--v-fokus-breite) solid var(--v-f-fokus);')).length > 0, 'fehlendes outline-offset');
+    assert.ok(mit(e, regel(e.selektor, 'outline-offset: var(--v-fokus-abstand);')).length > 0, 'fehlendes outline');
+    assert.ok(mit(e, regel(e.selektor, `${WERTE} outline-style: solid;`)).length > 0, 'zusaetzliches outline-style');
+    assert.ok(mit(e, regel(e.selektor, `${WERTE} outline-color: red;`)).length > 0, 'zusaetzliches outline-color');
+    assert.ok(mit(e, regel(e.selektor, `${WERTE} margin: 0;`)).length > 0, 'zusaetzliche fremde Deklaration');
+    assert.ok(mit(e, regel(e.selektor, `margin: 0; ${WERTE}`)).length > 0, 'fremde Deklaration davor');
+    assert.ok(mit(e, regel(e.selektor, `${WERTE} ${WERTE}`)).length > 0, 'doppelte Deklarationen');
+    assert.ok(mit(e, regel(e.selektor, 'outline-offset: var(--v-fokus-abstand); outline: var(--v-fokus-breite) solid var(--v-f-fokus);')).length > 0, 'andere Reihenfolge');
+    assert.ok(mit(e, regel(e.selektor, 'outline-offset: var(--v-fokus-breite) solid var(--v-f-fokus); outline: var(--v-fokus-abstand);')).length > 0, 'Werte den Eigenschaften vertauscht');
+  }
+  // der jeweils andere Eintrag gilt nicht
+  assert.ok(mit(HILFE, regel(HILFE.selektor), POPUP.datei).length > 0, '#inhalt a:focus-visible in popup.css');
+  assert.ok(mit(POPUP, regel(POPUP.selektor), HILFE.datei).length > 0, '#fuss-satz a:focus-visible in hilfe.css');
+  // die erste Ausnahme (Willkommen) bleibt daneben unveraendert
+  assert.deepEqual(r8Outline('#schritt-titel:focus { outline: none; }', undefined, OUTLINE_AUSNAHME.datei), []);
+});
+test('echte hilfe.css und popup.css enthalten die Ring-Ausnahme je genau einmal (sonst steht die Ausnahme tot im Test)', () => {
+  assert.equal(RING_AUSNAHMEN.eintraege.length, 2);
+  for (const e of RING_AUSNAHMEN.eintraege) {
+    const d = CSS.find((x) => x.pfad === e.datei);
+    assert.ok(d, `${e.datei} nicht gefunden`);
+    const treffer = zerlege(d.text).regeln.filter((r) => istRingAusnahme(r, e.datei));
+    assert.equal(treffer.length, 1, e.datei);
+    assert.deepEqual(r8Outline(d.text, undefined, e.datei), [], `${e.datei}: R8 ohne Fund`);
+  }
 });
 test('Gegenprobe R15: verschachtelte Regeln sind ein Fund, gewoehnliche Regeln und @media nicht', () => {
   assert.ok(r15Verschachtelt('#schritt-titel:focus { outline: none; & ~ * { outline: none; } }').length > 0, 'e22');

@@ -57,7 +57,7 @@ function zerlege(css) {
       const innen = t.slice(j + 1, k - 1);
       if (kopf.startsWith('@media')) block(innen, kopf.replace(/\s+/g, ' '));
       else if (kopf.startsWith('@keyframes')) bilder.push({ kopf, innen });
-      else regeln.push({ selektoren: kopf.split(',').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean), decls: deklarationen(innen), media: media ?? null, kopf });
+      else regeln.push({ selektoren: kopf.split(',').map((s) => s.replace(/\s+/g, ' ').trim()).filter(Boolean), decls: deklarationen(innen), media: media ?? null, kopf, verschachtelt: innen.includes('{'), atRegel: kopf.startsWith('@') });
       i = k;
     }
   };
@@ -243,12 +243,18 @@ function r9Schalter(css) {
   }
   return aus;
 }
-function r10Linie(css) {
+// Benannte Ausnahme (Entscheidung der Leitung der Nacht zu Abgleich Nr. 11): der Schatten an Mias Figur. Genau diese zwei Stellen, jeweils als einziger Selektor der Regel, ausserhalb von @media:
+// `.mia img` in seite.css (das Bild `img.mia-bild` in den Mia-Bereichen von index.html) und `.chibi` in module.css (das Bild `img.chibi` mit der Kennung begruessung-chibi, das zeigeChibi mit Mias Chibi fuellt).
+// Belegt am Quelltext im Test "r10Linie: die zwei Stellen der Figur gibt es".
+export const FIGUR_SCHATTEN = { wert: 'var(--v-schatten-figur)', stellen: [{ datei: 'entrypoints/options/seite.css', selektor: '.mia img' }, { datei: 'entrypoints/options/module.css', selektor: '.chibi' }] };
+const istFigurStelle = (r, d, datei) => d.prop.toLowerCase() === 'filter' && d.wert === FIGUR_SCHATTEN.wert && !r.media && r.selektoren.length === 1 && FIGUR_SCHATTEN.stellen.some((s) => s.datei === datei && s.selektor === r.selektoren[0]);
+function r10Linie(css, datei = null) {
   const aus = [];
   for (const r of zerlege(css).regeln) for (const d of r.decls) {
     if (d.prop === 'box-shadow' && d.wert !== 'none') aus.push(`R10 box-shadow in ${r.kopf}`);
     if (d.prop === 'text-shadow' && d.wert !== 'none') aus.push(`R10 text-shadow in ${r.kopf}`);
-    if (d.prop === 'filter' && /blur\(|drop-shadow\(/.test(d.wert)) aus.push(`R10 filter in ${r.kopf}`);
+    // jeder filter und -webkit-filter ausser none ist rot, ausser dem Schatten an Mias Figur an den zwei benannten Stellen
+    if (/^(-webkit-)?filter$/i.test(d.prop) && d.wert !== 'none' && !istFigurStelle(r, d, datei)) aus.push(`R10 ${d.prop} ${d.wert} in ${r.kopf}`);
     if (d.prop === 'opacity' && !['0', '1'].includes(d.wert)) aus.push(`R10 opacity ${d.wert} in ${r.kopf} (gesperrt wird nie blass gemacht)`);
   }
   return aus;
@@ -301,8 +307,265 @@ function r14Bewegung(css) {
   return bewegt && !hat ? ['R14 Bewegung ohne Block fuer prefers-reduced-motion'] : [];
 }
 
+// ---------- E9d, Runde 2 (Strom A): Ring, Ringwerte, Verschachtelung, Ziele, Lesetext ----------
+// r17Ring (Festlegung 45): jede Deklaration, deren Eigenschaft mit outline beginnt, gehoert dem einen Ring. Die Regel hat genau `outline` und `outline-offset` mit den Werten des Rings,
+// keine weitere outline-Eigenschaft, und JEDER Selektor der Regel hat :focus oder :focus-visible (auch in :has(...); in :not(...) zaehlt es nicht, dort nimmt es den Ring weg).
+const RING = { outline: 'var(--v-fokus-breite) solid var(--v-f-fokus)', versatz: 'var(--v-fokus-abstand)' };
+const ohneNicht = (sel) => {
+  let aus = '';
+  for (let i = 0; i < sel.length; i++) {
+    if (sel.slice(i, i + 5).toLowerCase() === ':not(') {
+      let tiefe = 0;
+      let k = i + 4;
+      for (; k < sel.length; k++) { if (sel[k] === '(') tiefe++; else if (sel[k] === ')' && --tiefe === 0) break; }
+      i = k;
+    } else aus += sel[i];
+  }
+  return aus;
+};
+const hatFokus = (sel) => /:focus(?:-visible)?(?![\w-])/i.test(ohneNicht(sel));
+const gleich = (a, b) => a.replace(/\s+/g, ' ').trim() === b;
+const istRing = (r) => {
+  const o = r.decls.filter((d) => d.prop.toLowerCase().startsWith('outline'));
+  return o.length === 2 && o.filter((d) => d.prop.toLowerCase() === 'outline' && gleich(d.wert, RING.outline)).length === 1 && o.filter((d) => d.prop.toLowerCase() === 'outline-offset' && gleich(d.wert, RING.versatz)).length === 1;
+};
+function r17Ring(css) {
+  const aus = [];
+  for (const r of zerlege(css).regeln) {
+    const o = r.decls.filter((d) => d.prop.toLowerCase().startsWith('outline'));
+    if (!o.length) continue;
+    if (!istRing(r)) aus.push(`R17 outline ausser dem einen Ring in ${r.kopf}: ${o.map((d) => `${d.prop}: ${d.wert}`).join('; ')}`);
+    else if (!r.selektoren.every(hatFokus)) aus.push(`R17 Ring ohne :focus oder :focus-visible in jedem Selektor von ${r.kopf}`);
+  }
+  return aus;
+}
+// r17RingDa: die Einstiegsdatei hat ausserhalb jeder @media-Lage die Regel `:focus-visible` (allein) mit dem Ring, damit jedes Bedienelement ihn bekommt
+function r17RingDa(css) {
+  const da = zerlege(css).regeln.some((r) => !r.media && r.selektoren.length === 1 && r.selektoren[0] === ':focus-visible' && istRing(r));
+  return da ? [] : ['R17 :focus-visible { Ring } fehlt (allein, ausserhalb von @media)'];
+}
+// r18Ringwerte: der Ring wird nur gelesen, nie in Seiten-CSS neu gesetzt
+function r18Ringwerte(css) {
+  const aus = [];
+  for (const r of zerlege(css).regeln) for (const d of r.decls) if (/^--v-(f-fokus$|fokus)/.test(d.prop)) aus.push(`R18 ${d.prop} gesetzt in ${r.kopf}`);
+  return aus;
+}
+// r20Verschachtelt: kein CSS-Nesting und keine @-Regel, die der Zerleger nicht liest (alles ausser @media, @keyframes, @import), sonst sehen r17 und r19 den Inhalt nicht
+function r20Verschachtelt(css) {
+  const aus = [];
+  for (const r of zerlege(css).regeln) {
+    if (r.atRegel) aus.push(`R20 @-Regel ausser @media, @keyframes, @import: ${r.kopf.slice(0, 60)}`);
+    else if (r.verschachtelt) aus.push(`R20 verschachtelte Regel in ${r.kopf}`);
+  }
+  return aus;
+}
+// r21Lesetext (Festlegung 46): g-12 nur fuer das, was in der benannten Liste steht. Heute ein Eintrag: `.hilfe-rund`, der Hilfe-Knopf, ein `a` mit dem einen Zeichen "?" (ordnung.ts, neu('a', 'hilfe-rund', '?')): ein Kuerzel, kein Lesetext.
+export const G12_LISTE = new Set(['.hilfe-rund']);
+function r21Lesetext(css) {
+  const aus = [];
+  for (const r of zerlege(css).regeln) for (const d of r.decls) {
+    if (/--v-g-12(?![\w-])/.test(d.wert) && !r.selektoren.every((s) => G12_LISTE.has(s))) aus.push(`R21 g-12 ausser fuer ${[...G12_LISTE].join(', ')} in ${r.kopf}: ${d.prop}: ${d.wert}`);
+  }
+  return aus;
+}
+
+// r19Ziele (entspricht R9 von Strom B, ueber alle Dateien, weil eine Variable der Seite in einer anderen Datei gesetzt sein kann): an einem bedienbaren Element sind Mass-Eigenschaften unter --v-ziel rot.
+const ZIEL_PROPS = /^(height|min-height|min-width|width|block-size|inline-size|min-block-size|min-inline-size)$/;
+const MASS_NAME = /^--v-(ab|luft|ikon|zeichen|regler|schalter)/;
+// Abzug, Teilung, Faktor unter 1, jede negative Zahl, jedes Minus vor einer Variable oder Klammer: alles, was ein Ziel verkleinern kann (auf dem Wert ohne var())
+const KLEINER = /\/|\s-\s|(?<![\w.)-])-\s*(?:\d|\.\d|VAR|\()|\*\s*(?:0?\.\d+(?![\d.])|0(?![\d.]))/;
+// Elemente und Rollen wie bei Strom B; dazu die benannte Liste der Klassen und Auswahlen dieser Seite (am Quelltext belegt, siehe Test "r19Ziele: die benannte Liste"):
+// .hilfe-rund und .hilfe-link (a), .weiter, .pack-wahl-knopf (Teil des Dateiwahl-Knopfs), .kauf-knopf (a), .preset-box (Karte der Auswahl), .preset-schau und .v-bk-schau (Knopf Schau), .v-bk-knopf (Baustein-Knopf), .v-reiter (Reiter)
+export const BEDIENBAR_KLASSEN = new Set(['hilfe-rund', 'hilfe-link', 'weiter', 'pack-wahl-knopf', 'kauf-knopf', 'preset-box', 'preset-schau', 'v-bk-knopf', 'v-bk-schau', 'v-reiter']);
+// ganze Auswahlen, bei denen das letzte Glied ein span oder label ist: .wort-chip span (Chip), .wahl.stufen span (Stufe), .zeit-tage label (Wochentag)
+export const BEDIENBAR_AUSWAHLEN = new Set(['.wort-chip span', '.wahl.stufen span', '.zeit-tage label']);
+const BEDIENBAR_ELEMENT = /^(button|input|select|textarea|a|summary)(?![\w-])/i;
+const BEDIENBAR_V = /\.v-(knopf|schalter-knopf|auswahl-feld|regler-eingabe|feld-eingabe|wahl-karte|stufe|chip|auf-kopf|frage)(?![\w-])/;
+const ohnePseudo = (sel) => sel.replace(/\[[^\]]*\]/g, '').replace(/::?[a-zA-Z-]+(\([^)]*\))?/g, '');
+const letztesGlied = (sel) => sel.split(/[\s>+~]+/).filter(Boolean).pop() ?? '';
+const ohneKomm = (t) => t.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/(\s)\/\/\s.*$/gm, '$1');
+// Kennungen bedienbarer Elemente aus index.html (button, a, input, select, textarea, summary, Rollen) und aus den .ts-Dateien der Seite (baueKnopf, createElement, haengeSchalter, knopf, .id =)
+export function kennungenAusHtml(html) {
+  const ids = new Set();
+  for (const m of ohneKomm(html).matchAll(/<([a-zA-Z][\w-]*)\b([^>]*)>/g)) {
+    const id = m[2].match(/\sid="([^"]+)"/)?.[1];
+    if (id && (/^(button|a|input|select|textarea|summary)$/i.test(m[1]) || /\srole="(switch|radio|button|tab|checkbox|menuitem)"/.test(m[2]))) ids.add(id);
+  }
+  return ids;
+}
+export function kennungenAusTs(ts) {
+  const text = ohneKomm(ts);
+  const ids = new Set();
+  for (const m of text.matchAll(/haengeSchalter\(\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
+  for (const m of text.matchAll(/\b(?:knopf|linkKnopf)\(\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
+  for (const m of text.matchAll(/\b\w+\.(?:knopf|auswahl)\.id\s*=\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
+  // e('button' | 'a' | 'input' | 'select' | 'summary' | 'textarea', { id: '...' }) und createElement('button'|'a'|...) mit anschliessendem x.id = '...'
+  for (const m of text.matchAll(/\b(?:e|neu|knoten|el)\(\s*['"](?:button|a|input|select|summary|textarea)['"]\s*,[^)]*?\bid:\s*['"]([^'"]+)['"]/g)) ids.add(m[1]);
+  const knoepfe = [...text.matchAll(/const\s+(\w+)\s*=\s*(?:baueKnopf\(|(?:document\.)?createElement\(\s*['"](?:button|a|input|select|summary|textarea)['"]\s*\))/g)].map((m) => m[1]);
+  for (const n of knoepfe) for (const m of text.matchAll(new RegExp(`\\b${n}\\.(?:wurzel\\.)?id\\s*=\\s*['"]([^'"]+)['"]`, 'g'))) ids.add(m[1]);
+  return ids;
+}
+const SEITEN_TS = readdirSync(new URL(OPTIONEN, wurzel)).filter((n) => n.endsWith('.ts')).map((n) => lies(OPTIONEN + n));
+export const BEDIENBAR_IDS = new Set([...kennungenAusHtml(lies(`${OPTIONEN}index.html`)), ...SEITEN_TS.flatMap((t) => [...kennungenAusTs(t)])]);
+// :is(...) und :where(...) zaehlen mit (jede Alternative ist ein Kandidat), :not(...) faellt weg
+function erweitere(sel) {
+  const s = ohneNicht(sel);
+  const m = /:(?:is|where)\(/i.exec(s);
+  if (!m) return [s];
+  let tiefe = 0;
+  let k = m.index + m[0].length - 1;
+  for (; k < s.length; k++) { if (s[k] === '(') tiefe++; else if (s[k] === ')' && --tiefe === 0) break; }
+  const innen = s.slice(m.index + m[0].length, k);
+  const teile = [];
+  let t = 0;
+  let a = 0;
+  for (let i = 0; i < innen.length; i++) {
+    if (innen[i] === '(') t++;
+    else if (innen[i] === ')') t--;
+    else if (innen[i] === ',' && t === 0) { teile.push(innen.slice(a, i)); a = i + 1; }
+  }
+  teile.push(innen.slice(a));
+  return teile.flatMap((te) => erweitere(s.slice(0, m.index) + te.trim() + s.slice(k + 1)));
+}
+// Glieder einer Auswahl als Mengen einfacher Selektoren (Klassen, Kennungen, Elementnamen klein), ohne Attribute und Pseudos
+const gliederMengen = (sel) => ohnePseudo(sel).split(/\s*[>+~]\s*|\s+/).filter(Boolean).map((g) => (g.match(/[.#]?[A-Za-z_][\w-]*/g) ?? []).map((x) => (/^[.#]/.test(x) ? x : x.toLowerCase())));
+// Das Muster steht am ENDE der Auswahl: die letzten Glieder enthalten die Klassen und Elemente der Glieder des Musters (beliebiger Vorfahr, beliebiger Kombinator)
+const endetMit = (sel, muster) => {
+  const g = gliederMengen(sel);
+  const m = gliederMengen(muster);
+  if (g.length < m.length) return false;
+  return m.every((teil, i) => teil.every((x) => g[g.length - m.length + i].includes(x)));
+};
+function bedienbarEinzel(sel, ids) {
+  const letzt = letztesGlied(sel);
+  if (/::file-selector-button/i.test(letzt)) return true;
+  // ein dekoratives Pseudoelement (::before, ::after, ::marker) eines Bedienelements ist nicht das Ziel, das Ziel ist das Element selbst (zum Beispiel der Pfeil in summary::after)
+  if (/::(before|after|marker|placeholder|selection|first-line|first-letter)(?![\w-])/i.test(letzt)) return false;
+  if (/\[role=['"]?(switch|radio|button|tab|checkbox|menuitem)/i.test(letzt)) return true;
+  const grund = ohnePseudo(letzt);
+  if (BEDIENBAR_ELEMENT.test(grund) || BEDIENBAR_V.test(grund)) return true;
+  if ([...grund.matchAll(/\.([A-Za-z_][\w-]*)/g)].some((m) => BEDIENBAR_KLASSEN.has(m[1]))) return true;
+  if ([...grund.matchAll(/#([A-Za-z_][\w-]*)/g)].some((m) => ids.has(m[1]))) return true;
+  return [...BEDIENBAR_AUSWAHLEN].some((a) => endetMit(sel, a));
+}
+const bedienbar = (sel, ids = BEDIENBAR_IDS) => erweitere(sel).some((k) => bedienbarEinzel(k, ids));
+// Die eine Ausnahme (Festlegung 33 der Nacht, im Browser von einstellungen-ordnung.spec.ts gemessen): der Hilfe-Knopf "?" ist am Rechner mit feinem Zeiger 24 Pixel.
+// Gilt nur in module.css, nur fuer diese Variable und diesen Wert, und nur, wenn dieselbe Datei die Handy-Regel und die Regel fuer groben Zeiger mit --v-ziel hat.
+export const ZIEL_AUSNAHME = { datei: 'entrypoints/options/module.css', selektor: ':root:not([data-handy])', name: '--b-hilfe', wert: 'var(--v-ab-24)', handy: ":root[data-handy='1']", media: '@media (pointer: coarse)' };
+const istAusnahmeStelle = (datei, r, d) => datei === ZIEL_AUSNAHME.datei && !r.media && r.selektoren.length === 1 && normSel(r.selektoren[0]) === normSel(ZIEL_AUSNAHME.selektor) && d.prop === ZIEL_AUSNAHME.name && d.wert === ZIEL_AUSNAHME.wert;
+function ausnahmeBedingungen(z) {
+  const setzt = (r) => r.decls.some((d) => d.prop === ZIEL_AUSNAHME.name && d.wert === 'var(--v-ziel)');
+  const handy = z.regeln.some((r) => !r.media && r.selektoren.length === 1 && normSel(r.selektoren[0]) === normSel(ZIEL_AUSNAHME.handy) && setzt(r));
+  const grob = z.regeln.some((r) => r.media && normMedia(r.media) === normMedia(ZIEL_AUSNAHME.media) && r.selektoren.length === 1 && normSel(r.selektoren[0]) === normSel(ZIEL_AUSNAHME.selektor) && setzt(r));
+  return { handy, grob };
+}
+// Werte vor dem Pruefen vereinheitlichen: klein, kein Leerraum nach var( (var(  --x ) wird var(--x))
+const normWert = (w) => w.toLowerCase().replace(/var\(\s+/g, 'var(').replace(/\s+\)/g, ')');
+// Alle var(...)-Stellen eines normierten Werts mit Name und Lage des Rueckfalls
+function varStellen(w) {
+  const aus = [];
+  let i = 0;
+  while ((i = w.indexOf('var(', i)) >= 0) {
+    if (/[\w-]/.test(w[i - 1] ?? ' ')) { i += 4; continue; }
+    let tiefe = 0;
+    let komma = -1;
+    let k = i + 3;
+    for (; k < w.length; k++) {
+      const z = w[k];
+      if (z === '(') tiefe++;
+      else if (z === ')' && --tiefe === 0) break;
+      else if (z === ',' && tiefe === 1 && komma < 0) komma = k;
+    }
+    aus.push({ name: w.slice(i + 4, komma >= 0 ? komma : k).trim(), start: i, komma });
+    i += 4;
+  }
+  return aus.map((o, _, alle) => ({ ...o, rueckfall: alle.some((p) => p.komma >= 0 && o.start > p.komma && o.start < w.length && p !== o && o.start > p.start && istInnen(w, p, o)) }));
+}
+// o liegt im Rueckfall von p: zwischen dem Komma von p und der schliessenden Klammer von p
+function istInnen(w, p, o) {
+  let tiefe = 0;
+  for (let k = p.start + 3; k < w.length; k++) {
+    if (w[k] === '(') tiefe++;
+    else if (w[k] === ')' && --tiefe === 0) return o.start < k && o.start > p.komma;
+  }
+  return false;
+}
+function pruefeZiele(texte, ids = BEDIENBAR_IDS) {
+  const aus = new Set();
+  let geprueft = 0;
+  const zerlegt = new Map([...texte].map(([datei, css]) => [datei, zerlege(css)]));
+  // alle Stellen, die irgendeine Variable der Seite setzen: jede in den Dateien gesetzte Variable ist eine eigene, auch mit dem Praefix --v-
+  const vars = new Map();
+  for (const [datei, z] of zerlegt) for (const r of z.regeln) for (const d of r.decls) if (d.prop.startsWith('--')) vars.set(d.prop.toLowerCase(), [...(vars.get(d.prop.toLowerCase()) ?? []), { datei, r, d }]);
+  const eigene = (n) => vars.has(n) || !n.startsWith('--v-');
+  const zielBezug = (w, besucht = new Set()) => {
+    for (const o of varStellen(w)) {
+      if (o.rueckfall) continue;
+      if (o.name.startsWith('--v-ziel')) return true;
+      if (!eigene(o.name) || besucht.has(o.name)) continue;
+      besucht.add(o.name);
+      if ((vars.get(o.name) ?? []).some((s) => zielBezug(normWert(s.d.wert), besucht))) return true;
+    }
+    return false;
+  };
+  const pruefeWert = (wert, ort) => {
+    const w = normWert(wert);
+    const st = varStellen(w);
+    const bezug = zielBezug(w);
+    // ein kleines Mass ist rot, auch wenn --v-ziel nur im Rueckfall steht; ein kleines Mass im Rueckfall ist immer rot
+    if (st.some((o) => MASS_NAME.test(o.name) && (o.rueckfall || !bezug))) aus.add(`R19 Mass unter --v-ziel: ${ort}`);
+    // eine Variable, die kein Teil der Seite setzt (nur der Code), liefert kein bewertbares Ziel
+    if (!bezug && st.some((o) => !o.rueckfall && eigene(o.name) && !vars.has(o.name))) aus.add(`R19 Zielmass nicht bewertbar (Variable ohne Setzung in den Dateien der Seite): ${ort}`);
+    if (bezug && /(?<![\w-])calc\(/.test(w) && KLEINER.test(ohneVar(w))) aus.add(`R19 Ziel kleiner gerechnet: ${ort}`);
+    if (bezug && /(?<![\w-])(min|clamp)\(/.test(w)) aus.add(`R19 Ziel mit min() oder clamp() verkleinerbar: ${ort}`);
+  };
+  // jede Stelle, die eine benutzte eigene Variable setzt, zaehlt wie das Mass selbst (auch ueber Ketten); die Ausnahme gilt nur, wenn die Variable allein an .hilfe-rund gelesen wird
+  const pruefeVariablen = (wert, ort, besucht, sels) => {
+    for (const o of varStellen(normWert(wert))) {
+      if (!eigene(o.name) || besucht.has(o.name)) continue;
+      besucht.add(o.name);
+      for (const s of vars.get(o.name) ?? []) {
+        if (istAusnahmeStelle(s.datei, s.r, s.d) && sels.every((x) => normSel(x) === '.hilfe-rund')) continue;
+        pruefeWert(s.d.wert, `${s.d.prop}: ${s.d.wert} in ${s.datei} ${s.r.kopf} (benutzt ueber ${ort})`);
+        pruefeVariablen(s.d.wert, ort, besucht, sels);
+      }
+    }
+  };
+  for (const [datei, z] of zerlegt) {
+    const { handy, grob } = ausnahmeBedingungen(z);
+    for (const r of z.regeln) {
+      for (const d of r.decls) if (istAusnahmeStelle(datei, r, d)) {
+        if (!handy) aus.add(`R19 Ausnahme ${ZIEL_AUSNAHME.name} ohne Handy-Regel ${ZIEL_AUSNAHME.handy} mit ${ZIEL_AUSNAHME.name}: var(--v-ziel) in ${datei}`);
+        if (!grob) aus.add(`R19 Ausnahme ${ZIEL_AUSNAHME.name} ohne ${ZIEL_AUSNAHME.media} mit ${ZIEL_AUSNAHME.selektor} und var(--v-ziel) in ${datei}`);
+      }
+      if (!r.selektoren.some((s) => bedienbar(s, ids))) continue;
+      for (const d of r.decls) {
+        if (!ZIEL_PROPS.test(d.prop.toLowerCase())) continue;
+        geprueft++;
+        const ort = `${d.prop}: ${d.wert} an Bedienbarem in ${datei} ${r.kopf}`;
+        pruefeWert(d.wert, ort);
+        pruefeVariablen(d.wert, ort, new Set(), r.selektoren);
+      }
+    }
+  }
+  return { aus: [...aus], geprueft };
+}
+const r19Ziele = (texte, ids) => pruefeZiele(texte, ids).aus;
+// Damit die Liste nicht still veraltet: jede Regel mit cursor: pointer muss von bedienbar() erkannt werden (jeder Selektor), sonst "unbekanntes Bedienelement".
+// Eigene Regel und nicht Teil von r19Ziele, weil die gute Probe GUT eine Klasse .b mit cursor: pointer hat.
+function r19Erkennung(texte, ids = BEDIENBAR_IDS) {
+  const aus = [];
+  let zahl = 0;
+  for (const [datei, css] of texte) for (const r of zerlege(css).regeln) {
+    if (!r.decls.some((d) => d.prop.toLowerCase() === 'cursor' && /^pointer\b/i.test(d.wert))) continue;
+    zahl++;
+    for (const s of r.selektoren) if (!bedienbar(s, ids)) aus.push(`R19 unbekanntes Bedienelement mit cursor: pointer: ${s} in ${datei}`);
+  }
+  return { aus, zahl };
+}
+
 // Regeln je Datei
-const JE_DATEI = { r1Farbe, r2Verlauf, r3Laenge, r4Zeit, r5AlteNamen, r8Ecken, r9Schalter, r10Linie, r11HiddenRein, r12Akzent, r13Schrift, r14Bewegung };
+const JE_DATEI = { r1Farbe, r2Verlauf, r3Laenge, r4Zeit, r5AlteNamen, r8Ecken, r9Schalter, r10Linie, r11HiddenRein, r12Akzent, r13Schrift, r14Bewegung, r17Ring, r18Ringwerte, r20Verschachtelt, r21Lesetext };
 // Regel ueber alle Dateien: kein Selektor zweimal in derselben Lage
 // Schreibweise vereinheitlichen, damit dieselbe Auswahl in zwei Schreibweisen als Doppel zaehlt: Leerraum um > + ~ und Komma, Klammerinneres, Gross/Klein bei Elementnamen und Pseudonamen,
 // Attribute ([a = 'b'] gleich [a="b"]). Klassen, IDs und Attributwerte bleiben Gross/Klein-genau, denn .A und .a sind verschiedene Klassen.
@@ -345,7 +608,7 @@ test('Es gibt CSS-Dateien der Seite und presets-rose.css, style.css gibt es nich
 for (const [name, f] of Object.entries(JE_DATEI)) {
   test(`${name}: keine Datei verstoesst`, () => {
     const alle = [];
-    for (const [datei, css] of TEXTE) for (const v of f(css)) alle.push(`${datei}: ${v}`);
+    for (const [datei, css] of TEXTE) for (const v of f(css, datei)) alle.push(`${datei}: ${v}`);
     assert.deepEqual(alle, []);
   });
 }
@@ -405,11 +668,15 @@ const GEGEN = {
   r5AlteNamen: ['.a { color: var(--v-rosa-700); }', '.a { color: var(--v-lav-500); }', '.a { padding: var(--v-a-3); }', '.a { min-height: var(--v-fingerziel); }', '.a { border-radius: var(--v-r-m); }', '.a { box-shadow: var(--v-schatten); }', '.a { background: var(--v-verlauf-akzent); }', '.a { font-family: "VEIL Rounded"; }', '.a { font-family: "VEIL Text"; }', '.a { color: var(--grund); }', '.a { color: var(--karte); }', '.a { color: var(--akzent); }', '.a { color: var(--leise); }'],
   r8Ecken: ['.a { border-radius: 12px; }', '.a { border-radius: 50%; }', '.a { border-radius: var(--v-ecke-pille); }', '.a { border-radius: var(--v-ab-8); }'],
   r9Schalter: ['label.schalter { display: flex; }', '.schalter input { opacity: 0; }', '.schalter .regler { width: 1px; }', '.regler::after { content: ""; }'],
-  r10Linie: ['.a { box-shadow: 0 1px var(--v-ab-4) var(--v-f-linie); }', '.a { filter: blur(var(--v-ab-4)); }', '.a { opacity: 0.5; }', '.a { text-shadow: var(--v-ab-4) var(--v-ab-4) var(--v-f-text); }'],
+  r10Linie: ['.a { box-shadow: 0 1px var(--v-ab-4) var(--v-f-linie); }', '.a { filter: blur(var(--v-ab-4)); }', '.a { opacity: 0.5; }', '.a { text-shadow: var(--v-ab-4) var(--v-ab-4) var(--v-f-text); }', '.a { filter: var(--v-schatten-figur); }', '.a { filter: var(--v-schatten-vorschau); }', '.a { filter: var(--x, drop-shadow(0 0 var(--v-ab-4) var(--v-f-text))); }', '.a { filter: grayscale(1); }', '.a { FILTER: grayscale(1); }', '.a { -webkit-filter: var(--v-schatten-figur); }', '.a { -webkit-filter: grayscale(1); }', '.a { box-shadow: var(--v-schatten-vorschau); }'],
   r11HiddenRein: ['[hidden] { display: block !important; }', '[hidden] { display: none; }', '.a { display: flex !important; }', '.a[hidden] { display: grid !important; }', '@media (max-width: 700px) { .a { display: none !important; } .b { display: block !important; } }'],
   r12Akzent: ['.a { background: var(--v-f-puder); color: var(--v-f-akzent); }', '.a { background-color: var(--v-f-blase); color: var(--v-f-akzent); }'],
   r13Schrift: ['.a { font: 700 14px/1.2 sans-serif; }', '.a { font-size: 14px; }', '.a { line-height: 1.5; }', '.a { font-weight: 700; }', '.a { font-family: system-ui; }'],
   r14Bewegung: ['.a { transition: color var(--v-dauer) var(--v-kurve); }', '@keyframes x { from { opacity: 0; } to { opacity: 1; } }'],
+  r17Ring: ['.a { outline: none; }', '.a:focus-visible { outline: none; }', '.a { outline: 0; }', '.a:focus-visible { outline: 0; outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline: 3px solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-akzent); outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline: var(--v-fokus-breite) dashed var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline-offset: var(--v-ab-4); }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-ab-4); }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: 0; }', '.a { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:hover { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible, .b { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a, .b:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:not(:focus-visible) { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:focus-within { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); outline-color: var(--v-f-akzent); }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); outline-width: 4px; }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); outline-style: dotted; }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); outline: none; }', '.a:focus-visible { OUTLINE: none; }', '.a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus) !important; outline-offset: var(--v-fokus-abstand); }', '.a:focus-visible { outline-color: transparent; }', '@media (max-width: 700px) { .a { outline: none; } }', '.a:focus-visible { outline: calc(var(--v-fokus-breite) / 2) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }'],
+  r18Ringwerte: ['.a { --v-f-fokus: var(--v-f-akzent); }', ':root { --v-fokus-breite: var(--v-ab-4); }', ':root { --v-fokus-abstand: 0; }', '.a { --v-fokus-neu: var(--v-ab-4); }', '@media (max-width: 700px) { :root { --v-f-fokus: var(--v-f-text); } }', '.a { --v-fokusring: 1; }'],
+  r20Verschachtelt: ['.a { & ~ * { outline: none; } }', '.a { .b { color: var(--v-f-text); } }', '.a { &:hover { color: var(--v-f-text); } }', '.a { @media (max-width: 700px) { margin: 0; } }', '@supports (display: grid) { .a { outline: none; } }', '@layer basis { .a { margin: 0; } }', '@scope (.a) { .b { margin: 0; } }', '@container (min-width: 20em) { .a { margin: 0; } }', '@font-face { font-family: x; }', '@page { margin: 0; }', '@media (max-width: 700px) { .a { .b { margin: 0; } } }', '@layer a, b; .x { margin: 0; }'],
+  r21Lesetext: ['.a { font-size: var(--v-g-12); }', 'p { font-size: var(--v-g-12); }', '.hinweis { font-size: var(--v-g-12); }', '.hilfe-rund, .hinweis { font-size: var(--v-g-12); }', '.hinweis, .hilfe-rund { font-size: var(--v-g-12); }', '.hilfe-rund.x { font-size: var(--v-g-12); }', '.hilfe-rund p { font-size: var(--v-g-12); }', '@media (max-width: 700px) { p { font-size: var(--v-g-12); } }', '.a { --b-klein: var(--v-g-12); }', '.a { font-size: var(--v-g-12) !important; }'],
 };
 for (const [name, f] of Object.entries(JE_DATEI)) {
   test(`Gegenprobe ${name}: gute Probe geht durch, jede schlechte wird gefunden`, () => {
@@ -537,4 +804,301 @@ test('Gegenprobe r11HiddenRein und r11Hidden: Zweck von hidden, saubere Faelle g
   // die Regel muss ausserhalb jeder @media-Lage stehen
   assert.ok(r11Hidden('@media (max-width: 700px) { [hidden] { display: none !important; } }').length > 0);
   assert.deepEqual(r11Hidden('.a { margin: 0; }\n[hidden] { display: none !important; }'), []);
+});
+
+// ---------- E9d, Runde 2 (Strom A): echte Dateien und Gegenproben der neuen Regeln r17 bis r21 und der Erweiterung von r10Linie ----------
+const SEITE = 'entrypoints/options/seite.css';
+const MODUL = 'entrypoints/options/module.css';
+test('r17RingDa: seite.css (die Einstiegsdatei) setzt den Ring fuer :focus-visible', () => {
+  assert.deepEqual(r17RingDa(TEXTE.get(SEITE)), []);
+});
+test('r17Ring: die Seite setzt den Ring an genau diesen neun Stellen, jede mit beiden Deklarationen und Fokus im Selektor', () => {
+  const stellen = [];
+  for (const [datei, css] of TEXTE) for (const r of zerlege(css).regeln) if (r.decls.some((d) => d.prop.toLowerCase().startsWith('outline'))) stellen.push(`${datei} ${r.kopf}`);
+  assert.equal(stellen.length, 9, stellen.join('\n'));
+});
+test('r19Ziele: die Dateien der Seite halten die Ziele (Hilfe-Knopf mit der einen Ausnahme)', () => {
+  const { aus, geprueft } = pruefeZiele(TEXTE);
+  assert.deepEqual(aus, []);
+  assert.ok(geprueft >= 35, `nur ${geprueft} Mass-Deklarationen an Bedienbarem geprueft: die Erkennung ist zu eng`);
+});
+test('r19Erkennung: jede Regel mit cursor: pointer wird von bedienbar erkannt', () => {
+  const { aus, zahl } = r19Erkennung(TEXTE);
+  assert.deepEqual(aus, []);
+  assert.ok(zahl >= 15, `nur ${zahl} Regeln mit cursor: pointer gefunden`);
+});
+test('r19Ziele: die benannte Liste ist am Quelltext belegt, jede Klasse steht in den CSS-Dateien der Seite (auch v-reiter in reiter.css, preset-box in presets-rose.css, hilfe-link in seite.css) und als Bedienelement im Quelltext', () => {
+  const belege = {
+    'hilfe-rund': [`${OPTIONEN}ordnung.ts`, /neu\('a', 'hilfe-rund', '\?'\)/],
+    'hilfe-link': [`${OPTIONEN}index.html`, /<a id="hilfe-link" class="hilfe-link/],
+    weiter: [`${OPTIONEN}uebersicht.ts`, /neu\('button', 'weiter'\)/],
+    'pack-wahl-knopf': [`${OPTIONEN}pack-karte.ts`, /e\('span', \{ klasse: 'pack-wahl-knopf'/],
+    'kauf-knopf': [`${OPTIONEN}pack-karte.ts`, /e\('a', \{ id, klasse: 'kauf-knopf'/],
+    'preset-box': ['src/oberflaeche/presets-ansicht.ts', /neu\('span', 'preset-box'\)/],
+    'preset-schau': ['src/oberflaeche/presets-ansicht.ts', /neu\('button', 'preset-schau'\)/],
+    'v-bk-knopf': ['src/oberflaeche/baukasten-ansicht.ts', /knopf\('v-bk-knopf'/],
+    'v-bk-schau': ['src/oberflaeche/baukasten-ansicht.ts', /knopf\('v-bk-schau'/],
+    'v-reiter': ['src/oberflaeche/bausteine/rose.ts', /knopf\('v-reiter'\)/],
+  };
+  assert.deepEqual([...BEDIENBAR_KLASSEN].sort(), Object.keys(belege).sort());
+  const alleCss = [...TEXTE.values()].join('\n');
+  for (const [k, [datei, muster]] of Object.entries(belege)) {
+    assert.match(lies(datei), muster, `${k} steht nicht mehr in ${datei}`);
+    assert.ok(new RegExp(`\\.${k}(?![\\w-])`).test(alleCss), `${k} steht in keinem CSS der Seite`);
+  }
+  const auswahl = { '.wort-chip span': [`${OPTIONEN}grund.ts`, /li\.className = 'wort-chip'/], '.wahl.stufen span': [`${OPTIONEN}pack-einrichten.ts`, /wahl\.className = 'wahl stufen'/], '.zeit-tage label': [`${OPTIONEN}kontrolle.ts`, /tage\.className = 'zeit-tage'/] };
+  assert.deepEqual([...BEDIENBAR_AUSWAHLEN].sort(), Object.keys(auswahl).sort());
+  for (const [sel, [datei, muster]] of Object.entries(auswahl)) assert.match(lies(datei), muster, `${sel} steht nicht mehr in ${datei}`);
+  // die Kennungen aus index.html und den .ts-Dateien der Seite werden gefunden (Mindestzahl), darunter die bekannten Bedienelemente
+  assert.ok(BEDIENBAR_IDS.size >= 40, `nur ${BEDIENBAR_IDS.size} Kennungen bedienbarer Elemente`);
+  for (const id of ['hilfe-link', 'datei']) assert.ok(BEDIENBAR_IDS.has(id), `Kennung ${id} fehlt`);
+});
+test('r21Lesetext: die Liste hat genau einen Eintrag und das Kuerzel "?" steht im Quelltext', () => {
+  assert.deepEqual([...G12_LISTE], ['.hilfe-rund']);
+  assert.match(lies(`${OPTIONEN}ordnung.ts`), /neu\('a', 'hilfe-rund', '\?'\)/);
+  // die Liste greift am echten CSS: .hilfe-rund hat g-12, sonst nirgends
+  const mit = [];
+  for (const [datei, css] of TEXTE) for (const r of zerlege(css).regeln) if (r.decls.some((d) => /--v-g-12(?![\w-])/.test(d.wert))) mit.push(`${datei} ${r.kopf}`);
+  assert.deepEqual(mit, [`${MODUL} .hilfe-rund`]);
+});
+test('r10Linie: die zwei Stellen der Figur gibt es, sind die Ausnahme und die einzigen mit filter ausser none', () => {
+  assert.ok(TOKEN_NAMEN.has('--v-schatten-figur'));
+  const filter = [];
+  for (const [datei, css] of TEXTE) for (const r of zerlege(css).regeln) for (const d of r.decls) if (/^(-webkit-)?filter$/i.test(d.prop) && d.wert !== 'none') filter.push(`${datei} ${r.selektoren.join(',')} ${d.wert}`);
+  assert.deepEqual(filter.sort(), [`${MODUL} .chibi ${FIGUR_SCHATTEN.wert}`, `${SEITE} .mia img ${FIGUR_SCHATTEN.wert}`].sort());
+  // .mia img: das Bild img.mia-bild in den Mia-Bereichen; .chibi: das Bild img.chibi der Begruessung, gefuellt mit Mias Chibi
+  assert.match(lies(`${OPTIONEN}index.html`), /<div class="mia [^"]*"[^>]*>[\s\S]*?<img class="mia-bild"/);
+  assert.match(lies(`${OPTIONEN}pack-karte.ts`), /e\('img', \{ id: 'begruessung-chibi', klasse: 'chibi'/);
+  assert.match(lies(`${OPTIONEN}main.ts`), /zeigeChibi\(/);
+  for (const [datei, css] of TEXTE) assert.deepEqual(r10Linie(css, datei), [], datei);
+});
+
+// gute Faelle, die jede neue Regel durchlaesst (GUT bleibt unveraendert; diese Probe kommt dazu)
+const GUT_NEU = `:focus-visible { ${'outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand);'} }
+.a:has(input:focus-visible) .b { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); border-radius: var(--v-ecke-steuer); }
+#x h2:focus, .t:focus { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+@media (max-width: 700px) { .c:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); } }
+.d:not(:focus-visible) { outline-offset: 0; }
+.hilfe-rund { font-size: var(--v-g-12); }
+.e { font-size: var(--v-g-14); filter: none; box-shadow: none; }
+@keyframes k { from { opacity: 0; } to { opacity: 1; } }
+.f { color: var(--v-f-fokus); border-width: var(--v-fokus-breite); }`;
+test('Gegenprobe neue Regeln: GUT und GUT_NEU gehen durch jede neue Regel und durch r10Linie', () => {
+  // :not(:focus-visible) zaehlt nicht als Fokus, also ist ".d:not(:focus-visible) { outline-offset: 0 }" hier nur gut fuer r18, r20, r21 und r10Linie; fuer r17Ring steht sie in der schlechten Liste
+  const gut = GUT_NEU.replace(/\.d:not\(:focus-visible\) \{ outline-offset: 0; \}\n/, '');
+  for (const [name, f] of Object.entries({ r17Ring, r18Ringwerte, r20Verschachtelt, r21Lesetext, r10Linie })) {
+    for (const text of [GUT, gut]) assert.deepEqual(f(text, 'entrypoints/options/x.css'), [], name);
+  }
+  assert.deepEqual(r17RingDa(gut), []);
+  assert.deepEqual(r19Ziele(new Map([['entrypoints/options/x.css', GUT]])), []);
+  assert.deepEqual(r19Ziele(new Map([['entrypoints/options/x.css', gut]])), []);
+  assert.ok(r17Ring(GUT_NEU).length > 0, ':not(:focus-visible) mit outline-offset allein ist rot');
+});
+test('Gegenprobe r17RingDa: ohne die Regel :focus-visible allein ausserhalb von @media ist rot', () => {
+  const ring = 'outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand);';
+  assert.deepEqual(r17RingDa(`:focus-visible { ${ring} }`), []);
+  assert.deepEqual(r17RingDa(`.a { margin: 0; }\n:focus-visible { ${ring} border-radius: var(--v-ecke-steuer); }`), []);
+  for (const rot of ['.a { margin: 0; }', `.a:focus-visible { ${ring} }`, `:focus-visible, .a { ${ring} }`, `:focus { ${ring} }`, `@media (max-width: 700px) { :focus-visible { ${ring} } }`, ':focus-visible { outline: none; }', `:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); }`, `:focus-visible { outline: 2px solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }`, `:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: 0; }`, `:focus-visible { ${ring} outline-color: red; }`]) {
+    assert.ok(r17RingDa(rot).length > 0, rot);
+  }
+});
+test('Gegenprobe r10Linie: der Schatten an Mias Figur geht nur an den zwei benannten Stellen durch', () => {
+  const figur = (sel, datei, pre = '', post = '') => r10Linie(`${pre}${sel} { filter: var(--v-schatten-figur); }${post}`, datei);
+  assert.deepEqual(figur('.mia img', SEITE), []);
+  assert.deepEqual(figur('.chibi', MODUL), []);
+  assert.deepEqual(r10Linie('.mia img { filter: var(--v-schatten-figur); }\n.x { filter: none; }', SEITE), []);
+  // die zwei Stellen vertauscht, in anderer Datei, an anderem Selektor
+  assert.ok(figur('.chibi', SEITE).length > 0);
+  assert.ok(figur('.mia img', MODUL).length > 0);
+  assert.ok(figur('.mia img', 'entrypoints/options/pack.css').length > 0);
+  assert.ok(figur('.chibi', 'src/oberflaeche/design/presets-rose.css').length > 0);
+  assert.ok(figur('.mia', SEITE).length > 0);
+  assert.ok(figur('.a', SEITE).length > 0);
+  assert.ok(figur('.mia img', null).length > 0);
+  assert.ok(figur('.mia img', undefined).length > 0);
+  // in @media
+  assert.ok(r10Linie('@media (max-width: 700px) { .mia img { filter: var(--v-schatten-figur); } }', SEITE).length > 0);
+  assert.ok(r10Linie('@media (prefers-reduced-motion: reduce) { .chibi { filter: var(--v-schatten-figur); } }', MODUL).length > 0);
+  // in einer Regel mit zweitem Selektor, auch mit dem Selektor der Ausnahme als zweitem
+  assert.ok(r10Linie('.mia img, .a { filter: var(--v-schatten-figur); }', SEITE).length > 0);
+  assert.ok(r10Linie('.a, .chibi { filter: var(--v-schatten-figur); }', MODUL).length > 0);
+  // anderer Wert, Vorfahre oder Zusatz an derselben Stelle, auch mit Vorsilbe
+  for (const rot of ['filter: var(--v-schatten-vorschau)', 'filter: var(--x, drop-shadow(0 0 var(--v-ab-4) var(--v-f-text)))', 'filter: grayscale(1)', '-webkit-filter: var(--v-schatten-figur)', 'filter: var(--v-schatten-figur) grayscale(1)', 'filter: var(--v-schatten-figur) !important', 'filter: blur(var(--v-ab-4))', 'FILTER: grayscale(1)']) {
+    assert.ok(r10Linie(`.mia img { ${rot}; }`, SEITE).length > 0, rot);
+    assert.ok(r10Linie(`.chibi { ${rot}; }`, MODUL).length > 0, rot);
+  }
+  // none bleibt erlaubt; box-shadow und text-shadow bleiben wie bisher (alles ausser none rot, auch der Schatten der Vorschau)
+  assert.deepEqual(r10Linie('.a { filter: none; }', SEITE), []);
+  assert.ok(r10Linie('.a { box-shadow: var(--v-schatten-vorschau); }', SEITE).length > 0);
+  assert.ok(r10Linie('.mia img { box-shadow: var(--v-schatten-figur); }', SEITE).length > 0);
+  assert.ok(r10Linie('.mia img { text-shadow: var(--v-schatten-figur); }', SEITE).length > 0);
+  // die Ausnahme erlaubt nur die Deklaration filter: die zweite Deklaration derselben Regel bleibt rot
+  assert.ok(r10Linie('.mia img { filter: var(--v-schatten-figur); box-shadow: 0 0 var(--v-ab-4) var(--v-f-text); }', SEITE).length > 0);
+});
+test('Gegenprobe r19Ziele: Masse unter --v-ziel an Bedienbarem, ueber eigene Variablen, mit Abzug, Teilung, Faktor, min()', () => {
+  const z19 = (css, datei = MODUL) => r19Ziele(new Map([[datei, css]]));
+  const alle = ":root:not([data-handy]) { --b-hilfe: var(--v-ab-24); }\n:root[data-handy='1'] { --b-hilfe: var(--v-ziel); }\n@media (pointer: coarse) { :root:not([data-handy]) { --b-hilfe: var(--v-ziel); } }\n.hilfe-rund { width: var(--b-hilfe); height: var(--b-hilfe); }";
+  for (const gut of [
+    'button { min-height: var(--v-ziel); min-width: var(--v-ziel); }', 'button.gross { min-height: var(--v-ziel-haupt); }', 'button { min-height: calc(var(--v-ziel) + var(--v-ab-16)); }', 'button { width: 100%; height: auto; }',
+    '.hilfe-rund { width: var(--b-hilfe); height: var(--b-hilfe); }\n:root { --b-hilfe: var(--v-ziel); }', '.x { width: var(--v-ab-8); height: calc(var(--v-ab-8) / 2); }', 'input { width: var(--v-feld-zahl); }',
+    '.marke img { width: var(--b-zeichen); }\n:root { --b-zeichen: var(--v-ab-32); }', 'button { min-height: var(--b-z); }\n:root { --b-z: var(--v-ziel); }\n@media (max-width: 700px) { :root { --b-z: var(--v-ziel-haupt); } }',
+    'button { min-height: var(--b-a); }\n:root { --b-a: var(--b-b); --b-b: var(--v-ziel); }', alle,
+  ]) assert.deepEqual(z19(gut), [], gut);
+  // die Ausnahme ist wirklich eine: ohne ihre Teile oder an anderer Stelle ist der Hilfe-Knopf rot
+  const ohneHandy = alle.replace(":root[data-handy='1'] { --b-hilfe: var(--v-ziel); }\n", '');
+  const ohneGrob = alle.replace('@media (pointer: coarse) { :root:not([data-handy]) { --b-hilfe: var(--v-ziel); } }\n', '');
+  assert.notEqual(ohneHandy, alle);
+  assert.notEqual(ohneGrob, alle);
+  for (const rot of [
+    ohneHandy, ohneGrob, alle.replace(/:root:not\(\[data-handy\]\) \{ --b-hilfe: var\(--v-ab-24\)/, ':root:not([data-handy]) { --b-hilfe: var(--v-ab-16)'), alle.replace(/^:root:not\(\[data-handy\]\) \{ --b-hilfe: var\(--v-ab-24\); \}/, ':root:not([data-handy]) { --b-andere: var(--v-ab-24); }').replace('var(--b-hilfe)', 'var(--b-andere)'),
+    ":root:not([data-handy]) { --b-hilfe: var(--v-ab-24); }\n.hilfe-rund { width: var(--b-hilfe); }", alle.replace("[data-handy='1'] { --b-hilfe: var(--v-ziel)", "[data-handy='1'] { --b-hilfe: var(--v-ab-24)"),
+    alle.replace('@media (pointer: coarse)', '@media (pointer: fine)'), alle.replace('@media (pointer: coarse) {', '@media (pointer: coarse) { .z { color: var(--v-f-text); }').replace(/:root:not\(\[data-handy\]\) \{ --b-hilfe: var\(--v-ziel\); \} \}/, ':root { --b-hilfe: var(--v-ziel); } }'),
+    `@media (max-width: 700px) { ${alle.split('\n')[0]} }\n${alle.split('\n').slice(1).join('\n')}`,
+  ]) assert.ok(z19(rot).length > 0, rot);
+  // in einer anderen Datei gilt die Ausnahme nicht
+  assert.ok(z19(alle, SEITE).length > 0);
+  // Masse unter dem Ziel, direkt, ueber eigene Variablen (auch in Ketten und in anderen Dateien), mit Abzug, Teilung, Faktor, min()
+  const rot = [
+    '.hilfe-rund { width: var(--v-ab-24); }', '.hilfe-link { min-height: var(--v-ab-32); }', 'button { min-height: var(--v-ab-32); }', 'a.x { height: var(--v-luft-16); }', 'input { width: var(--v-ikon-mass); }', 'select { min-width: var(--v-zeichen-mass); }',
+    'textarea { block-size: var(--v-regler-hoehe); }', 'summary { inline-size: var(--v-schalter-breite); }', 'button { min-block-size: var(--v-ab-16); }', 'button { min-inline-size: var(--v-ab-16); }', 'button { MIN-HEIGHT: var(--v-ab-16); }',
+    'button { min-height: var(--x, var(--v-ab-8)); }', 'button { height: calc(var(--v-ab-8) * 2); }', '.a, button { width: var(--v-ab-8); }', '@media (max-width: 700px) { button { min-height: var(--v-ab-16); } }',
+    ':root { --b-x: var(--v-ab-24); }\n.hilfe-rund { width: var(--b-x); }', ':root { --b-a: var(--b-b); --b-b: var(--v-luft-8); }\nbutton { width: var(--b-a); }', ':root { --b-x: var(--v-ab-24); }\n@media (max-width: 700px) { :root { --b-x: var(--v-ziel); } }\nbutton { width: var(--b-x); }',
+    ':root { --b-x: calc(var(--v-ziel) - var(--v-ab-8)); }\nbutton { min-height: var(--b-x); }', ':root { --b-x: min(var(--v-ziel), 100%); }\nbutton { min-height: var(--b-x); }', 'button { min-height: calc(var(--b-z) / 2); }\n:root { --b-z: var(--v-ziel); }', 'button { min-height: calc(var(--b-z) * 0.5); }\n:root { --b-z: var(--v-ziel); }',
+    'button { min-height: calc(var(--v-ziel) - var(--v-ab-8)); }', 'button { min-height: calc(var(--v-ziel) / 2); }', 'button { min-height: calc(var(--v-ziel) * 0.5); }', 'button { min-height: calc(var(--v-ziel) * .75); }', 'button { min-height: calc(var(--v-ziel) * 0); }', 'button { min-height: calc(var(--v-ziel) * -1); }', 'button { min-height: calc(var(--v-ziel) * 1 / 2); }',
+    'button { min-height: min(var(--v-ziel), 100%); }', 'button { min-height: min(100%, var(--v-ziel)); }', 'button { height: calc(min(var(--v-ziel), 5em) + var(--v-ab-8)); }',
+  ];
+  for (const t of rot) assert.ok(z19(t).length > 0, t);
+  // eine Variable in einer anderen Datei gesetzt zaehlt auch
+  assert.ok(r19Ziele(new Map([[MODUL, 'button { min-height: var(--b-x); }'], [SEITE, ':root { --b-x: var(--v-ab-24); }']])).length > 0);
+  assert.deepEqual(r19Ziele(new Map([[MODUL, 'button { min-height: var(--b-x); }'], [SEITE, ':root { --b-x: var(--v-ziel); }']])), []);
+  // die benannte Liste greift: jede Klasse und jede Auswahl der Liste ist bedienbar, ebenso Kennungen, Rollen und ::file-selector-button
+  for (const k of BEDIENBAR_KLASSEN) assert.ok(z19(`.${k} { min-height: var(--v-ab-16); }`).length > 0, k);
+  for (const k of BEDIENBAR_KLASSEN) assert.ok(z19(`.x .${k}:hover { min-height: var(--v-ab-16); }`).length > 0, k);
+  for (const a of BEDIENBAR_AUSWAHLEN) assert.ok(z19(`${a} { min-height: var(--v-ab-16); }`).length > 0, a);
+  assert.ok(z19('#datei { min-height: var(--v-ab-16); }').length > 0);
+  assert.ok(z19('#datei::file-selector-button { min-height: var(--v-ab-16); }').length > 0);
+  assert.ok(z19("div[role='tab'] { min-height: var(--v-ab-16); }").length > 0);
+  assert.ok(z19("div[role='switch'] { min-height: var(--v-ab-16); }").length > 0);
+  // dekorative Pseudoelemente sind kein Ziel, ::file-selector-button schon
+  assert.deepEqual(z19('summary::after { width: var(--v-ab-8); height: calc(var(--v-ikon-mass-klein) / 2); }'), []);
+  assert.deepEqual(z19('button::before { width: var(--v-ab-8); }'), []);
+  assert.ok(z19('summary { width: var(--v-ab-8); }').length > 0);
+  assert.ok(z19('summary:hover { width: var(--v-ab-8); }').length > 0);
+  assert.deepEqual(z19('#unbekannt-xyz { min-height: var(--v-ab-16); }'), []);
+  assert.deepEqual(z19('.unbekannt { min-height: var(--v-ab-16); }'), []);
+});
+test('Gegenprobe r19Erkennung: eine unbekannte Regel mit cursor: pointer ist rot', () => {
+  const k = (css) => r19Erkennung(new Map([[MODUL, css]])).aus;
+  assert.deepEqual(k('button { cursor: pointer; }'), []);
+  assert.deepEqual(k('.weiter { cursor: pointer; }'), []);
+  assert.deepEqual(k('.wort-chip span { cursor: pointer; }'), []);
+  assert.deepEqual(k('#datei::file-selector-button { cursor: pointer; }'), []);
+  assert.deepEqual(k('.a { cursor: default; }'), []);
+  assert.ok(k('.unbekannt { cursor: pointer; }').length > 0);
+  assert.ok(k('.a, .weiter { cursor: pointer; }').length > 0);
+  assert.ok(k('div { cursor: pointer; }').length > 0);
+  assert.ok(k('@media (max-width: 700px) { .unbekannt { cursor: pointer; } }').length > 0);
+  assert.ok(k('.unbekannt { CURSOR: pointer; }').length > 0);
+  assert.equal(r19Erkennung(new Map([[MODUL, 'button { cursor: pointer; }\n.a { cursor: pointer; }']])).zahl, 2);
+});
+test('Gegenprobe Kennungen: der Leser findet Kennungen bedienbarer Elemente in index.html und im Quelltext', () => {
+  assert.deepEqual([...kennungenAusHtml('<button id="a">x</button><a id="b" href="#">y</a><div id="c"></div><div id="d" role="switch"></div><!-- <button id="e"> --><p id="f"></p>')].sort(), ['a', 'b', 'd']);
+  assert.deepEqual([...kennungenAusTs("const k = document.createElement('button');\nk.id = 'x1';\nhaengeSchalter('x2', 1);\ne('button', { id: 'x3', text: 'a' });\n// e('button', { id: 'x4' });\nconst p = document.createElement('p');\np.id = 'x5';")].sort(), ['x1', 'x2', 'x3']);
+});
+
+test('Gegenprobe r19Ziele Runde 2: Schreibweisen, Rueckfaelle, clamp, negative Faktoren, Elementnamen, :is, Auswahlen am Ende, gesetzte --v-Variablen, Ausnahme nur an .hilfe-rund', () => {
+  const z19 = (css, datei = MODUL) => r19Ziele(new Map([[datei, css]]));
+  // die sechs gemessenen Faelle des Pruefers, an button.klein wie in module.css
+  for (const wert of ['var( --v-ab-16)', 'VAR(--v-ab-16)', 'var(--v-ab-16, var(--v-ziel))', 'clamp(var(--v-ab-16), 50%, var(--v-ziel))', 'calc(var(--v-ziel) + -1 * var(--v-ab-8))', 'MIN(var(--v-ziel), 50%)']) {
+    assert.ok(z19(`button.klein { min-height: ${wert}; }`).length > 0, wert);
+  }
+  for (const wert of [
+    'var(--v-ab-16 )', 'Var(  --V-AB-16  )', 'var(--v-ziel, var(--v-ab-8))', 'var(--x, var(--v-ab-8))', 'var(--v-luft-8, var(--v-ziel))', 'CALC(var(--v-ziel) - var(--v-ab-8))', 'Calc(var(--v-ziel) / 2)', 'CLAMP(0px, var(--v-ziel), 100%)', 'clamp(var(--v-ziel), 1vw, 100%)',
+    'calc(-1 * var(--v-ab-8) + var(--v-ziel))', 'calc(var(--v-ziel) * -1)', 'calc(var(--v-ziel) + -8 * var(--v-ab-4))', 'calc(var(--v-ziel) - -1 * var(--v-ab-8))', 'calc(var(--v-ziel) * -0.5)', 'Min(var(--v-ziel), 100%)', 'calc(var(--v-ziel) * 0.5)',
+  ]) assert.ok(z19(`button { min-height: ${wert}; }`).length > 0, wert);
+  // gute Schreibweisen bleiben gut
+  for (const wert of ['VAR(--V-ZIEL)', 'var( --v-ziel )', 'calc(var(--v-ziel) + var(--v-ab-16))', 'CALC(var(--v-ziel) + var(--v-ab-16))', 'var(--v-ziel-haupt)', 'max(var(--v-ziel), 10%)']) assert.deepEqual(z19(`button { min-height: ${wert}; }`), [], wert);
+  // Elementnamen in jeder Schreibweise und Inhalt von :is und :where, :not zaehlt nicht
+  for (const sel of ['BUTTON.zzz', 'Button', ':is(button).zzz', ':is(.x, A).zzz', ':where(a)', ':is(:where(input)) .y > :is(select, .q)', 'div > :is(button, a)', 'INPUT[type="text"]']) assert.ok(z19(`${sel} { min-height: var(--v-ab-16); }`).length > 0, sel);
+  for (const sel of ['.zzz:not(button)', ':not(button).zzz', 'div:not(:is(button))', ':is(div, p).zzz']) assert.deepEqual(z19(`${sel} { min-height: var(--v-ab-16); }`), [], sel);
+  // die Auswahlen der Liste am Ende, mit beliebigem Vorfahren und Kombinator
+  for (const sel of ['.liste .wort-chip span', '.wort-chip > span', '.liste > .wort-chip > span', '.wort-chip.x span.y', '.wahl.stufen > span', '.a .wahl.stufen span', '.zeit-tage > label', 'fieldset .zeit-tage label:hover']) assert.ok(z19(`${sel} { min-height: var(--v-ab-16); }`).length > 0, sel);
+  for (const sel of ['.wort-chip', '.wort-chip span .x', '.wort-chip p', 'span', '.liste span', '.zeit-tage legend']) assert.deepEqual(z19(`${sel} { min-height: var(--v-ab-16); }`), [], sel);
+  // jede in den Dateien gesetzte Variable ist eine eigene, auch mit dem Praefix --v-
+  assert.ok(z19('button.klein { --v-meins: var(--v-ab-16); min-height: var(--v-meins); }').length > 0);
+  assert.ok(z19(':root { --v-meins: var(--v-luft-8); }\nbutton { min-height: var(--v-meins); }').length > 0);
+  assert.ok(r19Ziele(new Map([[MODUL, 'button { min-height: var(--v-meins); }'], [SEITE, ':root { --v-meins: var(--v-ab-16); }']])).length > 0);
+  assert.deepEqual(z19('button.klein { --v-meins: var(--v-ziel); min-height: var(--v-meins); }'), []);
+  // ein Zielmass nur aus einer Variable, die nur der Code setzt, ist nicht bewertbar
+  assert.ok(z19('button { min-height: var(--kopf-hoehe); }').length > 0);
+  assert.ok(z19('button { min-height: var(--polster-oben, var(--v-ziel)); }').length > 0);
+  assert.ok(z19('button { min-height: calc(var(--kopf-hoehe) + var(--v-ziel)); }').length === 0);
+  assert.match(z19('button { min-height: var(--kopf-hoehe); }')[0], /nicht bewertbar/);
+  assert.deepEqual(z19('button { width: 100%; height: auto; min-width: var(--v-feld-zahl); }'), []);
+  // die Ausnahme --b-hilfe gilt nur, wenn die Variable allein an .hilfe-rund gelesen wird
+  const alle = ":root:not([data-handy]) { --b-hilfe: var(--v-ab-24); }\n:root[data-handy='1'] { --b-hilfe: var(--v-ziel); }\n@media (pointer: coarse) { :root:not([data-handy]) { --b-hilfe: var(--v-ziel); } }\n";
+  assert.deepEqual(z19(`${alle}.hilfe-rund { width: var(--b-hilfe); height: var(--b-hilfe); }`), []);
+  for (const nutzer of ['button { min-height: var(--b-hilfe); }', '.hilfe-rund, .x { width: var(--b-hilfe); }', '.hilfe-rund, button { width: var(--b-hilfe); }', '.hilfe-link { min-width: var(--b-hilfe); }', '.hilfe-rund.x { width: var(--b-hilfe); }', 'button { min-height: calc(var(--b-hilfe) + var(--v-ab-8)); }']) {
+    assert.ok(z19(`${alle}${nutzer}`).length > 0, nutzer);
+  }
+  // die zweite Variable ueber die Ausnahme hinweg: eine Kette aus einer Variablen, die --b-hilfe liest
+  assert.ok(z19(`${alle}:root { --b-x: var(--b-hilfe); }\nbutton { min-height: var(--b-x); }`).length > 0);
+});
+
+// r22 (Runde 3 am 8.12.2026, Regel N7): der Satz fuer die Maus im Bereich Mia Pack (`#ablage-text`) ist in pack.css in genau EINER Medienabfrage verborgen,
+// mit genau der Bedingung `not ((pointer: fine) and (hover: hover))`. Die Bedingung braucht beide Teile: Firefox fuer Android meldet einen feinen Zeiger
+// ohne Hover, eine Regel nur auf `pointer: coarse` liesse den Satz dort stehen. Der Browsertest (handy.spec.ts, Faelle N7) kann diese Lage nicht nachstellen.
+// Ausserhalb dieser Medienabfrage setzt keine Regel mit der Kennung `#ablage-text` im Selektor display, visibility oder opacity.
+// Grenze: eine Regel ohne die Kennung im Selektor (etwa `#ablage > p`) oder mit einer anderen Eigenschaft (`all`, `content-visibility`) sieht der Suchtest nicht;
+// am Rechner faengt das der Browsertest (einstellungen-s12, Satz sichtbar), am Handy der Android-Durchlauf.
+const PACK_CSS = 'entrypoints/options/pack.css';
+const N7_BEDINGUNG = 'not ((pointer: fine) and (hover: hover))';
+function r22AblageNurMaus(texte) {
+  const aus = [];
+  const eng = (t) => t.replace(/\s+/g, '').toLowerCase();
+  const block = /@media([^{]*)\{\s*#ablage-text\s*\{\s*display\s*:\s*none\s*;?\s*\}\s*\}/gi;
+  let zahl = 0;
+  for (const [datei, roh] of texte) {
+    const css = roh.replace(/\/\*[\s\S]*?\*\//g, '');
+    for (const t of css.matchAll(block)) {
+      zahl++;
+      if (datei !== PACK_CSS) aus.push(`${datei}: die Regel N7 steht nicht in pack.css`);
+      if (eng(t[1]) !== eng(N7_BEDINGUNG)) aus.push(`${datei}: die Bedingung der Regel N7 lautet "${t[1].trim()}", soll "${N7_BEDINGUNG}"`);
+    }
+    const rest = css.replace(block, '');
+    for (const m of rest.matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      if (!/#ablage-text(?![\w-])/.test(m[1])) continue;
+      if (/(^|;)\s*(display|visibility|opacity)\s*:/i.test(m[2])) aus.push(`${datei}: "${m[1].trim()}" setzt display, visibility oder opacity am Ablage-Satz ausserhalb der Regel N7`);
+    }
+  }
+  if (zahl !== 1) aus.push(`die Regel N7 (#ablage-text ohne Maus verborgen, allein in ihrer Medienabfrage) steht ${zahl}-mal, soll genau einmal`);
+  return aus;
+}
+test('r22AblageNurMaus: pack.css verbirgt den Ablage-Satz genau einmal, mit der Bedingung "nicht (feiner Zeiger und Hover)", keine andere Regel mit seiner Kennung setzt seine Anzeige', () => {
+  assert.deepEqual(r22AblageNurMaus(TEXTE), []);
+  assert.match(TEXTE.get(PACK_CSS), /#ablage-text/);
+});
+test('Gegenprobe r22AblageNurMaus: fehlende Regel, schwaechere oder andere Bedingung, falsche Datei, zweite Regel, Anzeige ausserhalb', () => {
+  const gut = `#ablage-text { margin: 0; }\n@media ${N7_BEDINGUNG} {\n  #ablage-text { display: none; }\n}\n`;
+  const mit = (css, datei = PACK_CSS) => r22AblageNurMaus(new Map([[datei, css]]));
+  assert.deepEqual(mit(gut), []);
+  assert.deepEqual(mit('@media NOT ((pointer:fine) AND (hover:hover)){#ablage-text{display:none}}'), [], 'Schreibweise ohne Leerzeichen');
+  assert.deepEqual(mit(`/* @media (pointer: coarse) { #ablage-text { display: none; } } */\n${gut}`), [], 'Kommentar zaehlt nicht');
+  for (const [name, css] of [
+    ['Regel fehlt', '#ablage-text { margin: 0; }'],
+    ['nur grober Zeiger', gut.replace(N7_BEDINGUNG, '(pointer: coarse)')],
+    ['nur ohne Hover', gut.replace(N7_BEDINGUNG, '(hover: none)')],
+    ['ohne not', gut.replace(N7_BEDINGUNG, '((pointer: fine) and (hover: hover))')],
+    ['oder statt und', gut.replace(N7_BEDINGUNG, 'not ((pointer: fine) or (hover: hover))')],
+    ['nur Breite', gut.replace(N7_BEDINGUNG, '(width < 700px)')],
+    ['zweimal', gut + gut],
+    ['zweite Regel mit anderer Bedingung', `${gut}@media (pointer: coarse) { #ablage-text { display: none; } }`],
+    ['immer verborgen', `${gut}#ablage-text { display: none; }`],
+    ['wieder gezeigt', `${gut}#ablage #ablage-text { display: block; }`],
+    ['in anderer Medienabfrage gezeigt', `${gut}@media (width < 700px) { .x, #ablage-text { display: block; } }`],
+    ['unsichtbar ueber Deckkraft', `${gut}#ablage-text { opacity: 0; }`],
+    ['nicht allein in der Medienabfrage', `@media ${N7_BEDINGUNG} { #ablage-text, #datei-name { display: none; } }`],
+  ]) assert.ok(mit(css).length > 0, name);
+  assert.ok(mit(gut, 'entrypoints/options/module.css').length > 0, 'falsche Datei');
+  assert.deepEqual(mit(`${gut}#ablage-text-neu { display: none; }\n.x { display: none; }`), [], 'andere Kennung und andere Regeln bleiben frei');
 });

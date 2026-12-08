@@ -568,6 +568,12 @@ footer {
   margin-block: 0;
 }
 
+/* Fokusring fuer den schlichten Verweis: die gemeinsame Regel in rose.css kennt nur Bausteine mit v-Klasse. Genau die drei Tokens des gemeinsamen Rings (benannte Ausnahme der Regel R8). */
+#fuss-satz a:focus-visible {
+  outline: var(--v-fokus-breite) solid var(--v-f-fokus);
+  outline-offset: var(--v-fokus-abstand);
+}
+
 .erw-stand {
   color: var(--v-f-text-leise);
   font-size: var(--v-g-14);

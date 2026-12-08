@@ -547,6 +547,30 @@ try {
     messzahl += 1;
     await schliesseAlleAusser(v);
   }
+  // E9f: Vorschau-Rahmen im Interview ab 1000 Breite (Spaltenlage): sichtbar und gross, gestreckt auf die innere Breite des Platzes, Hoehe nach aspect-ratio
+  {
+    const h = await interview(v, undefined, null);
+    const altesMass = await driver.manage().window().getRect();
+    try {
+      if ((await driver.executeScript(`return window.innerWidth`)) < 1000) {
+        await driver.manage().window().setRect({ width: 1296, height: 800 });
+        await bis('Fensterbreite mindestens 1000', async () => (await driver.executeScript(`return window.innerWidth`)) >= 1000);
+      }
+      const rm = await driver.executeScript(`
+        const r = document.querySelector('.iv-vorschau .v-vorschau-rahmen'); if (!r) return null;
+        const platz = r.closest('.v-vorschau-platz') || r.parentElement; const cp = getComputedStyle(platz); const br = r.getBoundingClientRect();
+        return { sichtbar: r.getClientRects().length > 0 && getComputedStyle(r).visibility !== 'hidden' && getComputedStyle(r).display !== 'none', b: br.width, h: br.height,
+          innen: platz.clientWidth - parseFloat(cp.paddingLeft) - parseFloat(cp.paddingRight), ar: getComputedStyle(r).aspectRatio, breite: window.innerWidth };`);
+      const teile = rm ? String(rm.ar).split('/').map((t) => parseFloat(t)) : [];
+      const bruch = teile.length === 2 ? teile[0] / teile[1] : teile.length === 1 ? teile[0] : NaN;
+      pruefe(!!rm && rm.sichtbar && rm.b > 0 && rm.h > 0 && Math.abs(rm.b - rm.innen) <= 1 && bruch > 0 && Math.abs(bruch - 3 / 4) <= 0.001 && Math.abs(rm.h - rm.b / bruch) <= 1,
+        `E9f: Vorschau-Rahmen Frage 1 bei ${rm?.breite}: ${rm?.b} mal ${rm?.h}, innere Breite ${rm?.innen}, aspect-ratio ${rm?.ar} (Soll 3 / 4; Hoehe soll ${rm ? rm.b / bruch : '?'})`);
+      messzahl += 1;
+    } finally {
+      await driver.manage().window().setRect({ width: altesMass.width, height: altesMass.height, x: altesMass.x, y: altesMass.y });
+    }
+    await schliesseAlleAusser(v);
+  }
   await entferneSpeicher('einstellungen', 'pack');
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);

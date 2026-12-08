@@ -10,6 +10,7 @@ import { TEXT } from '../../src/einstieg/texte';
 import { STANDARD } from '../../src/einstellungen';
 import { FEHLER_SPEICHERN, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
 import { mitReitern } from './einstellungen-ordnung';
+import { MESS_QUELLE, wertungRing, type FokusMass } from '../gemeinsam/optik-mess-b.mjs';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
 const wurzel = path.resolve(hier, '../..');
@@ -1126,4 +1127,103 @@ test('Fokus und Haupt-Knopf: nach jedem Seitenwechsel hat #schritt-titel den Fok
   await w.close();
   await entferne(v, ['einstellungen', 'pack']);
   await v.close();
+});
+
+// ---------- E9f Regel 10: Fokusring im Tab-Gang auf jedem Schritt der Willkommensseite, hell und dunkel ----------
+// Der Gang beginnt am Titel (`#schritt-titel`, Fokus per Programm, ohne Ring, nicht per Tab erreichbar) und drueckt Tab, bis der Fokus beim ersten
+// Element wieder ankommt (einmal rund herum, ein Austritt aus dem Dokument zaehlt als Sprung in die Leiste des Browsers) oder die Obergrenze (Zahl der Ziele plus 8) erreicht ist.
+async function tabGang(w: Page, schritt: string, schema: string, verlangt: string[], mindest: number): Promise<FokusMass[]> {
+  const wo = `${schritt} (${schema})`;
+  await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', schritt);
+  await w.evaluate(MESS_QUELLE);
+  await w.evaluate(() => { delete (window as any).__gesehen; });
+  await w.evaluate(() => (document.getElementById('schritt-titel') as HTMLElement).focus());
+  expect(await w.evaluate(() => document.activeElement?.id), `${wo}: Start am Titel`).toBe('schritt-titel');
+  const ziele = await w.evaluate(() => (window as any).__veilMess.ziele('body') as { kennung: string }[]);
+  // Radiogruppen (input radio mit gleichem name, role="radio" im selben Elternteil oder radiogroup): der Browser darf alle bis auf eines auslassen
+  const gruppen = await w.evaluate(() => {
+    const m = (window as any).__veilMess;
+    const g = new Map<string, string[]>();
+    document.querySelectorAll('input[type="radio"], [role="radio"]').forEach((e, i) => {
+      const schluessel = e instanceof HTMLInputElement ? `n:${e.name}` : `r:${(e.closest('[role="radiogroup"]') ?? e.parentElement)?.id || i}`;
+      g.set(schluessel, [...(g.get(schluessel) ?? []), m.kennung(e) as string]);
+    });
+    return [...g.values()];
+  });
+  const radios = gruppen.flat();
+  const grenze = ziele.length + 8;
+  const gang: FokusMass[] = [];
+  let draussen = 0;
+  for (let i = 0; i < grenze; i++) {
+    await w.keyboard.press('Tab');
+    const r = await w.evaluate(() => {
+      const m = (window as any).__veilMess;
+      const e = document.activeElement;
+      const w2 = window as any;
+      const gesehen: WeakSet<Element> = (w2.__gesehen ??= new WeakSet());
+      const schon = !!e && gesehen.has(e);
+      if (e && e !== document.body) gesehen.add(e);
+      return { m: m.fokus() as FokusMass | null, schon };
+    });
+    // Fokus verlaesst das Dokument (null): beim ersten Mal weiter (der Browser springt in seine Leiste und von dort an den Anfang), beim zweiten Mal Ende
+    if (!r.m) {
+      if (++draussen > 1) break;
+      continue;
+    }
+    if (r.schon) break; // einmal rund herum
+    gang.push(r.m);
+  }
+  const fehler = gang.flatMap((m) => wertungRing(m));
+  expect.soft(fehler, `${wo}: Ring je erreichtem Element\n${fehler.join('\n')}`).toEqual([]);
+  const namen = gang.map((m) => m.kennung);
+  console.log(`chromium: tab-gang ${wo}: ${gang.length} Elemente: ${namen.join(' | ')}`);
+  expect(gang.length, `${wo}: Zahl erreichter Elemente (${namen.join(' | ')})`).toBeGreaterThanOrEqual(mindest);
+  for (const n of verlangt) expect(namen.some((k) => k.includes(n)), `${wo}: ${n} im Tab-Gang (erreicht: ${namen.join(' | ')})`).toBe(true);
+  const fehlt = ziele.map((z) => z.kennung).filter((k) => !namen.includes(k) && !radios.includes(k));
+  expect(fehlt, `${wo}: Bedienelemente, die per Tab nie erreicht wurden`).toEqual([]);
+  for (const g of gruppen) expect(g.some((k) => namen.includes(k)), `${wo}: Radiogruppe ohne erreichtes Mitglied (${g.join(' | ')})`).toBe(true);
+  messzahl += gang.length;
+  return gang;
+}
+
+test('E9f Tab-Gang: Fokusring auf Warnung, Alter, Absage, Einwilligung und Abschluss, hell und dunkel', async () => {
+  const v = await verwaltung('popup.html');
+  const vorherEinstieg = await lies(v, 'einstieg'); // den Stand vor dem Test merken und im finally zurueckstellen
+  const offen: Page[] = [];
+  try {
+    for (const schema of ['light', 'dark'] as const) {
+      await entferne(v, ['einstellungen', 'pack']);
+      const w = await oeffneNeu(v);
+      offen.push(w);
+      await w.emulateMedia({ colorScheme: schema });
+      await w.waitForTimeout(600); // Farbuebergang abwarten, dann messen
+      await tabGang(w, 'warnung', schema, ['#warnung-ok', '#warnung-ruhig'], 2);
+      await w.locator('#warnung-ok').click();
+      await tabGang(w, 'alter', schema, ['#alter-ja', '#alter-nein'], 2);
+      await w.locator('#alter-nein').click();
+      await expect(w.locator('#alter-zurueck')).toBeVisible();
+      await tabGang(w, 'alter', `${schema}, Absage`, ['#alter-zurueck'], 1);
+      await w.locator('#alter-zurueck').click();
+      await w.locator('#alter-ja').click();
+      await tabGang(w, 'einwilligung', schema, ['#einwilligung-ok', '#einwilligung-nein'], 2);
+      await w.close();
+      // Abschluss (ohne Pack): die Seite mit fertigem Einstieg
+      await schreibe(v, FERTIG);
+      await entferne(v, ['pack']);
+      const e = mitReitern(await context.newPage());
+      offen.push(e);
+      await e.goto(url('willkommen.html'));
+      await e.emulateMedia({ colorScheme: schema });
+      await e.waitForTimeout(600);
+      await tabGang(e, 'ende', schema, ['#ende-pack', '#ende-einstellungen', '#ende-schliessen', '#ende-hilfe'], 5);
+      await e.close();
+    }
+  } finally {
+    for (const p of offen) await p.emulateMedia({ colorScheme: null }).catch(() => {});
+    for (const p of offen) await p.close().catch(() => {});
+    if (vorherEinstieg === undefined) await entferne(v, ['einstieg']);
+    else await schreibe(v, { einstieg: vorherEinstieg });
+    await entferne(v, ['einstellungen', 'pack']);
+    await v.close();
+  }
 });

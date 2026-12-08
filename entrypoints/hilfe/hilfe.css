@@ -17,7 +17,8 @@
 #seite { box-sizing: border-box; display: grid; grid-template-columns: calc(var(--v-ab-64) * 4) minmax(0, 1fr); align-items: start; gap: var(--v-luft-32) var(--v-ab-48); max-width: calc(var(--v-ab-64) * 18); margin: 0 auto; padding: var(--v-luft-32) var(--v-ab-32) var(--v-luft-64); }
 
 /* Themenliste */
-#themen { position: sticky; top: var(--v-ab-16); display: flex; flex-direction: column; gap: var(--v-luft-16); min-width: 0; max-height: calc(100vh - var(--v-ab-32)); overflow-y: auto; }
+/* Die Spalte rollt (overflow) und schneidet deshalb alles ab, was ueber ihren Innenkasten ragt. Der Innenrand von der Breite eines Fokusrings laesst den Ring von Suchfeld und Themen ganz sichtbar, der gleich grosse negative Aussenrand haelt den Inhalt an seinem Platz; scroll-padding laesst den Ring auch nach dem Rollen frei. */
+#themen { position: sticky; top: var(--v-ab-16); display: flex; flex-direction: column; gap: var(--v-luft-16); min-width: 0; max-height: calc(100vh - var(--v-ab-32)); overflow-y: auto; margin: calc(-1 * (var(--v-fokus-breite) + var(--v-fokus-abstand))); padding: calc(var(--v-fokus-breite) + var(--v-fokus-abstand)); scroll-padding: calc(var(--v-fokus-breite) + var(--v-fokus-abstand)); }
 #themen-liste { display: flex; flex-direction: column; gap: var(--v-ab-4); margin: 0; padding: 0; list-style: none; }
 #themen-liste a { box-sizing: border-box; display: flex; align-items: center; justify-content: flex-start; text-align: left; white-space: normal; min-height: var(--v-ziel); padding: 0 var(--v-ab-12); border-left: var(--v-strich-wahl) solid var(--v-f-grund); color: var(--v-f-text); font-size: var(--v-g-16); line-height: var(--v-z-16); font-weight: var(--v-gw-text); text-decoration: none; overflow-wrap: anywhere; }
 #themen-liste a:hover { border-left-color: var(--v-f-puder-zart); background: var(--v-f-puder-zart); }
@@ -37,6 +38,10 @@
 #inhalt code { padding: 0 var(--v-ab-4); border: var(--v-strich) solid var(--v-f-linie); border-radius: var(--v-ecke-steuer); font-family: var(--v-fam-text); font-size: var(--v-g-14); font-weight: var(--v-gw-mittel); overflow-wrap: anywhere; }
 #inhalt a { color: var(--v-f-akzent-tief); font-weight: var(--v-gw-stark); text-decoration: underline; text-underline-offset: var(--v-ab-4); }
 #inhalt a.aussen::after { content: ' ↗'; font-weight: var(--v-gw-text); }
+/* Fokusring fuer schlichte Verweise: die gemeinsame Regel in rose.css kennt nur Bausteine mit v-Klasse. Genau die drei Tokens des gemeinsamen Rings (benannte Ausnahme der Regel R8). */
+#inhalt a:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); }
+/* Handy: jeder Verweis im Text ist ein Fingerziel (Regel 10). Der Verweis wird ein eigener Kasten in seiner Zeile, die Zeile waechst mit ihm. */
+:root[data-handy='1'] #inhalt a { display: inline-flex; align-items: center; gap: var(--v-ab-4); max-width: 100%; min-width: var(--v-ziel); min-height: var(--v-ziel); }
 
 /* Unter 1000 Breite: Themenliste ueber dem Inhalt, als umbrechende Reihe */
 @media (max-width: 999px) {

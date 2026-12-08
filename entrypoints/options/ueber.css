@@ -6,7 +6,7 @@
 #ueber .ue-anleitung li { margin: 0 0 var(--v-luft-8); }
 #ueber .ue-anleitung li:last-child { margin-bottom: 0; }
 #ueber .ue-links { display: flex; flex-wrap: wrap; gap: var(--v-ab-4) var(--v-ab-16); margin: var(--v-luft-8) 0; padding: 0; }
-#ueber .ue-links a { display: inline-flex; align-items: center; min-height: var(--v-ziel); }
+#ueber .ue-links a { display: inline-flex; align-items: center; justify-content: center; min-width: var(--v-ziel); min-height: var(--v-ziel); }
 #ueber a { color: var(--v-f-text); }
 #ueber a:hover { color: var(--v-f-akzent-tief); }
 #ueber .ue-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--v-ab-8) var(--v-ab-12); margin-bottom: var(--v-luft-8); }

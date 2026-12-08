@@ -11,7 +11,6 @@ export const WENIGER_FRAGE = 'Had enough of my notes?';
 export const WENIGER_KNOPF = 'Turn my notes off';
 const BREITE = 360;
 const RAND = 16;
-const EINBLEND_MS = 250;
 
 const CSS = roseFest(`
 :host { all: initial; }
@@ -22,7 +21,7 @@ ${ROSE_WURZEL}
   background: var(--v-f-flaeche); color: var(--v-f-text); border: var(--v-strich) solid var(--v-f-linie-steuer); border-radius: var(--v-ecke-flaeche);
   box-shadow: var(--v-schatten-vorschau); opacity: 0; font: var(--v-gw-text) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); }
 .karte::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 4px; border-radius: var(--v-ecke-flaeche) 0 0 var(--v-ecke-flaeche); background: var(--v-f-akzent); }
-.karte.sanft { transition: opacity ${EINBLEND_MS}ms ease-out; }
+.karte.sanft { transition: opacity var(--v-dauer) var(--v-kurve); }
 .chibi { flex: none; width: 56px; height: 56px; object-fit: contain; display: block; }
 .chibi[hidden] { display: none; }
 .satz { flex: 1 1 auto; margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--v-f-text); font-style: italic; font-weight: var(--v-gw-mittel); }

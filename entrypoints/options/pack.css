@@ -7,6 +7,10 @@
 #ablage .pack-wahl { margin: 0; }
 #ablage #datei-name, #ablage #ablage-text { flex: 1 1 var(--v-feld-text); margin: 0; }
 #ablage-text { margin: 0; color: var(--v-f-text-leise); font-size: var(--v-g-14); line-height: var(--v-z-14); }
+/* N7: der Ablage-Satz steht nur mit feinem Zeiger und Hover, also mit Maus (ohne und mit Pack). Firefox fuer Android meldet `pointer: fine`, aber `hover: none`. */
+@media not ((pointer: fine) and (hover: hover)) {
+  #ablage-text { display: none; }
+}
 #datei-name { display: block; overflow-wrap: anywhere; }
 
 /* Datei waehlen: ein Knopf (das Feld liegt unsichtbar darueber) */

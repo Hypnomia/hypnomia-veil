@@ -19,6 +19,7 @@ import { presetDef } from '../../src/preset-def.ts';
 import { FREI_OHNE_PACK, PRESET_IDS, CUSTOM_ID } from '../../src/presets.ts';
 import { STEIGERUNG_SCHLUESSEL } from '../../src/steigerung.ts';
 import { REITER } from '../../entrypoints/options/reiter-daten.ts';
+import { ROSE_HELL } from '../../src/oberflaeche/design/werte.ts';
 import { PACK_FELD_TEXTE, NOTIZ_SCHALTER_TEXTE, SCHAU_KAUF_TEXTE, UMSCHALTER_TEXTE } from '../../entrypoints/options/demo-texte.ts';
 import { PAUSE_KNOPF_AN, PAUSE_KNOPF_AUS, UEBERSICHT_TEXTE, uebersichtWerte } from '../../entrypoints/options/uebersicht-texte.ts';
 
@@ -107,6 +108,15 @@ async function bis(beschreibung, fn, frist = 15_000) {
 }
 
 const js = (code, ...args) => driver.executeScript(code, ...args);
+// Ein Skript im Chrome-Kontext des Browsers (fuer Einstellungen des Browsers), danach zurueck in den Seitenkontext.
+const imChrome = async (code) => {
+  await driver.setContext(firefox.Context.CHROME);
+  try {
+    return await driver.executeScript(code);
+  } finally {
+    await driver.setContext(firefox.Context.CONTENT);
+  }
+};
 const speicher = (schluessel) => imSeitenkontext(`const a = await api.storage.local.get(args[0]); return a[args[0]] ?? null;`, schluessel);
 const setze = (o) => imSeitenkontext(`await api.storage.local.set(args[0]);`, o);
 const entferne = (k) => imSeitenkontext(`await api.storage.local.remove(args[0]);`, k);
@@ -776,6 +786,113 @@ try {
   pruefe(e25.meldungImFenster === true && e25.meldungFrei === true, `E25 (a) der Fehlersatz liegt nach dem Rollen ganz im Fenster und nichts deckt ihn ${JSON.stringify(e25)}`);
   pruefe(e25.pauseImBild === true && e25.pauseBedienbar === true, `E25 (b) #pause im Bild und bedienbar ${JSON.stringify(e25)}`);
   pruefe(e25.sprungAnschluss === true, `E25 (c) #sprung schliesst unter #leiste an: oben ${e25.sprungOben}, Unterkante Kopf ${e25.leisteUnten}`);
+
+  // ---- E26 (Festlegung 48): Fokusring im Tab-Gang, hell, Bereich Look (dort liegen die Karten mit verborgenem Eingabefeld), ohne Pack, Masse wie in Chromium ----
+  // Der Messer steht als Text und wird mit jedem Aufruf neu in die Seite gelegt (der Sandbox des Treibers bleibt nichts zwischen zwei Aufrufen); Elemente werden ueber ihre
+  // Stelle in `querySelectorAll('*')` gefuehrt. Der Grund ist der erste deckende Hintergrund ab dem ELTERNELEMENT des Ringtraegers aufwaerts.
+  // Der Treiber startet Firefox mit dem Farbschema des Systems (hier dunkel); "hell" heisst darum: das Schema der Seiten fuer die Dauer des Falls auf hell zwingen.
+  const schemaVorher = await imChrome(`const n = 'layout.css.prefers-color-scheme.content-override'; const v = Services.prefs.getIntPref(n, 2); Services.prefs.setIntPref(n, 1); return v;`);
+  try {
+  await lade();
+  await tabKlick(nameVon('stil'));
+  pruefe((await js(`return matchMedia('(prefers-color-scheme: light)').matches`)) === true, 'E26 Look: das Farbschema der Seite ist hell');
+  const MESSER = `const M = (() => {
+    const farbe = (c) => { const m = c.match(/rgba?\\(\\s*([\\d.]+)[ ,]+([\\d.]+)[ ,]+([\\d.]+)(?:\\s*[,/]\\s*([\\d.]+)(%?))?/); if (!m) throw new Error('Farbe nicht lesbar: ' + c); return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1 : m[5] ? Number(m[4]) / 100 : Number(m[4])]; };
+    const drueber = (v, g) => [0, 1, 2].map((i) => v[i] * v[3] + g[i] * (1 - v[3]));
+    const erster = (e) => { const s = []; for (let x = e; x; x = x.parentElement) { const v = farbe(getComputedStyle(x).backgroundColor); if (v[3] > 0) { s.push(v); if (v[3] >= 1) break; } } let g = [255, 255, 255]; for (let i = s.length - 1; i >= 0; i--) g = drueber(s[i], g); return g; };
+    const wer = (e) => { const t = ['BUTTON', 'A', 'SUMMARY', 'LABEL', 'H1', 'H2', 'H3'].includes(e.tagName) ? (e.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 24) : ''; const typ = e.tagName === 'INPUT' ? '[' + e.type + ']' : ''; const kl = typeof e.className === 'string' ? [...e.classList].join('.') : ''; return e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (kl ? '.' + kl : '') + typ + (t ? ' "' + t + '"' : ''); };
+    const imZugeklappten = (e) => { let kind = e; for (let d = e.parentElement ? e.parentElement.closest('details') : null; d; d = d.parentElement ? d.parentElement.closest('details') : null) { if (!d.open && !(kind.tagName === 'SUMMARY' && kind.parentElement === d)) return true; kind = d; } return false; };
+    const sichtbar = (e) => e.getClientRects().length > 0 && !imZugeklappten(e) && getComputedStyle(e).visibility === 'visible';
+    const deckkraft = (e) => { let o = 1; for (let x = e; x; x = x.parentElement) o *= Number(getComputedStyle(x).opacity); return o; };
+    const KARTE = '.preset-karte, .pack-wahl, .wort-chip, .v-bk-huelle, .preset-huelle, label';
+    const bezug = (a, t) => { if (t === a) return 'selbst'; if (a.nextElementSibling === t) return 'geschwister'; const k = a.closest(KARTE); return k && k.contains(t) ? 'karte' : null; };
+    // Zuordnung Element zu Nummer, haelt ueber die Skriptaufrufe (das DOM aendert sich im Gang, die Stelle in querySelectorAll waere nicht stabil): die Nummer steht als Attribut
+    // data-veil-gang am Element selbst (ein Expando am Fenster haelt zwischen zwei Aufrufen des Treibers nicht); am Ende des Falls werden alle Attribute entfernt.
+    const nummer = (e) => { let n = e.getAttribute('data-veil-gang'); if (n === null) { const z = Number(document.documentElement.getAttribute('data-veil-zaehler') || 0) + 1; document.documentElement.setAttribute('data-veil-zaehler', String(z)); e.setAttribute('data-veil-gang', String(z)); n = String(z); } return Number(n); };
+    const elemente = () => new Map([...document.querySelectorAll('[data-veil-gang]')].map((e) => [Number(e.getAttribute('data-veil-gang')), e]));
+    const schritt = () => {
+      const a = document.activeElement;
+      if (!a || a === document.body || a === document.documentElement) return { aktiv: null, ringe: [] };
+      const ringe = [...document.querySelectorAll('*')].filter((e) => { const cs = getComputedStyle(e); return cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0; }).map((t) => {
+        const cs = getComputedStyle(t);
+        return { wer: wer(t), bezug: bezug(a, t), stil: cs.outlineStyle, breite: cs.outlineWidth, abstand: cs.outlineOffset, farbe: cs.outlineColor, grund: erster(t.parentElement || document.body), sichtbar: sichtbar(t) && deckkraft(t) > 0.05 };
+      });
+      return { aktiv: wer(a), nummer: nummer(a), ringe };
+    };
+    const pflicht = () => {
+      const liste = []; const gruppen = {};
+      for (const e of document.querySelectorAll('a[href], area[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable=""], [contenteditable="true"]')) {
+        if (e.matches(':disabled') || e.tabIndex < 0 || (e.tagName === 'INPUT' && e.type === 'hidden')) continue;
+        if (e.closest('[hidden], [inert]') || !sichtbar(e)) continue;
+        const i = nummer(e);
+        if (e.tagName === 'INPUT' && e.type === 'radio' && e.name) {
+          const k = (e.form ? [...document.forms].indexOf(e.form) : 'ohne') + '|' + e.name;
+          if (gruppen[k]) gruppen[k].push(i); else { gruppen[k] = [i]; liste.push(gruppen[k]); }
+        } else liste.push([i]);
+      }
+      const el = elemente();
+      return liste.map((g) => ({ nummern: g, wer: wer(el.get(g[0])) }));
+    };
+    return { schritt, pflicht, wer, elemente };
+  })();`;
+  const hexRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const leucht = ([r, g, b]) => { const k = (v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * k(r) + 0.7152 * k(g) + 0.0722 * k(b); };
+  const kontr = (a, b) => { const [h, d] = [leucht(a), leucht(b)].sort((x, y) => y - x); return (h + 0.05) / (d + 0.05); };
+  const fokusSoll = `rgb(${hexRgb(ROSE_HELL['f-fokus']).join(', ')})`;
+  const fehler26 = [];
+  const besucht = new Set();
+  const ringtraeger = new Set();
+  let schritte26 = 0;
+  let schluss26 = 'deckel';
+  let kleinster26 = Infinity;
+  let kleinsterWer26 = '';
+  const beziehungen26 = {};
+  await js(`window.scrollTo(0, 0); if (document.activeElement) document.activeElement.blur(); const a = document.createElement('span'); a.id = 'veil-test-anker'; a.tabIndex = -1; document.body.prepend(a); a.focus();`);
+  const pflicht26 = await js(`${MESSER} return M.pflicht();`);
+  let erstes26 = null;
+  const pfad26 = [];
+  for (let i = 1; i <= 400; i++) {
+    await driver.actions().sendKeys(Key.TAB).perform();
+    // Ein Fehler im Messer muss als Fehler ankommen, nicht als Zeitlimit des Treibers (der Rueckruf laeuft ausserhalb der Promise).
+    const s = await js(`${MESSER} return new Promise((fertig) => requestAnimationFrame(() => requestAnimationFrame(() => { try { fertig(M.schritt()); } catch (e) { fertig({ messfehler: String(e) }); } })));`);
+    if (s.messfehler) throw new Error(`E26 Look (hell), Schritt ${i}: Messer wirft: ${s.messfehler}`);
+    if (s.aktiv === null) { schluss26 = 'verlassen'; break; }
+    if (erstes26 === null) erstes26 = s.nummer;
+    else if (s.nummer === erstes26) { schluss26 = 'zurueck'; break; }
+    schritte26++;
+    pfad26.push(s.aktiv);
+    besucht.add(s.nummer);
+    const wo = `E26 Look (hell), Schritt ${i}, aktiv ${s.aktiv}`;
+    if (s.ringe.length === 0) fehler26.push(`${wo}: kein Ringtraeger`);
+    else if (!s.ringe.some((r) => r.sichtbar)) fehler26.push(`${wo}: kein sichtbarer Ringtraeger: ${s.ringe.map((r) => r.wer).join(' | ')}`);
+    for (const r of s.ringe) {
+      ringtraeger.add(r.wer);
+      beziehungen26[r.bezug ?? 'fremd'] = (beziehungen26[r.bezug ?? 'fremd'] ?? 0) + 1;
+      const f = r.farbe.match(/\d+/g).slice(0, 3).map(Number);
+      const k = kontr(f, r.grund);
+      if (r.sichtbar && k < kleinster26) { kleinster26 = k; kleinsterWer26 = r.wer; }
+      const werte = `Stil ${r.stil}, Breite ${r.breite}, Abstand ${r.abstand}, Farbe ${r.farbe} (soll ${fokusSoll}), Kontrast ${k.toFixed(2)} auf Grund rgb(${r.grund.map(Math.round).join(', ')})`;
+      if (r.bezug === null) fehler26.push(`${wo}: Ringtraeger ${r.wer} gehoert nicht zum aktiven Element: ${werte}`);
+      if (r.stil !== 'solid' || r.breite !== '2px' || r.abstand !== '2px' || r.farbe !== fokusSoll) fehler26.push(`${wo}: Ringtraeger ${r.wer} hat ein falsches Mass oder eine falsche Farbe: ${werte}`);
+      if (k < 3) fehler26.push(`${wo}: Ringtraeger ${r.wer} Kontrast unter 3: ${werte}`);
+    }
+  }
+  if (schluss26 === 'deckel') fehler26.push('E26 Look (hell): nach 400 Schritten kein Ende des Gangs');
+  for (const g of pflicht26) if (!g.nummern.some((n) => besucht.has(n + 0))) fehler26.push(`E26 Look (hell): Pflichtelement vom Tab-Gang nicht erreicht: ${g.wer}`);
+  const wersBesucht = await js(`${MESSER} const a = M.elemente(); return arguments[0].map((n) => { const e = a.get(n); if (!e) return { pause: false, reiter: false, panel: false }; return { pause: e.id === 'pause', reiter: e.getAttribute('role') === 'tab', panel: !!e.closest('[role=tabpanel]') }; });`, [...besucht]);
+  const inPflicht = await js(`${MESSER} const a = M.elemente(); return arguments[0].map((g) => { const e = a.get(g.nummern[0]); if (!e) return { pause: false, reiter: false, panel: false }; return { pause: e.id === 'pause', reiter: e.getAttribute('role') === 'tab', panel: !!e.closest('[role=tabpanel]') }; });`, pflicht26);
+  await js(`const a = document.getElementById('veil-test-anker'); if (a) a.remove(); document.querySelectorAll('[data-veil-gang]').forEach((e) => e.removeAttribute('data-veil-gang')); document.documentElement.removeAttribute('data-veil-zaehler');`);
+  pruefe(inPflicht.some((x) => x.pause) && wersBesucht.some((x) => x.pause), 'E26 Look (hell): der Pause-Knopf im Kopf steht in der Pflichtliste und kam im Gang vor');
+  pruefe(inPflicht.some((x) => x.reiter) && wersBesucht.some((x) => x.reiter), 'E26 Look (hell): ein Reiter steht in der Pflichtliste und kam im Gang vor');
+  pruefe(inPflicht.filter((x) => x.panel).length >= 1 && wersBesucht.filter((x) => x.panel).length >= 1, 'E26 Look (hell): mindestens ein Element im Panel in der Pflichtliste und im Gang');
+  pruefe(schritte26 >= 3, `E26 Look (hell): der Gang hatte ${schritte26} Schritte`);
+  console.log(`firefox: E26 Look (hell): ${schritte26} Schritte, Schluss ${schluss26}, ${ringtraeger.size} verschiedene Ringtraeger, Pflichtliste ${pflicht26.length}, kleinster Kontrast ${kleinster26.toFixed(2)} an ${kleinsterWer26}, Beziehungen ${JSON.stringify(beziehungen26)}`);
+  if (fehler26.length > 0) console.log(`firefox: E26 Look (hell): Pfad des Gangs: ${pfad26.join(' > ')}`);
+  gleich(fehler26, [], 'E26 Look (hell): Fokusring im Tab-Gang');
+  } finally {
+    // das Schema des Browsers zurueck, auch wenn der Fall mit einem Fehler endet
+    await imChrome(`Services.prefs.setIntPref('layout.css.prefers-color-scheme.content-override', ${Number(schemaVorher)});`);
+  }
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);
   code = 1;

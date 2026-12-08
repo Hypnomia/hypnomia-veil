@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ankerFuerReiter } from '../../entrypoints/options/reiter-daten';
 import { FEHLER_SPEICHERN } from '../../src/oberflaeche/gemeinsam';
+import { MESS_QUELLE, wertungRing, type FokusMass } from '../gemeinsam/optik-mess-b.mjs';
 import { NOTIZ_ABSTELLEN, NOTIZ_NICHT_JETZT, NOTIZ_RUNDE, NOTIZ_WOCHE, NOTIZ_ZEIGEN, PACK_ZEILE_KNOPF, PACK_ZEILE_SATZ } from '../../entrypoints/popup/notiz-texte';
 
 const hier = path.dirname(fileURLToPath(import.meta.url));
@@ -575,4 +576,46 @@ test('E6 N7: im Seiten-DOM steht kein Text der Notiz und der Pack-Zeile, auch ni
   } finally {
     await popup.close();
   }
+});
+
+// Etappe 9, Schritt E9f (Regel 10): Tab-Gang ueber Mias Notiz, hell und dunkel. Die drei Knoepfe der Notiz muessen per Tab erreichbar sein und ihr Ring muss stimmen.
+test('E9f: Tab-Gang ueber die Notiz, hell und dunkel: die drei Knoepfe werden erreicht, jeder erreichte Ring stimmt', async () => {
+  const alle: string[] = [];
+  for (const modus of ['hell', 'dunkel']) {
+    await lege({ zensiert: 140 });
+    const p = await oeffne(async (seite) => {
+      await seite.emulateMedia({ colorScheme: modus === 'dunkel' ? 'dark' : 'light' });
+    });
+    try {
+      await expect(p.locator('#pack-notiz')).toBeVisible();
+      expect(await p.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches), 'Modus ist wirklich eingestellt').toBe(modus === 'dunkel');
+      await p.evaluate(MESS_QUELLE);
+      await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const ziele = await p.evaluate(() => (window as any).__veilMess.ziele('body') as { kennung: string }[]);
+      const erreicht: FokusMass[] = [];
+      for (let i = 0; i < ziele.length + 5; i++) {
+        await p.keyboard.press('Tab');
+        const m = await p.evaluate(() => (window as any).__veilMess.fokus() as FokusMass | null);
+        if (!m) break;
+        if (erreicht.length > 0 && m.kennung === erreicht[0]!.kennung) break;
+        erreicht.push(m);
+      }
+      const kennungen = new Set(erreicht.map((m) => m.kennung));
+      const fehler: string[] = [];
+      for (const m of erreicht) fehler.push(...wertungRing(m));
+      if (erreicht.length < 6) fehler.push(`nur ${erreicht.length} Elemente erreicht (mindestens 6): ${[...kennungen].join(' | ')}`);
+      for (const sel of ['#notiz-zeigen', '#notiz-nicht-jetzt', '#notiz-abstellen', '#pause', '#alle-einstellungen']) {
+        const k = await p.evaluate((s) => { const e = document.querySelector(s); return e ? (window as any).__veilMess.kennung(e) : null; }, sel);
+        if (k === null) fehler.push(`${sel} fehlt im Dokument`);
+        else if (!kennungen.has(k)) fehler.push(`${sel} (${k}) wurde per Tab nicht erreicht`);
+      }
+      for (const z of ziele) if (!kennungen.has(z.kennung)) fehler.push(`${z.kennung}: sichtbares Bedienelement, per Tab nicht erreicht`);
+      console.log(`popup-notiz: Tab-Gang ${modus}: ${erreicht.length} von ${ziele.length} Zielen erreicht, ${fehler.length} Fehler`);
+      alle.push(...fehler.map((f) => `[${modus}] ${f}`));
+    } finally {
+      await p.emulateMedia({ colorScheme: 'light' }).catch(() => {});
+      await p.close();
+    }
+  }
+  expect(alle, alle.join('\n')).toEqual([]);
 });

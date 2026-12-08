@@ -183,7 +183,7 @@ test('Willkommensseite: Warnung, 18+ und Einwilligung bei 360, 320 und 412 (H-a 
   melde(['H-a', 'H-b', 'H-c', 'H-d', 'H-f']);
 });
 
-test('Popup: vier Zustaende, Maus (mindestens 24 px) und grober Zeiger (44 x 44), H-a bis H-f', async () => {
+test('Popup: vier Zustaende, Maus (mindestens 24 px) und grober Zeiger (48 x 48), H-a bis H-f', async () => {
   leereZaehler();
   const web = await context.newPage();
   await web.goto(`http://127.0.0.1:${port}/hello.html`);
@@ -259,7 +259,7 @@ test('H-e: Spur, "?"-Hilfe, Auswahlfeld und Kachel haben auf den drei Oberflaech
       for (const liste of Object.values(proFlaeche)) for (const e of liste) hs.add(e.h);
       if (hs.size > 1 || [...hs].some((x) => x < FINGERZIEL)) fehler.push(`Auswahlfeld: Hoehen ${[...hs].join(', ')}`);
     }
-    if (art === 'kachel') for (const liste of Object.values(proFlaeche)) for (const e of liste) if (e.h < FINGERZIEL + 20 - 0.5) fehler.push(`Kachel ${e.sel} nur ${e.h} px hoch`);
+    if (art === 'kachel') for (const liste of Object.values(proFlaeche)) for (const e of liste) if (e.h < 64 - 0.5) fehler.push(`Kachel ${e.sel} nur ${e.h} px hoch`); // 64 wie bisher (frueher als FINGERZIEL + 20 geschrieben, als FINGERZIEL 44 war)
   }
   expect(Object.keys(alle.spur ?? {}).sort(), 'Spur auf allen drei Oberflaechen gefunden').toEqual(['interview', 'optionen', 'popup']);
   expect(Object.keys(alle.hilfe ?? {}).sort(), 'Hilfe auf allen drei Oberflaechen gefunden').toEqual(['interview', 'optionen', 'popup']);
@@ -413,6 +413,40 @@ test('G3: bei 360 steht "HYPNOMIA VEIL" in einer Zeile neben "Help", der Name de
   expect(v, 'Etikett mittig neben der Kachel im Interview').toBeLessThanOrEqual(2);
   await s.close();
 });
+
+// N7 (Runde 3 am 8.12.2026, Wunsch d-an-a-2): der Satz fuer die Maus im Bereich Mia Pack (`#ablage-text`, "Or drop the pack file here.") steht nur mit feinem
+// Zeiger UND Hover. Zwei Zeiger-Lagen je Stand: Maus (Satz da) und grober Zeiger ohne Hover (Satz weg, Beruehrung per CDP wie in `grobAn`).
+// Grenze: die dritte Lage, feiner Zeiger ohne Hover (Firefox fuer Android), laesst sich in Chromium nicht nachstellen (`Emulation.setEmulatedMedia` mit den
+// Merkmalen pointer und hover allein bleibt ohne Wirkung, gemessen am 8.12.2026); sie misst der Android-Durchlauf (tests/android/durchlauf.mjs, Schritt bedienung).
+for (const [stand, pack] of [['ohne Pack', null], ['mit Pack', PACK]] as const) {
+  test(`N7 ${stand}: der Ablage-Satz im Bereich Mia Pack steht bei 360 nur mit Maus (feiner Zeiger und Hover), nicht mit grobem Zeiger ohne Hover`, async () => {
+    await vorbereiten({ einstieg: EINSTIEG_FERTIG, ...(pack ? { pack } : {}) });
+    const s = await fenster(360, 640, true);
+    await s.goto(url('options.html'));
+    await s.waitForFunction(() => document.body.getAttribute('data-veil-ordnung') === 'bereit');
+    await s.locator('[role=tab]', { hasText: /^Mia Pack$/ }).click();
+    const fehler: string[] = [];
+    for (const [name, soll] of [['Maus', true], ['grober Zeiger ohne Hover', false]] as const) {
+      if (!soll) await grobAn(s);
+      const m = await s.evaluate(() => {
+        const alle = document.querySelectorAll('#ablage-text');
+        const e = alle[0] as HTMLElement | undefined;
+        const r = e?.getBoundingClientRect();
+        return { maus: matchMedia('(pointer: fine) and (hover: hover)').matches, ohneMaus: matchMedia('not ((pointer: fine) and (hover: hover))').matches, zahl: alle.length, anzeige: e ? getComputedStyle(e).display : '', flaeche: r ? Math.round(r.width * r.height) : -1, text: e?.textContent ?? '' };
+      });
+      console.log(`handy N7 ${stand}, ${name}: Maus-Bedingung ${m.maus}, Anzeige ${m.anzeige}, Flaeche ${m.flaeche}`);
+      const wo = `${stand}, ${name}`;
+      if (m.zahl !== 1) fehler.push(`${wo}: #ablage-text steht ${m.zahl}-mal im Dokument`);
+      if (m.maus !== soll || m.ohneMaus === soll) fehler.push(`${wo}: die Zeiger-Lage ist nicht eingeschaltet (Maus-Bedingung ${m.maus}, Gegenbedingung ${m.ohneMaus}, soll ${soll})`);
+      if (m.text !== 'Or drop the pack file here.') fehler.push(`${wo}: der Satz lautet "${m.text}"`);
+      if (soll && m.anzeige === 'none') fehler.push(`${wo}: der Satz ist mit Maus verborgen`);
+      if (soll && !pack && m.flaeche <= 0) fehler.push(`${wo}: der Satz hat mit Maus keine Flaeche (${m.flaeche})`);
+      if (!soll && (m.anzeige !== 'none' || m.flaeche !== 0)) fehler.push(`${wo}: der Satz steht ohne Maus da (Anzeige ${m.anzeige}, Flaeche ${m.flaeche})`);
+    }
+    await s.close();
+    expect(fehler, fehler.join('\n')).toEqual([]);
+  });
+}
 
 test('Ausnahmen zu H-b stehen nur in der Liste von handy-mess.mjs', async () => {
   console.log(`handy: ${AUSNAHMEN_H_B.length} Ausnahmen zu H-b`);

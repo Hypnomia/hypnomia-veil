@@ -63,9 +63,14 @@ input { font: inherit; flex: 1; min-width: 0; min-height: var(--v-ziel); padding
 .fuss { flex: none; display: flex; justify-content: space-between; align-items: center; gap: var(--v-ab-8); margin-top: var(--v-ab-12); font: var(--v-gw-stark) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); color: var(--v-f-text-leise); }
 .erklaerung { flex: none; margin: var(--v-ab-8) 0 0; font: var(--v-gw-text) var(--v-g-14)/var(--v-z-14) var(--v-fam-text); color: var(--v-f-text-leise); }
 .hilfe-link { color: var(--v-f-akzent-tief); font-weight: var(--v-gw-stark); text-decoration: underline; cursor: pointer; }
-.erklaerung .hilfe-link { display: inline-block; padding: 2px 0; }
+/* Runde 3: die Trefferflaeche des Verweises im Satz folgt dem Geraet (Rechner 44, Handy 48). Das Wort bleibt unten in seiner Zeile; der Rand oben
+   zieht den Ueberstand wieder ab (Zeile plus die zweimal 2 Innenabstand, zusammen ab-4), die Zeile bleibt so hoch wie vorher. Die Flaeche reicht
+   genau ueber die Zeile darueber, also nie aus dem Absatz (der Satz davor fuellt immer mindestens eine Zeile) und nie nach unten in den Rollbereich. */
+.erklaerung .hilfe-link { display: inline-flex; align-items: flex-end; padding: 2px 0; min-height: var(--v-ziel); margin-top: calc(var(--v-z-14) + var(--v-ab-4) - var(--v-ziel)); }
 .hilfe-link:focus-visible { outline: var(--v-fokus-breite) solid var(--v-f-fokus); outline-offset: var(--v-fokus-abstand); border-radius: var(--v-ecke-steuer); }
-.fuss .hilfe-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin: -12px -8px -12px 0; text-decoration: none; font-size: var(--v-g-14); }
+/* Runde 2 (Pruefer K4a): das Ziel folgt dem Geraet (Rechner 44, Handy 48). Der senkrechte Rand zieht genau den Ueberstand ueber die Zeile wieder ab, die Fusszeile bleibt so hoch wie ihre Schrift. */
+.fuss .hilfe-link { display: inline-flex; align-items: center; justify-content: center; min-width: var(--v-ziel); min-height: var(--v-ziel);
+  margin: calc((var(--v-z-14) - var(--v-ziel)) / 2) calc(-1 * var(--v-ab-8)) calc((var(--v-z-14) - var(--v-ziel)) / 2) 0; text-decoration: none; font-size: var(--v-g-14); }
 .ansage { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 520px) { .huelle { padding: 0; } .karte { max-width: none; min-height: 100%; border-radius: 0; border-width: 0; } }
 @media (prefers-reduced-motion: reduce) { .spirale.dreht { animation: none; } }
