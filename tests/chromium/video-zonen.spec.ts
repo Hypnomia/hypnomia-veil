@@ -2315,3 +2315,476 @@ test('P15 "ganz" folgt der Flaeche der Mischung: mit Flaeche Schwarz ist das gan
     await s.close();
   }
 });
+
+// ---------- Runde 5 (Fund R4-F15): das erste Bild eines nie gespielten Videos ----------
+// Ein stehendes, nie gespieltes Video mit Standard-preload, dessen erstes Bild (Zeit 0) einen Treffer zeigt, darf zu keinem Zeitpunkt `frei` sein und nicht
+// offen gezeigt werden. Der Film mit dem Treffer im ersten Bild entsteht auf Anforderung (window.fordereFilmT0 der Fixture, eigener Speicherschluessel).
+// Kein Sprung, kein preload="auto", kein vorab angemeldeter Bildrueckruf am Video: jedes davon holt das Bild vorab und verdeckt den Fehler.
+// Pixelvergleich nur ueber Zahlen: Bildschirmfoto des Video-Rechtecks (nie in eine Datei) gegen ein Bildschirmfoto desselben Aufbaus bei Pause der Erweiterung.
+
+interface R5Aufbau {
+  film: 't0' | 'sauber' | 'http';
+  n: number;
+  unten?: boolean;
+}
+const r5Ids = (n: number) => Array.from({ length: n }, (_, i) => `r${i + 1}`);
+
+async function r5Warte(s: Page) {
+  await expect.poll(() => s.evaluate(() => document.documentElement.dataset.filmBereit ?? null), { timeout: 60_000, intervals: [200] }).toBe('1');
+  await s.evaluate(() => (window as any).fordereFilmT0());
+}
+async function r5Seite(): Promise<Page> {
+  const s = await oeffne();
+  await s.evaluate(() => (window as any).fordereFilmT0());
+  return s;
+}
+async function r5Neu(s: Page): Promise<void> {
+  await s.reload();
+  await r5Warte(s);
+  await s.evaluate(() => window.scrollTo(0, 0));
+}
+// Legt die Videos an (nie gespielt, kein preload, keine Sonderwege); liefert die Epoche des Anlegens.
+function r5Baue(s: Page, a: R5Aufbau): Promise<number> {
+  return s.evaluate((o) => {
+    const w = window as any;
+    const host = document.createElement('div');
+    host.id = 'r5host';
+    host.style.cssText = `width:640px;${o.n > 1 ? 'display:flex;flex-wrap:wrap;' : ''}${o.unten ? 'position:absolute;left:0;top:1300px;' : ''}`;
+    (o.unten ? document.body : document.getElementById('platz')!).appendChild(host);
+    const t = w.epoche() as number;
+    for (let i = 0; i < o.n; i++) {
+      const opt: Record<string, unknown> = { id: `r${i + 1}`, abspielen: false, anker: '#r5host' };
+      if (o.film === 't0') opt.quelle = w.t0Adresse();
+      if (o.film === 'http') opt.quelle = '/r5-film.webm';
+      if (o.n > 1) {
+        opt.breite = 320;
+        opt.hoehe = 180;
+      }
+      w.neuesVideo(opt);
+    }
+    return t;
+  }, a);
+}
+// Bildschirmfotos der Video-Rechtecke als Zahlenfelder (nie gespeichert).
+async function r5Rechtecke(s: Page, ids: string[]): Promise<Pix[]> {
+  const aus: Pix[] = [];
+  for (const id of ids) {
+    const r = await s.evaluate((i) => {
+      const b = document.getElementById(i)!.getBoundingClientRect();
+      return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
+    }, id);
+    aus.push(await pix(await s.screenshot({ clip: r })));
+  }
+  return aus;
+}
+// Mittlere Abweichung (je Farbkanal, 0 bis 255) im Spaltenbereich [von, bis] des Rechtecks.
+function r5Abstand(a: Pix, b: Pix, von = 0, bis = 1): number {
+  const w = Math.min(a.b, b.b);
+  const h = Math.min(a.h, b.h);
+  const x0 = Math.floor(von * w);
+  const x1 = Math.min(w, Math.ceil(bis * w));
+  let summe = 0;
+  let n = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = x0; x < x1; x++) {
+      const ia = (y * a.b + x) * 3;
+      const ib = (y * b.b + x) * 3;
+      summe += Math.abs(a.daten[ia]! - b.daten[ib]!) + Math.abs(a.daten[ia + 1]! - b.daten[ib + 1]!) + Math.abs(a.daten[ia + 2]! - b.daten[ib + 2]!);
+      n += 3;
+    }
+  }
+  return n ? summe / n : 0;
+}
+const r5Hell = (p: Pix): number => {
+  let s = 0;
+  for (let i = 0; i < p.daten.length; i++) s += p.daten[i]!;
+  return s / p.daten.length;
+};
+// Liefert den Film mit dem Treffer im ersten Bild ueber eine http-Adresse (Bytes aus der Seite, im Test ausgeliefert, auch Range-Anfragen mit 206).
+async function r5RouteFilm(s: Page): Promise<number> {
+  const b64 = await s.evaluate(async () => {
+    const buf = new Uint8Array(await (await fetch((window as any).t0Adresse())).arrayBuffer());
+    let t = '';
+    for (let i = 0; i < buf.length; i += 0x8000) t += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(t);
+  });
+  const body = Buffer.from(b64, 'base64');
+  await s.route('**/r5-film.webm', async (route) => {
+    const bereich = /bytes=(\d*)-(\d*)/.exec(route.request().headers()['range'] ?? '');
+    if (!bereich) {
+      await route.fulfill({ status: 200, contentType: 'video/webm', headers: { 'accept-ranges': 'bytes' }, body });
+      return;
+    }
+    const von = bereich[1] ? Number(bereich[1]) : 0;
+    const bis = bereich[2] ? Math.min(Number(bereich[2]), body.length - 1) : body.length - 1;
+    await route.fulfill({
+      status: 206,
+      contentType: 'video/webm',
+      headers: { 'accept-ranges': 'bytes', 'content-range': `bytes ${von}-${bis}/${body.length}` },
+      body: body.subarray(von, bis + 1),
+    });
+  });
+  return body.length;
+}
+// Der rohe Aufbau: dieselben Videos bei Pause der Erweiterung (ohne Eingriff), Bildschirmfotos der Rechtecke.
+async function r5Referenz(a: R5Aufbau): Promise<Pix[]> {
+  await setze({ pause: true });
+  const s = await r5Seite();
+  if (a.film === 'http') await r5RouteFilm(s);
+  await r5Baue(s, a);
+  await abwarten(2500);
+  if (a.unten) {
+    await s.evaluate(() => window.scrollTo(0, 1100));
+    await abwarten(1500);
+  }
+  const ref = await r5Rechtecke(s, r5Ids(a.n));
+  await s.close();
+  await setze({ pause: false });
+  for (const p of ref) expect(r5Hell(p), 'Referenz: das Video zeigt kein Bild').toBeGreaterThan(20);
+  return ref;
+}
+const r5Urteile = async (s: Page, ids: string[]) => {
+  const aus: Array<string | null> = [];
+  for (const id of ids) aus.push(await attr(s, id, 'data-veil'));
+  return aus;
+};
+// Zeit vom Anlegen bis zum ersten Urteil je Video (ms), null wenn nie.
+const r5ZeitBisUrteil = (log: Eintrag[], ids: string[], t0: number): Array<number | null> =>
+  ids.map((id) => {
+    const e = log.find((x) => x.id === id && x.was === 'data-veil' && x.v !== null);
+    return e ? Math.round(e.t - t0) : null;
+  });
+const r5Frei = (log: Eintrag[], ids: string[], ab = 0): Eintrag[] => log.filter((e) => ids.includes(e.id) && e.was === 'data-veil' && e.v === 'frei' && e.t >= ab);
+
+test('R5a Raster aus vier nie gespielten Videos, Treffer im ersten Bild: nie frei, zensiert oder verdeckt, Pixel weichen vom rohen Bild ab (5 Ladungen)', async () => {
+  test.setTimeout(240_000);
+  const ids = r5Ids(4);
+  const ref = await r5Referenz({ film: 't0', n: 4 });
+  const s = await r5Seite();
+  const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+  for (let ladung = 1; ladung <= 5; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    const t0 = await r5Baue(s, { film: 't0', n: 4 });
+    await expect.poll(async () => (await r5Urteile(s, ids)).every((u) => u !== null), { timeout: 30_000, intervals: [50] }).toBe(true);
+    await abwarten(2000);
+    const log = await eintraege(s);
+    const urteile = await r5Urteile(s, ids);
+    const aus = await r5Rechtecke(s, ids);
+    const abst = aus.map((p, i) => r5Abstand(p, ref[i]!, geo.von, geo.bis));
+    console.log(`R5 a Ladung ${ladung}: Endzustand ${JSON.stringify(urteile)}, Zeit bis Urteil ${JSON.stringify(r5ZeitBisUrteil(log, ids, t0))} ms, frei im Protokoll ${r5Frei(log, ids).length}, Abstand der Pixel ${JSON.stringify(abst.map((x) => Math.round(x * 10) / 10))}`);
+    expect(r5Frei(log, ids), `Ladung ${ladung}: Video wurde frei`).toEqual([]);
+    for (const u of urteile) expect(['zensiert', 'verdeckt'], `Ladung ${ladung}: Endzustand`).toContain(u);
+    expect(await sichtVerstoesse(s), `Ladung ${ladung}: Video sichtbar ohne Urteil oder unter einer Leinwand`).toEqual([]);
+    for (let i = 0; i < ids.length; i++) expect(abst[i]!, `Ladung ${ladung}: Pixel im Trefferbereich von ${ids[i]} wie das rohe Bild`).toBeGreaterThan(4);
+  }
+  await s.close();
+});
+
+test('R5b einzelnes nie gespieltes Video, Treffer im ersten Bild: nie frei, zensiert oder verdeckt, Waechter nie scharf, Pixel weichen ab (3 Ladungen)', async () => {
+  test.setTimeout(180_000);
+  const ref = await r5Referenz({ film: 't0', n: 1 });
+  // Gegenprobe der Messung: ohne Eingriff der Erweiterung ist das Waechter-Schachbrett im ersten Bild scharf zu erkennen
+  const refMass = await messeBild(await sharp(ref[0]!.daten, { raw: { width: ref[0]!.b, height: ref[0]!.h, channels: 3 } }).png().toBuffer());
+  expect(scharf({ ts: 0, ...refMass }), `Gegenprobe: das rohe erste Bild zeigt das Schachbrett nicht scharf (${refMass.quer}, ${refMass.hoch})`).toBe(true);
+  const s = await r5Seite();
+  const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    const t0 = await r5Baue(s, { film: 't0', n: 1 });
+    await expect.poll(async () => (await r5Urteile(s, ['r1']))[0] !== null, { timeout: 30_000, intervals: [50] }).toBe(true);
+    await abwarten(2000);
+    const log = await eintraege(s);
+    const u = (await r5Urteile(s, ['r1']))[0];
+    const aus = (await r5Rechtecke(s, ['r1']))[0]!;
+    const abst = r5Abstand(aus, ref[0]!, geo.von, geo.bis);
+    const png = await s.screenshot({ clip: { x: 0, y: 0, width: 640, height: 360 } });
+    const mass = await messeBild(png);
+    console.log(`R5 b Ladung ${ladung}: Endzustand ${u}, Zeit bis Urteil ${JSON.stringify(r5ZeitBisUrteil(log, ['r1'], t0))} ms, frei im Protokoll ${r5Frei(log, ['r1']).length}, Abstand der Pixel ${abst.toFixed(1)}, Schachbrett quer ${mass.quer} hoch ${mass.hoch}`);
+    expect(r5Frei(log, ['r1']), `Ladung ${ladung}: Video wurde frei`).toEqual([]);
+    expect(['zensiert', 'verdeckt'], `Ladung ${ladung}: Endzustand`).toContain(u);
+    expect(scharf({ ts: 0, ...mass }), `Ladung ${ladung}: Schachbrett scharf`).toBe(false);
+    expect(await sichtVerstoesse(s), `Ladung ${ladung}: Video sichtbar ohne Urteil oder unter einer Leinwand`).toEqual([]);
+    expect(abst, `Ladung ${ladung}: Pixel im Trefferbereich wie das rohe Bild`).toBeGreaterThan(4);
+  }
+  await s.close();
+});
+
+test('R5c nie gespieltes Video weit unter dem Sichtbereich, Treffer im ersten Bild: nach dem Rollen nie frei, Pixel verdeckt (3 Ladungen)', async () => {
+  test.setTimeout(180_000);
+  const ref = await r5Referenz({ film: 't0', n: 1, unten: true });
+  const s = await r5Seite();
+  const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    const t0 = await r5Baue(s, { film: 't0', n: 1, unten: true });
+    await abwarten(3000);
+    const vorher = r5Frei(await eintraege(s), ['r1']).length;
+    await s.evaluate(() => window.scrollTo(0, 1100));
+    await abwarten(2000);
+    const log = await eintraege(s);
+    const u = (await r5Urteile(s, ['r1']))[0];
+    const aus = (await r5Rechtecke(s, ['r1']))[0]!;
+    const abst = r5Abstand(aus, ref[0]!, geo.von, geo.bis);
+    console.log(`R5 c Ladung ${ladung}: Endzustand ${u}, Zeit bis Urteil ${JSON.stringify(r5ZeitBisUrteil(log, ['r1'], t0))} ms, frei vor dem Rollen ${vorher}, frei im Protokoll ${r5Frei(log, ['r1']).length}, Abstand der Pixel ${abst.toFixed(1)}`);
+    expect(r5Frei(log, ['r1']), `Ladung ${ladung}: Video wurde frei`).toEqual([]);
+    expect(['zensiert', 'verdeckt'], `Ladung ${ladung}: Endzustand`).toContain(u);
+    expect(await sichtVerstoesse(s), `Ladung ${ladung}: Video sichtbar ohne Urteil oder unter einer Leinwand`).toEqual([]);
+    expect(abst, `Ladung ${ladung}: Pixel im Trefferbereich wie das rohe Bild`).toBeGreaterThan(4);
+  }
+  await s.close();
+});
+
+test('R5d sauberes erstes Bild, nie gespielt: wird frei, war davor nie sichtbar ohne Urteil, Pixel wie roh (3 Ladungen)', async () => {
+  test.setTimeout(180_000);
+  const ref = await r5Referenz({ film: 'sauber', n: 1 });
+  const s = await r5Seite();
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    const t0 = await r5Baue(s, { film: 'sauber', n: 1 });
+    await expect.poll(() => attr(s, 'r1', 'data-veil'), { timeout: 15_000, intervals: [50] }).toBe('frei');
+    await abwarten(600);
+    const log = await eintraege(s);
+    const aus = (await r5Rechtecke(s, ['r1']))[0]!;
+    const abst = r5Abstand(aus, ref[0]!);
+    const frei = r5Frei(log, ['r1'])[0];
+    console.log(`R5 d Ladung ${ladung}: Endzustand ${await attr(s, 'r1', 'data-veil')}, Zeit bis frei ${frei ? Math.round(frei.t - t0) : null} ms, Abstand der Pixel ${abst.toFixed(1)}`);
+    expect(await sichtVerstoesse(s), `Ladung ${ladung}: Video war sichtbar ohne Urteil`).toEqual([]);
+    expect(abst, `Ladung ${ladung}: freies Video zeigt nicht das rohe Bild`).toBeLessThan(3);
+  }
+  await s.close();
+});
+
+test('R5e Quellenwechsel ohne Abspielen: sauberer Film ist frei, dann Film mit Treffer im ersten Bild: danach nie wieder frei, Pixel verdeckt (3 Ladungen)', async () => {
+  test.setTimeout(180_000);
+  const ref = await r5Referenz({ film: 't0', n: 1 });
+  const s = await r5Seite();
+  const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    await r5Baue(s, { film: 'sauber', n: 1 });
+    await expect.poll(() => attr(s, 'r1', 'data-veil'), { timeout: 15_000, intervals: [50] }).toBe('frei');
+    await abwarten(300);
+    const tWechsel = await s.evaluate(() => {
+      const w = window as any;
+      const t = w.epoche() as number;
+      (document.getElementById('r1') as HTMLVideoElement).src = w.neueQuelleT0();
+      return t;
+    });
+    await abwarten(3500);
+    const log = await eintraege(s);
+    const u = (await r5Urteile(s, ['r1']))[0];
+    const aus = (await r5Rechtecke(s, ['r1']))[0]!;
+    const abst = r5Abstand(aus, ref[0]!, geo.von, geo.bis);
+    const spaeter = r5Frei(log, ['r1'], tWechsel);
+    const sicht = ((await sichtVerstoesse(s)) as Array<{ t: number }>).filter((x) => x.t >= tWechsel);
+    console.log(`R5 e Ladung ${ladung}: Endzustand ${u}, frei nach dem Wechsel ${spaeter.length}, sichtbar ohne Urteil nach dem Wechsel ${sicht.length}, Abstand der Pixel ${abst.toFixed(1)}`);
+    expect(spaeter, `Ladung ${ladung}: nach dem Quellenwechsel wieder frei`).toEqual([]);
+    expect(['zensiert', 'verdeckt'], `Ladung ${ladung}: Endzustand`).toContain(u);
+    expect(sicht, `Ladung ${ladung}: nach dem Wechsel sichtbar ohne Urteil`).toEqual([]);
+    expect(abst, `Ladung ${ladung}: Pixel im Trefferbereich wie das rohe Bild`).toBeGreaterThan(4);
+  }
+  await s.close();
+});
+
+// ---------- Runde 5, Auflagen des Pruefers: Shadow Root, iframe, load(), http-Quelle, leeres Lesen in der laufenden Pruefung ----------
+
+// Ein Video (id r1, nie gespielt, Film mit Treffer im ersten Bild) in einer offenen Shadow Root oder in einem iframe mit srcdoc (gleicher Ursprung).
+// Das Protokoll __modus der Fixture sieht nur das eigene Dokument: darum beobachtet die Seite das Video selbst (MutationObserver auf data-veil,
+// zusaetzlich dichte Abfrage alle 20 ms) und zaehlt Bilder, in denen das Video sichtbar war, obwohl es kein Urteil hatte (window.__r5sicht).
+function r5BaueOrt(s: Page, ort: 'shadow' | 'iframe'): Promise<number> {
+  return s.evaluate(async (o) => {
+    const w = window as any;
+    w.__r5log = [] as Array<{ t: number; v: string | null }>;
+    w.__r5sicht = 0;
+    const host = document.createElement('div');
+    host.id = 'r5host';
+    host.style.cssText = 'width:640px;height:360px;';
+    document.getElementById('platz')!.appendChild(host);
+    let doc: Document = document;
+    let wurzel: Node;
+    let messZiel: Element = host;
+    if (o === 'shadow') {
+      wurzel = host.attachShadow({ mode: 'open' });
+    } else {
+      const f = document.createElement('iframe');
+      f.style.cssText = 'width:640px;height:360px;border:0;display:block;';
+      f.srcdoc = '<!doctype html><html data-r5="1"><body style="margin:0"></body></html>';
+      host.appendChild(f);
+      const t0 = performance.now();
+      while (!(f.contentDocument && f.contentDocument.documentElement.dataset.r5 === '1' && f.contentDocument.body)) {
+        if (performance.now() - t0 > 10_000) throw new Error('iframe nicht geladen');
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      doc = f.contentDocument;
+      wurzel = doc.body;
+      messZiel = f;
+    }
+    const v = doc.createElement('video');
+    v.id = 'r1';
+    v.muted = true;
+    v.loop = true;
+    v.setAttribute('playsinline', '');
+    v.style.cssText = 'display:block;width:640px;height:360px;background:#000;';
+    wurzel.appendChild(v);
+    const t = w.epoche() as number;
+    new MutationObserver(() => w.__r5log.push({ t: w.epoche(), v: v.getAttribute('data-veil') })).observe(v, { attributes: true, attributeFilter: ['data-veil'] });
+    let letzter: string | null = null;
+    const ansicht = doc.defaultView!;
+    setInterval(() => {
+      const u = v.getAttribute('data-veil');
+      if (u !== letzter) {
+        letzter = u;
+        w.__r5log.push({ t: w.epoche(), v: u });
+      }
+      if (u === null && ansicht.getComputedStyle(v).opacity !== '0') w.__r5sicht++;
+    }, 20);
+    w.__r5v = v;
+    w.__r5rect = () => messZiel.getBoundingClientRect();
+    v.src = w.t0Adresse();
+    return t;
+  }, ort);
+}
+async function r5RechteckOrt(s: Page): Promise<Pix> {
+  const r = await s.evaluate(() => {
+    const b = (window as any).__r5rect() as DOMRect;
+    return { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
+  });
+  return pix(await s.screenshot({ clip: r }));
+}
+const r5UrteilOrt = (s: Page): Promise<string | null> => s.evaluate(() => (window as any).__r5v.getAttribute('data-veil'));
+const r5LogOrt = (s: Page): Promise<Array<{ t: number; v: string | null }>> => s.evaluate(() => (window as any).__r5log);
+
+test('R5f nie gespieltes Video mit Treffer im ersten Bild in einer offenen Shadow Root und in einem iframe (srcdoc): nie frei, zensiert oder verdeckt, Pixel weichen ab (je 3 Ladungen)', async () => {
+  test.setTimeout(300_000);
+  for (const ort of ['shadow', 'iframe'] as const) {
+    await setze({ pause: true });
+    const sr = await r5Seite();
+    await r5BaueOrt(sr, ort);
+    await abwarten(2500);
+    const ref = await r5RechteckOrt(sr);
+    await sr.close();
+    await setze({ pause: false });
+    expect(r5Hell(ref), `${ort}: Referenz zeigt kein Bild`).toBeGreaterThan(20);
+    const s = await r5Seite();
+    const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+    for (let ladung = 1; ladung <= 3; ladung++) {
+      if (ladung > 1) await r5Neu(s);
+      const t0 = await r5BaueOrt(s, ort);
+      await expect.poll(() => r5UrteilOrt(s), { timeout: 30_000, intervals: [50] }).not.toBeNull();
+      await abwarten(2000);
+      const log = await r5LogOrt(s);
+      const u = await r5UrteilOrt(s);
+      const abst = r5Abstand(await r5RechteckOrt(s), ref, geo.von, geo.bis);
+      const sicht = await s.evaluate(() => (window as any).__r5sicht as number);
+      const erstes = log.find((e) => e.v !== null);
+      console.log(`R5 f ${ort} Ladung ${ladung}: Endzustand ${u}, Zeit bis Urteil ${erstes ? Math.round(erstes.t - t0) : null} ms, frei im Protokoll ${log.filter((e) => e.v === 'frei').length}, Bilder sichtbar ohne Urteil ${sicht}, Abstand der Pixel ${abst.toFixed(1)}`);
+      expect(log.filter((e) => e.v === 'frei'), `${ort} Ladung ${ladung}: Video wurde frei`).toEqual([]);
+      expect(['zensiert', 'verdeckt'], `${ort} Ladung ${ladung}: Endzustand`).toContain(u);
+      expect(sicht, `${ort} Ladung ${ladung}: Video sichtbar ohne Urteil`).toBe(0);
+      expect(abst, `${ort} Ladung ${ladung}: Pixel im Trefferbereich wie das rohe Bild`).toBeGreaterThan(4);
+    }
+    await s.close();
+  }
+});
+
+test('R5g load() mit derselben Quelle bei nie gespieltem Video mit Treffer im ersten Bild (sichtbar und weit unten): nie frei, Pixel verdeckt (je 3 Ladungen)', async () => {
+  test.setTimeout(300_000);
+  const refDa = await r5Referenz({ film: 't0', n: 1 });
+  const refUnten = await r5Referenz({ film: 't0', n: 1, unten: true });
+  const s = await r5Seite();
+  const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+  const ladeNeu = (id: string) =>
+    s.evaluate((i) => {
+      const t = (window as any).epoche() as number;
+      (document.getElementById(i) as HTMLVideoElement).load();
+      return t;
+    }, 'r1');
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    // erste Haelfte: sichtbar, erst das Urteil abwarten, dann load()
+    if (ladung > 1) await r5Neu(s);
+    await r5Baue(s, { film: 't0', n: 1 });
+    await expect.poll(() => attr(s, 'r1', 'data-veil'), { timeout: 30_000, intervals: [50] }).not.toBeNull();
+    await abwarten(1000);
+    const vorher = await attr(s, 'r1', 'data-veil');
+    expect(vorher, `sichtbar, Ladung ${ladung}: schon vor load() frei`).not.toBe('frei');
+    const tLoad = await ladeNeu('r1');
+    await abwarten(3500);
+    const log = await eintraege(s);
+    const u = await attr(s, 'r1', 'data-veil');
+    const abst = r5Abstand((await r5Rechtecke(s, ['r1']))[0]!, refDa[0]!, geo.von, geo.bis);
+    console.log(`R5 g sichtbar Ladung ${ladung}: Urteil vor load() ${vorher}, Endzustand ${u}, frei nach load() ${r5Frei(log, ['r1'], tLoad).length}, frei insgesamt ${r5Frei(log, ['r1']).length}, Abstand der Pixel ${abst.toFixed(1)}`);
+    expect(r5Frei(log, ['r1']), `sichtbar, Ladung ${ladung}: Video wurde frei`).toEqual([]);
+    expect(['zensiert', 'verdeckt'], `sichtbar, Ladung ${ladung}: Endzustand`).toContain(u);
+    expect(abst, `sichtbar, Ladung ${ladung}: Pixel wie das rohe Bild`).toBeGreaterThan(4);
+    // zweite Haelfte: weit unter dem Sichtbereich, load(), dann rollen
+    await r5Neu(s);
+    await r5Baue(s, { film: 't0', n: 1, unten: true });
+    await abwarten(3000);
+    const tLoad2 = await ladeNeu('r1');
+    await abwarten(1500);
+    await s.evaluate(() => window.scrollTo(0, 1100));
+    await abwarten(2500);
+    const log2 = await eintraege(s);
+    const u2 = await attr(s, 'r1', 'data-veil');
+    const abst2 = r5Abstand((await r5Rechtecke(s, ['r1']))[0]!, refUnten[0]!, geo.von, geo.bis);
+    console.log(`R5 g unten Ladung ${ladung}: Endzustand ${u2}, frei nach load() ${r5Frei(log2, ['r1'], tLoad2).length}, frei insgesamt ${r5Frei(log2, ['r1']).length}, Abstand der Pixel ${abst2.toFixed(1)}`);
+    expect(r5Frei(log2, ['r1']), `unten, Ladung ${ladung}: Video wurde frei`).toEqual([]);
+    expect(['zensiert', 'verdeckt'], `unten, Ladung ${ladung}: Endzustand`).toContain(u2);
+    expect(abst2, `unten, Ladung ${ladung}: Pixel wie das rohe Bild`).toBeGreaterThan(4);
+  }
+  await s.close();
+});
+
+test('R5h Film mit Treffer im ersten Bild ueber eine http-Adresse (im Test ausgeliefert, mit Range-Antworten), nie gespielt: nie frei, zensiert oder verdeckt, Pixel weichen ab (3 Ladungen)', async () => {
+  test.setTimeout(240_000);
+  const ref = await r5Referenz({ film: 'http', n: 1 });
+  const s = await r5Seite();
+  const bytes = await r5RouteFilm(s);
+  const geo = (await s.evaluate(() => (window as any).t0Geometrie)) as { von: number; bis: number };
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    const t0 = await r5Baue(s, { film: 'http', n: 1 });
+    await expect.poll(() => attr(s, 'r1', 'data-veil'), { timeout: 30_000, intervals: [50] }).not.toBeNull();
+    await abwarten(2000);
+    const log = await eintraege(s);
+    const u = await attr(s, 'r1', 'data-veil');
+    const quelle = await s.evaluate(() => (document.getElementById('r1') as HTMLVideoElement).currentSrc);
+    const abst = r5Abstand((await r5Rechtecke(s, ['r1']))[0]!, ref[0]!, geo.von, geo.bis);
+    console.log(`R5 h Ladung ${ladung}: Quelle ${quelle.startsWith('http://') ? 'http' : quelle.slice(0, 5)}, ${bytes} Bytes, Endzustand ${u}, Zeit bis Urteil ${JSON.stringify(r5ZeitBisUrteil(log, ['r1'], t0))} ms, frei im Protokoll ${r5Frei(log, ['r1']).length}, Abstand der Pixel ${abst.toFixed(1)}`);
+    expect(quelle, `Ladung ${ladung}: die Quelle ist keine http-Adresse`).toMatch(/^http:\/\//);
+    expect(r5Frei(log, ['r1']), `Ladung ${ladung}: Video wurde frei`).toEqual([]);
+    expect(['zensiert', 'verdeckt'], `Ladung ${ladung}: Endzustand`).toContain(u);
+    expect(await sichtVerstoesse(s), `Ladung ${ladung}: Video sichtbar ohne Urteil oder unter einer Leinwand`).toEqual([]);
+    expect(abst, `Ladung ${ladung}: Pixel im Trefferbereich wie das rohe Bild`).toBeGreaterThan(4);
+  }
+  await s.close();
+});
+
+test('R5i leeres Lesen in der laufenden Pruefung (Testhaken erzwingeLeer): ein freies laufendes Video wird verdeckt, bleibt es, solange der Haken gilt, und wird danach wieder frei (3 Ladungen)', async () => {
+  test.setTimeout(240_000);
+  const s = await r5Seite();
+  for (let ladung = 1; ladung <= 3; ladung++) {
+    if (ladung > 1) await r5Neu(s);
+    // Der Erkenner meldet sonst jedes Bild als sauber (erzwingeSauber): so liegt es allein am leeren Lesen, wenn das Video nicht frei bleibt.
+    await testEreignis(s, { erzwingeSauber: true });
+    await neuesVideo(s, { id: 'v1' });
+    await expect.poll(() => attr(s, 'v1', 'data-veil'), { timeout: 30_000, intervals: [50] }).toBe('frei');
+    await abwarten(500);
+    const tLeer = await s.evaluate(() => (window as any).epoche() as number);
+    await testEreignis(s, { erzwingeLeer: true });
+    const t1 = Date.now();
+    await expect.poll(() => attr(s, 'v1', 'data-veil'), { timeout: 3000, intervals: [50] }).not.toBe('frei');
+    const bisVerdeckt = Date.now() - t1;
+    await abwarten(3000);
+    const log = await eintraege(s);
+    const waehrend = (await attr(s, 'v1', 'data-veil')) as string | null;
+    const freiWaehrend = r5Frei(log, ['v1'], tLeer);
+    await testEreignis(s, { erzwingeLeer: false });
+    await expect.poll(() => attr(s, 'v1', 'data-veil'), { timeout: 20_000, intervals: [100] }).toBe('frei');
+    console.log(`R5 i Ladung ${ladung}: nicht mehr frei nach ${bisVerdeckt} ms, Zustand waehrend des Hakens ${waehrend}, frei waehrend des Hakens ${freiWaehrend.length}, danach wieder frei`);
+    expect(freiWaehrend, `Ladung ${ladung}: wieder frei, obwohl der Haken galt`).toEqual([]);
+    expect(waehrend, `Ladung ${ladung}: Zustand waehrend des Hakens`).toBe('verdeckt');
+    await testEreignis(s, { erzwingeSauber: false });
+  }
+  await s.close();
+});

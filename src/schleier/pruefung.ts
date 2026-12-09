@@ -6,6 +6,7 @@ import type { AntwortPruefe, AntwortPruefeOk, NachrichtErkennerPruefe, Quelle } 
 import type { WirksameZonen } from '../steigerung';
 import { baueErkennerEinstellungen } from '../pruef-einstellungen';
 import { PRUEF_WEISS } from './rose-farbe';
+import { nichtsGezeichnet } from './video-erstbild';
 
 // Steigerung der Zensur (Auftrag S): der Schleier setzt hier, welche Zonen der Erkenner bei der aktuellen Stufe bekommt (null = die
 // eingestellten). So bleiben alle Aufrufe von sendePruefe unveraendert.
@@ -94,8 +95,23 @@ export function lesePixel(
   quelle: CanvasImageSource,
   breite: number,
   hoehe: number,
+  laengsteSeite?: number,
+): { dataUrl: string; breite: number; hoehe: number } | null;
+// Mit leerErkennen (Videos, Regel R5): 'leer' = die Quelle hat nichts gezeichnet (Chromium zeichnet ein Video kurz nach loadeddata noch nicht).
+export function lesePixel(
+  quelle: CanvasImageSource,
+  breite: number,
+  hoehe: number,
+  laengsteSeite: number,
+  leerErkennen: boolean,
+): { dataUrl: string; breite: number; hoehe: number } | 'leer' | null;
+export function lesePixel(
+  quelle: CanvasImageSource,
+  breite: number,
+  hoehe: number,
   laengsteSeite: number = LAENGSTE_SEITE,
-): { dataUrl: string; breite: number; hoehe: number } | null {
+  leerErkennen = false,
+): { dataUrl: string; breite: number; hoehe: number } | 'leer' | null {
   if (!(breite > 0) || !(hoehe > 0)) return null;
   const skala = Math.min(1, laengsteSeite / Math.max(breite, hoehe));
   const b = Math.max(1, Math.round(breite * skala));
@@ -108,6 +124,19 @@ export function lesePixel(
     flaeche.height = h;
     const ctx = flaeche.getContext('2d');
     if (!ctx) return null;
+    if (leerErkennen) {
+      // Durchsichtig zeichnen, mittlere Zeile und Spalte auf Deckkraft pruefen (zugleich die Lesbarkeitsprobe: wirft bei verschmutztem Canvas),
+      // erst dann Weiss darunter legen. Fuer deckende Bilder ergibt das dieselbe Data-URL wie Weiss zuerst.
+      ctx.drawImage(quelle, 0, 0, b, h);
+      const zeile = ctx.getImageData(0, Math.floor(h / 2), b, 1).data;
+      const spalte = ctx.getImageData(Math.floor(b / 2), 0, 1, h).data;
+      // Nur leer, wenn auch die Probe des ganzen Bilds (wie videoBildProbe) nichts sieht: sonst widersprechen sich Lesen und Probe (Alpha-Kanal).
+      if (nichtsGezeichnet(zeile) && nichtsGezeichnet(spalte) && probeLeer(quelle)) return 'leer';
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = PRUEF_WEISS;
+      ctx.fillRect(0, 0, b, h);
+      return { dataUrl: flaeche.toDataURL('image/jpeg', JPEG_QUALITAET), breite: b, hoehe: h };
+    }
     // JPEG kennt keine Transparenz: auf Weiss zeichnen statt auf Schwarz.
     ctx.fillStyle = PRUEF_WEISS;
     ctx.fillRect(0, 0, b, h);
@@ -116,6 +145,26 @@ export function lesePixel(
     return { dataUrl: flaeche.toDataURL('image/jpeg', JPEG_QUALITAET), breite: b, hoehe: h };
   } catch {
     return null;
+  }
+}
+
+// Die eine Probe fuer Lesen und Warten: Quelle auf 16 mal 16 zeichnen, true = alles durchsichtig. Wirft bei verschmutzter Leinwand.
+function probeLeer(quelle: CanvasImageSource): boolean {
+  const flaeche = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas') as HTMLCanvasElement;
+  flaeche.width = 16;
+  flaeche.height = 16;
+  const ctx = flaeche.getContext('2d');
+  if (!ctx) throw new Error('kein Canvas');
+  ctx.drawImage(quelle, 0, 0, 16, 16);
+  return nichtsGezeichnet(ctx.getImageData(0, 0, 16, 16).data);
+}
+
+// Kleine Probe ohne JPEG: zeichnet das Video auf 16 mal 16 und sagt, ob schon ein Bild da ist (Regel R5). 'unlesbar' bei einer Ausnahme.
+export function videoBildProbe(el: HTMLVideoElement): 'bild' | 'leer' | 'unlesbar' {
+  try {
+    return probeLeer(el) ? 'leer' : 'bild';
+  } catch {
+    return 'unlesbar';
   }
 }
 

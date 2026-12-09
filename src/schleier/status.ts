@@ -17,6 +17,8 @@ export interface StatusAnzeige extends Zaehlung {
   videoWechsel: number;
   // Nachpruefungen, deren Antwort die Frist (2 Taktzeiten) ueberschritt und die wie ein Fehler galten.
   videoFristen: number;
+  // Wie oft ein Video in den Wartezustand auf sein erstes gezeichnetes Bild ging (Regel R5).
+  videoBildWarte: number;
   // Beginn der letzten 64 Video-Pruefungen (performance.now() des Content-Scripts, vom Content-Script selbst gestempelt) mit der Art:
   // erst = erste Pruefung eines Videos, takt = Nachpruefung.
   videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }>;
@@ -106,6 +108,7 @@ export class Status {
   videoPruefungen = 0;
   videoWechsel = 0;
   videoFristen = 0;
+  videoBildWarte = 0;
   readonly zonen: VideoZonenZaehler = { bilder: 0, ganz: 0, pruefungen: 0, rtt: [], ms: 0, msBilder: 0, msGrau: 0, msVerfolgung: 0, msMalen: 0, rueckfall: [] };
   private videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }> = [];
   private videoFreigaben: Array<{ id: string; vor: number; nach: number }> = [];
@@ -159,6 +162,7 @@ export class Status {
       videoPruefungen: this.videoPruefungen,
       videoWechsel: this.videoWechsel,
       videoFristen: this.videoFristen,
+      videoBildWarte: this.videoBildWarte,
       videoZeiten: this.videoZeiten,
       videoFreigaben: this.videoFreigaben,
       videoZonenBilder: this.zonen.bilder,

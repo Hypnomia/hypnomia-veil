@@ -428,8 +428,19 @@ test('j) schnelle Quellenwechsel: nie zwei Freigaben desselben Videos unter 1000
 test('k) Sprung waehrend der ersten Pruefung: ein "sauber" von vor dem Sprung wird verworfen, das Video bleibt verborgen und wird neu geprueft', async () => {
   test.setTimeout(90_000);
   const seite = await oeffne();
-  // Die Seite haelt das Video direkt nach loadeddata an und springt in den Treffer-Abschnitt; die erste Pruefung hat da schon das alte Bild gelesen.
-  await neuesVideo(seite, { id: 'k1', abspielen: false, springe: 4 });
+  // Runde 5 (Regel R5): die erste Pruefung beginnt erst mit dem ersten gezeichneten Bild, nicht mehr bei loadeddata (dort las sie in Chromium ein leeres,
+  // weisses Bild). Ein Sprung direkt nach loadeddata faellt darum nicht mehr in die erste Pruefung. Der Testhaken haelt die Antwort der ersten Pruefung auf,
+  // die Seite haelt an und springt in den Treffer-Abschnitt, sobald diese Pruefung begonnen hat: sie hat da schon das alte Bild gelesen.
+  await setzeTest(seite, { videoVerzoegerungMs: 3000 });
+  await neuesVideo(seite, { id: 'k1', abspielen: false });
+  const erstZahl = async () => ((((await status(seite)) as any)?.videoZeiten ?? []) as Array<{ art: string }>).filter((z) => z.art === 'erst').length;
+  await expect.poll(erstZahl, { timeout: 15_000, intervals: [50] }).toBeGreaterThanOrEqual(1);
+  await seite.evaluate(() => {
+    const v = document.getElementById('k1') as HTMLVideoElement;
+    v.pause();
+    v.currentTime = 4;
+  });
+  await setzeTest(seite, { videoVerzoegerungMs: 0 });
   await expect.poll(() => urteil(seite, 'k1'), { timeout: 30_000 }).toMatch(/^(frei|verdeckt)$/);
   await abwarten(1500);
   const folge = (await wechsel(seite, 'k1')).map((w) => w.v);
@@ -438,6 +449,23 @@ test('k) Sprung waehrend der ersten Pruefung: ein "sauber" von vor dem Sprung wi
   expect(erst).toBeGreaterThanOrEqual(2);
   expect(folge).not.toContain('frei');
   expect(await urteil(seite, 'k1')).toBe('verdeckt');
+  await seite.close();
+});
+
+test('k2) Sprung direkt nach loadeddata, vor dem ersten gezeichneten Bild: das Video wartet auf sein Bild, wird nie frei und ist am Ende verdeckt', async () => {
+  test.setTimeout(90_000);
+  const seite = await oeffne();
+  // Runde 5 (Regel R5): der Sprung direkt nach loadeddata holt das Bild der Sprungstelle (Treffer-Abschnitt bei 4 s); die erste Pruefung liest erst dieses Bild
+  // und nie das leere des ersten Augenblicks. Kein Testhaken, keine Verzoegerung.
+  await neuesVideo(seite, { id: 'k2', abspielen: false, springe: 4 });
+  await expect.poll(() => urteil(seite, 'k2'), { timeout: 30_000 }).toMatch(/^(frei|verdeckt)$/);
+  await abwarten(1500);
+  const folge = (await wechsel(seite, 'k2')).map((w) => w.v);
+  const erst = (((await status(seite)) as any).videoZeiten as Array<{ art: string }>).filter((z) => z.art === 'erst').length;
+  console.log(`chromium: Sprung direkt nach loadeddata, Urteilsfolge ${JSON.stringify(folge)}, ${erst} Erst-Pruefungen`);
+  expect(erst).toBeGreaterThanOrEqual(1);
+  expect(folge).not.toContain('frei');
+  expect(await urteil(seite, 'k2')).toBe('verdeckt');
   await seite.close();
 });
 

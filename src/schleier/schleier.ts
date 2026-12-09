@@ -49,6 +49,7 @@ import { VideoZonen } from './video-zonen-verwalter';
 import { setzeMalenAus, setzeRvfcAus } from './video-leinwand';
 import { VideoKopie } from './video-kopie';
 import { neuBeurteilenBeiBildmasse, posterAenderungWirkt, zeigtPosterAm } from './video-standbild';
+import { entscheideBildfehlt, entscheideNachschau, erstbildAbstandMs } from './video-erstbild';
 import { Beobachter } from './beobachter';
 import {
   ATTR_MS,
@@ -97,6 +98,7 @@ import {
   sendePruefe,
   svgQuelle,
   urlAusEbene,
+  videoBildProbe,
   wecke,
   zerlegeEbenen,
   Zwischenspeicher,
@@ -133,6 +135,8 @@ type Ergebnis =
   | { art: 'verdeckt'; videoEcht?: true }
   // Video ohne Bilddaten (readyState unter 2 oder videoWidth 0): zurueck auf "wartet auf loadeddata", nicht endgueltig verdecken.
   | { art: 'warte' }
+  // Video zeichnet noch kein Bild (Chromium kurz nach loadeddata, Regel R5): ohne Urteil warten, bis es eins zeichnet (warteAufBild).
+  | { art: 'bildfehlt' }
   // endgueltig: eine Wiederholung bringt nichts (Netzgrenze: fehler 'privat'), das Element wird sofort verdeckt.
   | { art: 'fehler'; endgueltig?: boolean }
   | { art: 'zensiert'; bild: string }
@@ -196,6 +200,8 @@ export function starteSchleier(ctx: KontextLeicht): void {
   let videoVerzoegerungMs = 0;
   // Testhaken: jede Video-Antwort gilt als sauber (keine Flaechen), auch wenn der Erkenner etwas fand.
   let erzwungenSauber = false;
+  // Testhaken: die Video-Pruefung meldet ein leeres Lesen (ohne Lesen, ohne Anfrage), nur im Testbau.
+  let erzwungenLeer = false;
   // Eingebettete Frames: Adresse des Tabs (eigene Ausnahmen gelten je Tab). null = unbekannt, dann zaehlt nur die eigene Adresse.
   const istRahmen = (() => {
     try {
@@ -231,7 +237,11 @@ export function starteSchleier(ctx: KontextLeicht): void {
     {
       aktiv: () => aktiv && lebt(),
       sichtbar: (el, z) => sichtbarJetzt(el, z),
-      pruefe: (el) => pruefeVideoBild(el),
+      pruefe: async (el) => {
+        // Ein leeres Lesen zaehlt in der laufenden und der Standbild-Pruefung wie nicht lesbar: nie sauber (Regel R5).
+        const r = await pruefeVideoBild(el);
+        return r === 'leer' ? 'unlesbar' : r;
+      },
       beiStart: (art, zeit) => status.zaehleVideoStart(art, zeit),
       beiFrist: () => {
         status.videoFristen++;
@@ -961,7 +971,110 @@ export function starteSchleier(ctx: KontextLeicht): void {
       return urteilFrei(el, z);
     }
     if (istKlein(el)) return urteilFrei(el, z);
+    // Lesbare Quelle, aber noch kein gezeichnetes Bild: nicht pruefen (ein weisses Lesen gaebe ein falsches sauber), auf das erste Bild warten.
+    if (!el.srcObject && !istDrm(el) && pixelLesenErlaubt(videoAdresse(el))) {
+      if (videoBildProbe(el) === 'leer') return warteAufBild(el, z);
+      probeSagteBild.set(el, z.generation); // wer danach 'leer' liest, widerspricht der Probe (Guertel gegen den Kreislauf)
+    }
     reihe(el, z);
+  }
+
+  // Wartezustand eines Videos, das noch kein Bild zeichnet (Regel R5): hoechstens einer je Video und Generation. Bildrueckruf und Zeitgeber
+  // (50, 100, 200, 400 ms, danach 1000 ms) schauen nach; mit Bild laeuft die gewoehnliche Bewertung, nach der Nachfrist wird vorlaeufig unscharf gezeigt.
+  // Guertel gegen einen Kreislauf (Probe sagt Bild, Lesen sagt leer): je Video und Generation die Zahl der Widersprueche (video-erstbild.ts).
+  const probeSagteBild = new WeakMap<HTMLVideoElement, number>();
+  const widersprueche = new WeakMap<HTMLVideoElement, { generation: number; anzahl: number }>();
+  const bildWarter = new WeakMap<HTMLVideoElement, { generation: number }>();
+  function bildFehltNach(el: HTMLVideoElement, z: Zustand): void {
+    let w = widersprueche.get(el);
+    if (!w || w.generation !== z.generation) {
+      w = { generation: z.generation, anzahl: 0 };
+      widersprueche.set(el, w);
+    }
+    if (probeSagteBild.get(el) === z.generation) w.anzahl++;
+    if (entscheideBildfehlt(w.anzahl) === 'unscharf') {
+      // Probe und Lesen widersprechen sich wiederholt: kein neuer Wartezustand, unscharf zeigen, bis ein Ereignis (loadeddata, seeked, neue Quelle) neu bewertet.
+      z.vorlaeufig = true;
+      urteilVerdeckt(el, z);
+      return;
+    }
+    warteAufBild(el, z);
+  }
+
+  function warteAufBild(el: HTMLVideoElement, z: Zustand): void {
+    const generation = z.generation;
+    if (bildWarter.get(el)?.generation === generation) return;
+    const marke = { generation };
+    bildWarter.set(el, marke);
+    status.videoBildWarte++;
+    status.plane();
+    const beginn = performance.now();
+    let nr = 0;
+    let zeitgeber: ReturnType<typeof setTimeout> | null = null;
+    let rueckrufOffen = false;
+    const gilt = (): boolean =>
+      bildWarter.get(el) === marke &&
+      aktiv &&
+      lebt() &&
+      z.generation === generation &&
+      el.isConnected &&
+      !z.eingereiht &&
+      (!z.urteil || z.vorlaeufig);
+    const beende = (): void => {
+      if (bildWarter.get(el) === marke) bildWarter.delete(el);
+      if (zeitgeber !== null) {
+        clearTimeout(zeitgeber);
+        timer.delete(zeitgeber);
+        zeitgeber = null;
+      }
+    };
+    const nachschau = (): void => {
+      if (!gilt()) return beende();
+      const frist = el.autoplay || !el.paused ? VIDEO_NACHFRIST_AUTOPLAY_MS : VIDEO_NACHFRIST_MS;
+      const e = entscheideNachschau({
+        gilt: true,
+        probe: videoBildProbe(el),
+        vergangenMs: performance.now() - beginn,
+        fristMs: frist,
+        geladen,
+        hatUrteil: !!z.urteil,
+      });
+      if (e === 'bildDa') {
+        beende();
+        bilddatenDa(el, z);
+        return;
+      }
+      if (e === 'weiterUnscharf') {
+        z.vorlaeufig = true;
+        urteilVerdeckt(el, z);
+      }
+      meldeRueckruf();
+      planeNachschau();
+    };
+    const meldeRueckruf = (): void => {
+      if (rueckrufOffen || typeof el.requestVideoFrameCallback !== 'function') return;
+      rueckrufOffen = true;
+      try {
+        el.requestVideoFrameCallback(() => {
+          rueckrufOffen = false;
+          nachschau();
+        });
+      } catch {
+        rueckrufOffen = false;
+      }
+    };
+    const planeNachschau = (): void => {
+      if (zeitgeber !== null) {
+        clearTimeout(zeitgeber);
+        timer.delete(zeitgeber);
+      }
+      zeitgeber = setzeTimer(() => {
+        zeitgeber = null;
+        nachschau();
+      }, erstbildAbstandMs(nr++));
+    };
+    meldeRueckruf();
+    planeNachschau();
   }
 
   function planeVideoNachfrist(el: HTMLVideoElement, z: Zustand): void {
@@ -1140,6 +1253,10 @@ export function starteSchleier(ctx: KontextLeicht): void {
       case 'verdeckt':
         if (e.videoEcht) return starteVideoTakt(el, z, 'verdeckt');
         return urteilVerdeckt(el, z);
+      case 'bildfehlt':
+        // Das Video zeichnet noch nichts: kein Urteil, warten auf das erste Bild (Regel R5).
+        z.eingereiht = false;
+        return bildFehltNach(el as HTMLVideoElement, z);
       case 'warte':
         // Keine Bilddaten (mehr): das Video wartet auf loadeddata (oder die Nachfrist), siehe bewerteVideo.
         z.eingereiht = false;
@@ -1275,14 +1392,23 @@ export function starteSchleier(ctx: KontextLeicht): void {
 
   // Ein Einzelbild des Videos lesen und vom Erkenner pruefen lassen (erste und laufende Pruefung, Bild hoechstens 640 px).
   // Firefox: nur data:- und blob:-Videos werden gelesen; http(s)-Quellen, srcObject (MediaStream) und leere Adresse sind 'unlesbar'.
-  async function pruefeVideoBild(el: HTMLVideoElement): Promise<VideoErgebnis | 'unlesbar'> {
+  async function pruefeVideoBild(el: HTMLVideoElement): Promise<VideoErgebnis | 'unlesbar' | 'leer'> {
     const e = einstellungen;
     // Geschuetzte Wiedergabe (EME): die Pixel sind schwarz, die Pruefung sah nichts. Nie lesbar, also ganz verdecken (V1).
     if (istDrm(el)) return 'unlesbar';
     // Zonen-Leinwand: das Bild der Pruefung wird als Aufnahme festgehalten (im selben Augenblick wie das Lesen der Pixel), die Boxen der Antwort
     // werden spaeter auf den dann gezeigten Bildstand nachgefuehrt.
     const aufn = zonen.aufnahme(el);
-    const px = !el.srcObject && pixelLesenErlaubt(videoAdresse(el)) ? lesePixel(el, el.videoWidth, el.videoHeight, VIDEO_LAENGSTE_SEITE) : null;
+    if (TESTHAKEN && erzwungenLeer) {
+      zonen.beiAntwort(el, aufn, null);
+      return 'leer';
+    }
+    const px = !el.srcObject && pixelLesenErlaubt(videoAdresse(el)) ? lesePixel(el, el.videoWidth, el.videoHeight, VIDEO_LAENGSTE_SEITE, true) : null;
+    if (px === 'leer') {
+      // Noch kein Bild gezeichnet: voruebergehend, kein Eintrag in unlesbareVideos, keine Anfrage an den Erkenner (Regel R5).
+      zonen.beiAntwort(el, aufn, null);
+      return 'leer';
+    }
     if (!px || !e) {
       unlesbareVideos.add(el);
       return 'unlesbar';
@@ -1316,6 +1442,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
     );
     if (r === 'kein') return { art: 'warte' };
     if (r === 'unlesbar') return { art: 'verdeckt' };
+    if (r === 'leer') return { art: 'bildfehlt' };
     if (r === 'fehler') return { art: 'fehler' };
     // Ein Sprung waehrend der Pruefung: das geprueft Bild kann veraltet sein. Ein Treffer gilt, ein "sauber" wird verworfen und das Video
     // (es bleibt verborgen) neu geprueft.
@@ -2124,6 +2251,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
         ohneRvfc?: unknown;
         malenAus?: unknown;
         erzwingeSauber?: unknown;
+        erzwingeLeer?: unknown;
         pruefVerzoegerungMs?: unknown;
         warteschlangeHalt?: unknown;
         erkennerStatus?: unknown;
@@ -2133,6 +2261,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
       if (typeof d?.videoVerzoegerungMs === 'number' && d.videoVerzoegerungMs >= 0) videoVerzoegerungMs = d.videoVerzoegerungMs;
       if (typeof d?.malenAus === 'boolean') setzeMalenAus(d.malenAus); // Zonen-Leinwand malt nichts (Frist fuer das erste Bild)
       if (typeof d?.erzwingeSauber === 'boolean') erzwungenSauber = d.erzwingeSauber; // Erkenner meldet jedes Video-Bild als sauber (Hysterese-Tests)
+      if (typeof d?.erzwingeLeer === 'boolean') erzwungenLeer = d.erzwingeLeer; // laufende Pruefung sieht ein leeres Bild (Regel R5)
       if (typeof d?.ohneRvfc === 'boolean') {
         setzeRvfcAus(d.ohneRvfc); // Zonen-Leinwand: rAF-Pfad erzwingen (Firefox 128)
         video.setzeOhneBildwaechter(d.ohneRvfc); // Kopie des Standbilds: ohne Bildwaechter, nur Ereignisse und Nachschau

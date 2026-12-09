@@ -262,6 +262,91 @@
         // Frische blob:-Adresse desselben Films (zweites Video, Quellenwechsel).
         window.neueQuelle = function () { return URL.createObjectURL(filmBlob); };
 
+        // Zweiter Film, nur auf Anforderung (window.fordereFilmT0()), damit alle bisherigen Faelle genau so laufen wie vorher (Runde 5, Fund R4-F15):
+        // schon das ERSTE Bild (Zeit 0) ist der Treffer (dasselbe Testbild mit Waechter, links wie bei 2 bis 5 s im langen Film), 0 bis 2 s bleibt es stehen,
+        // danach neutral bis 4 s. Gemalt wird vor dem Start der Aufnahme, damit schon das allererste aufgenommene Bild der Treffer ist.
+        // Eigener Speicherschluessel (localStorage) und eigenes Bereit-Zeichen data-film-t0-bereit="1". Die Lage des Treffers (Anteile an der Breite
+        // des Videos) steht danach in window.t0Geometrie = { von, bis } (linke und rechte Kante des Testbilds).
+        var SCHLUESSEL_T0 = 'video-zonen-t0-1:' + satz + '/' + bild + ':' + WU + ':' + WV;
+        var filmT0 = null;
+        var adresseT0 = null;
+        var promiseT0 = null;
+        window.t0Geometrie = null;
+
+        function nimmAufT0() {
+          return ladeBild(bild).then(function (img) {
+            var leinwand = document.createElement('canvas');
+            leinwand.width = 640;
+            leinwand.height = 360;
+            var g = leinwand.getContext('2d');
+            var bh = 360;
+            var bb = Math.round(img.naturalWidth * (bh / img.naturalHeight));
+            var bx = Math.round(640 / 4 - bb / 2);
+            window.t0Geometrie = { von: bx / 640, bis: (bx + bb) / 640 };
+            var t0 = performance.now();
+            var zeichne = function () {
+              var t = (performance.now() - t0) / 1000;
+              if (t < 2) {
+                verlauf(g, 640, 360, 200);
+                g.drawImage(img, bx, 0, bb, bh);
+                if (!ohne) waechter(g, bx + WU * bb - 16, WV * bh - 16);
+              } else {
+                verlauf(g, 640, 360, (t * 12) % 360);
+              }
+            };
+            zeichne();
+            var uhr = setInterval(zeichne, 20);
+            var aufnahme = new MediaRecorder(leinwand.captureStream(30), { videoBitsPerSecond: 800000 });
+            var stuecke = [];
+            aufnahme.ondataavailable = function (e) { stuecke.push(e.data); };
+            return new Promise(function (fertig) {
+              aufnahme.onstop = function () {
+                clearInterval(uhr);
+                fertig(new Blob(stuecke, { type: aufnahme.mimeType }));
+              };
+              t0 = performance.now();
+              aufnahme.start();
+              setTimeout(function () { aufnahme.stop(); }, 4000);
+            });
+          });
+        }
+
+        function beschaffeT0() {
+          try {
+            var gespeichert = localStorage.getItem(SCHLUESSEL_T0);
+            var geo = localStorage.getItem(SCHLUESSEL_T0 + ':geo');
+            if (gespeichert && geo) {
+              window.t0Geometrie = JSON.parse(geo);
+              return Promise.resolve(ausText(gespeichert));
+            }
+          } catch (e) { /* ohne Speicher wird immer neu aufgenommen */ }
+          return nimmAufT0().then(function (blob) {
+            return alsText(blob).then(function (text) {
+              try {
+                localStorage.setItem(SCHLUESSEL_T0, text);
+                localStorage.setItem(SCHLUESSEL_T0 + ':geo', JSON.stringify(window.t0Geometrie));
+              } catch (e) { /* zu gross: dann bei jedem Laden neu */ }
+              return blob;
+            });
+          });
+        }
+
+        // Nimmt den Film mit dem Treffer im ersten Bild auf (einmal je Browserprofil, danach aus dem Speicher). Liefert ein Versprechen; danach gelten
+        // window.t0Adresse() (blob:-Adresse, immer dieselbe) und window.neueQuelleT0() (frische Adresse desselben Films).
+        window.fordereFilmT0 = function () {
+          if (!promiseT0) {
+            promiseT0 = beschaffeT0().then(function (blob) {
+              filmT0 = blob;
+              adresseT0 = URL.createObjectURL(blob);
+              document.documentElement.dataset.filmT0Bereit = '1';
+              return true;
+            });
+          }
+          return promiseT0;
+        };
+        window.t0Adresse = function () { return adresseT0; };
+        window.neueQuelleT0 = function () { return URL.createObjectURL(filmT0); };
+
         window.filmBereitPromise = beschaffe().then(function (blob) {
           filmBlob = blob;
           adresse = URL.createObjectURL(blob);
