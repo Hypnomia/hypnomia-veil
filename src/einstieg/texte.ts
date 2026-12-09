@@ -1,6 +1,6 @@
 // Einstieg (Auftrag E): eingebaute Texte, Entwuerfe fuer den Texter. Amerikanisches Englisch in Mias Stimme, typografisches Apostroph,
 // keine Gedankenstriche. Sicherheitshinweise mit sachlichem Kern. Tests pruefen gegen diese Konstanten, nicht gegen den Wortlaut.
-import { NAME_ERWACHSEN, NAME_HITZE, NAME_STRICT, NAME_KONTROLLE, NAME_KLEIDUNG, NAME_STIL, NAME_STIMMUNG, NAME_ZONEN, ZONEN_NAMEN } from '../oberflaeche/gemeinsam.ts';
+import { NAME_EIGENE_SEITEN, NAME_ERSATZ, NAME_FEIN, NAME_ERWACHSEN, NAME_HITZE, NAME_STRICT, NAME_KONTROLLE, NAME_KLEIDUNG, NAME_STIL, NAME_STIMMUNG, NAME_ZONEN, ZONEN_NAMEN } from '../oberflaeche/gemeinsam.ts';
 import { ERWACHSEN_TEXTE, ERWACHSEN_VERWORFEN, STIMMUNG_HINWEIS, KLEIDUNG_ANTWORT_GILT, KLEIDUNG_HEUTE, KLEIDUNG_HEUTE_NICHTS, KLEIDUNG_TEXTE, ZONEN_TEXTE, ZONEN_VERWORFEN } from '../oberflaeche/bedienung-texte.ts';
 import { STUFENLISTEN } from '../oberflaeche/bausteine/stufen-daten.ts';
 import type { StufenListe } from '../oberflaeche/bausteine/stufen.ts';
@@ -60,7 +60,7 @@ export const TEXT = {
   schritteNamen: [NAME_ZONEN, NAME_KLEIDUNG, NAME_STIL, NAME_STIMMUNG, NAME_ERWACHSEN, NAME_KONTROLLE],
   schritteAria: 'Questions',
   vorschauKopf: 'Preview',
-  vorschauLabel: 'Preview of your cover style',
+  vorschauLabel: `Preview of your ${NAME_STIL}`,
 
   // 1 Zones
   i1Titel: 'What do I cover?',
@@ -81,9 +81,11 @@ export const TEXT = {
   strictText: 'hide each page until I’ve checked it (a little slower)',
   // 5 Adult sites (nur mit Pack beim Einstieg)
   i5Titel: NAME_ERWACHSEN,
-  i5Text: 'On the adult sites I know, I swap the thumbnails for mine. My quiz, Full replacement and your own sites wait in the settings.',
+  i5Text: 'On the adult sites I know, I swap the thumbnails for mine.',
+  // Steht als Hinweis unter der Auswahl, nicht in der Sprechblase, damit die erste Bedienung bei 360 im ersten Bildschirm bleibt (Regel H-g).
+  i5Mehr: `My quiz, ${NAME_EIGENE_SEITEN} and ${NAME_ERSATZ} wait in the settings.`,
   // Nur wenn Komplett-Ersatz gespeichert an ist: der Warnsatz bleibt sichtbar, auch wenn das Interview den Schalter nicht mehr fragt (Regel I8 (5)).
-  ersatzAn: 'Full replacement is on: listed and your own sites show my gallery instead. Pause me, or put a site on my list of sites I leave alone, to see the real one.',
+  ersatzAn: `${NAME_ERSATZ} is on: listed and your own sites show my gallery instead. Pause me, or put a site on my list of sites I leave alone, to see the real one.`,
   // 6 Extras (nur mit Pack beim Einstieg)
   i6Titel: 'Calm or playful?',
   i6Text: 'The bits where I take a little more of the wheel. All of it stops the moment you pause me.',
@@ -114,7 +116,7 @@ export const TEXT = {
   kleidungHeute: KLEIDUNG_HEUTE,
   kleidungAntwortGilt: KLEIDUNG_ANTWORT_GILT,
   stimmungTitel: NAME_STIMMUNG,
-  stimmungExakt: { titel: 'Exact value', reglerLabel: 'Exact mood value' },
+  stimmungExakt: { titel: NAME_FEIN, reglerLabel: `${NAME_FEIN}: ${NAME_STIMMUNG}` },
   erwachsenTitel: NAME_HITZE,
   erwachsenKarten: ERWACHSEN_TEXTE.karten,
   // Ohne die Freischaltung `erwachsen:vorschau` bleiben die drei Stufen gesperrt (K10: ohne Pack und mit einem Pack ohne die Freischaltung zwei Wortlaute).

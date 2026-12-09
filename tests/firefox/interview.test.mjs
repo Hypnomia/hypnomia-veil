@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { TEXT } from '../../src/einstieg/texte.ts';
 import { STANDARD } from '../../src/einstellungen.ts';
 import { FEHLER_SPEICHERN, HINWEIS_FACE_AUS, HINWEIS_PACK_OHNE_STICKER, stimmungsWort } from '../../src/oberflaeche/gemeinsam.ts';
+import { NAME_EIGENE_SEITEN, NAME_ERSATZ, NAME_FEIN, NAME_STIL, NAME_STIMMUNG } from '../../src/oberflaeche/gemeinsam.ts';
 import { mitReitern, oeffneReiter, oeffneReiterFuer } from './reiter-hilfe.mjs';
 
 setTimeout(() => {
@@ -569,6 +570,62 @@ try {
     } finally {
       await driver.manage().window().setRect({ width: altesMass.width, height: altesMass.height, x: altesMass.x, y: altesMass.y });
     }
+    await schliesseAlleAusser(v);
+  }
+
+  // ---- R4: Namen im Interview (Fine-tune, Look, Swap the whole site for my gallery), aus den Konstanten gebaut ----
+  {
+    const ALT_R4 = [/Exact value/i, /Exact mood/i, /cover style/i, /Full replacement/i];
+    const lesenR4 = () =>
+      driver.executeScript(`return { text: document.body.innerText, labels: [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label') || '') }`);
+    const ohneAltR4 = async (name) => {
+      const g = await lesenR4();
+      for (const m of ALT_R4) pruefe(!m.test(g.text) && !g.labels.some((l) => m.test(l)), `R4 ${name}: weder Text noch aria-label enthalten ${m}`);
+    };
+    let h = await interview(v, undefined, null);
+    await ohneAltR4('ohne Pack, Seite 1');
+    for (let n = 2; n <= 4; n++) {
+      await klick('#iv-weiter');
+      await bisSchritt(`interview-${n}`);
+      await ohneAltR4(`ohne Pack, Seite ${n}`);
+    }
+    const m4 = await driver.executeScript(`return {
+      kopf: (document.querySelector('#iv-stimmung-wahl .v-auf-kopf .v-auf-titel') || {}).textContent || null,
+      regler: (document.querySelector('#iv-stimmung-wahl input.v-regler-eingabe') || { getAttribute: () => null }).getAttribute('aria-label'),
+      vorschau: (document.querySelector('.iv-vorschau .v-vorschau-platz') || document.querySelector('.iv-vorschau.v-vorschau-platz') || { getAttribute: () => null }).getAttribute('aria-label') }`);
+    pruefe(await sichtbar('#iv-stimmung-wahl .v-auf-kopf'), 'R4 Seite 4: Kopf des Aufklappers ist sichtbar');
+    pruefe(m4.kopf?.trim() === NAME_FEIN, `R4 Seite 4: Kopf des Aufklappers "${m4.kopf}", Soll "${NAME_FEIN}"`);
+    pruefe(m4.regler === `${NAME_FEIN}: ${NAME_STIMMUNG}`, `R4 Seite 4: Name des Reglers "${m4.regler}", Soll "${NAME_FEIN}: ${NAME_STIMMUNG}"`);
+    pruefe(m4.vorschau === `Preview of your ${NAME_STIL}`, `R4 Seite 4: Name der Vorschau "${m4.vorschau}", Soll "Preview of your ${NAME_STIL}"`);
+    await schliesseAlleAusser(v);
+    h = await interview(v, { version: 1, erwachsen: { an: true, stufe: 'hot', komplettErsatz: true } }, { ...PACK_VOLL, freischaltungen: [...PACK_VOLL.freischaltungen, 'erwachsen:ersatz'] });
+    await ohneAltR4('mit Pack, Seite 1');
+    for (let n = 2; n <= 6; n++) {
+      await klick('#iv-weiter');
+      await bisSchritt(`interview-${n}`);
+      await ohneAltR4(`mit Pack, Seite ${n}`);
+      if (n === 5) {
+        const absatz = await driver.executeScript(`const p = document.querySelector('#schritt .iv-inhalt > .mia .blase p.stimme'); return p ? p.textContent : null`);
+        pruefe(await sichtbar('#schritt .iv-inhalt > .mia .blase p.stimme'), 'R4 Seite 5: Absatz ist sichtbar');
+        pruefe(await sichtbar('#iv-erw-mehr'), 'R4 Seite 5: Hinweis unter der Auswahl ist sichtbar');
+        const mehr = await text('#iv-erw-mehr');
+        pruefe(mehr.trim() === `My quiz, ${NAME_EIGENE_SEITEN} and ${NAME_ERSATZ} wait in the settings.`, `R4 Seite 5: Hinweis lautet "${mehr}"`);
+        pruefe(await sichtbar('#iv-ersatz-an'), 'R4 Seite 5: Warnsatz ist sichtbar');
+        let lage = null;
+        for (let versuch = 0; versuch < 20 && !lage; versuch++) {
+          lage = await driver.executeScript(`const a = document.querySelector('#iv-erw-wahl'); const m = document.querySelector('#iv-erw-mehr'); if (!a || !m) return null; return { nachDom: (a.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, wahlUnten: a.getBoundingClientRect().bottom, mehrOben: m.getBoundingClientRect().top }`);
+          if (!lage) await driver.sleep(100);
+        }
+        pruefe(await sichtbar('#iv-erw-wahl'), 'R4 Seite 5: Auswahl ist sichtbar');
+        pruefe(lage !== null, 'R4 Seite 5: Auswahl und Hinweis gefunden');
+        pruefe(lage !== null && lage.nachDom === true, `R4 Seite 5: Hinweis steht im DOM nach der Auswahl: ${JSON.stringify(lage)}`);
+        pruefe(lage !== null && lage.mehrOben >= lage.wahlUnten, `R4 Seite 5: Hinweis beginnt unter der Auswahl: ${JSON.stringify(lage)}`);
+        pruefe(absatz !== null && !absatz.includes('Full replacement') && !absatz.includes('own sites'), `R4 Seite 5: Absatz ohne Full replacement und own sites: ${absatz}`);
+        const warn = await text('#iv-ersatz-an');
+        pruefe(warn.startsWith(`${NAME_ERSATZ} is on:`), `R4 Seite 5: Warnsatz beginnt mit "${NAME_ERSATZ} is on:": ${warn}`);
+      }
+    }
+    void h;
     await schliesseAlleAusser(v);
   }
   await entferneSpeicher('einstellungen', 'pack');

@@ -352,7 +352,9 @@ export function seiteErwachsen(k: Kontext): Seite {
   verworfen.setAttribute('role', 'status');
   verworfen.hidden = true;
   const ort = knoten('div', undefined, undefined, 'iv-erw-ort');
-  wurzel.append(hinweis, ort, verworfen, ersatz);
+  const mehr = baueHinweis(TEXT.i5Mehr);
+  mehr.id = 'iv-erw-mehr';
+  wurzel.append(hinweis, ort, verworfen, ersatz, mehr);
   let wahl: WahlkartenHandle | null = null;
   let form: boolean | null = null;
   let stufeFrei = false;

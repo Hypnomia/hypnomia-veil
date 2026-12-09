@@ -10,6 +10,7 @@ import { STIMMUNG_STUFEN_INTERVIEW, TEXT } from '../../src/einstieg/texte';
 import { STIMMUNG_STUFEN } from '../../entrypoints/options/bedienung-texte';
 import { STANDARD } from '../../src/einstellungen';
 import { FEHLER_SPEICHERN, HINWEIS_FACE_AUS, HINWEIS_PACK_OHNE_STICKER, stimmungsWort } from '../../src/oberflaeche/gemeinsam';
+import { NAME_EIGENE_SEITEN, NAME_ERSATZ, NAME_FEIN, NAME_STIL, NAME_STIMMUNG } from '../../src/oberflaeche/gemeinsam';
 import { KLEIDUNG_ANTWORT_GILT, KLEIDUNG_HEUTE_NICHTS } from '../../src/oberflaeche/bedienung-texte';
 import { mitReitern } from './einstellungen-ordnung';
 import { MESS_QUELLE, wertungRing, type FokusMass } from '../gemeinsam/optik-mess-b.mjs';
@@ -948,6 +949,80 @@ test('E9f Vorschau im Interview bei 1280 Breite: Rahmen im Seitenverhaeltnis, Ka
       } finally {
         await w.close();
       }
+    }
+  } finally {
+    await entferne(v, ['einstellungen', 'pack']);
+    await v.close();
+  }
+});
+
+test('R4 Namen im Interview: Fine-tune, Look und Swap the whole site stehen so da, wie die Konstanten sie nennen, und kein alter Name ist zu sehen', async () => {
+  const v = await verwaltung();
+  const ALT = [/Exact value/i, /Exact mood/i, /cover style/i, /Full replacement/i];
+  // Sichtbarer Text der Seite und alle aria-label, im Browser gelesen
+  const lesen = (w: Page) =>
+    w.evaluate(() => ({ text: document.body.innerText, labels: [...document.querySelectorAll('[aria-label]')].map((e) => e.getAttribute('aria-label') ?? '') }));
+  const ohneAlt = async (w: Page, name: string) => {
+    const g = await lesen(w);
+    for (const m of ALT) {
+      expect.soft(m.test(g.text), `${name}: sichtbarer Text enthaelt ${m}`).toBe(false);
+      expect.soft(g.labels.filter((l) => m.test(l)), `${name}: aria-label mit ${m}`).toEqual([]);
+    }
+  };
+  try {
+    // ohne Pack: vier Seiten, Seite 4 ist die Stimmung
+    let w = await oeffne(v, undefined, null, 1280, false);
+    try {
+      await ohneAlt(w, 'ohne Pack, Seite 1');
+      for (let n = 2; n <= 4; n++) {
+        await weiter(w);
+        await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', `interview-${n}`);
+        await ohneAlt(w, `ohne Pack, Seite ${n}`);
+      }
+      const m = await w.evaluate(() => ({
+        kopf: document.querySelector('#iv-stimmung-wahl .v-auf-kopf .v-auf-titel')?.textContent?.trim() ?? null,
+        regler: document.querySelector('#iv-stimmung-wahl input.v-regler-eingabe')?.getAttribute('aria-label') ?? null,
+        vorschau: (document.querySelector('.iv-vorschau .v-vorschau-platz') ?? document.querySelector('.iv-vorschau.v-vorschau-platz'))?.getAttribute('aria-label') ?? null,
+      }));
+      await expect.soft(w.locator('#iv-stimmung-wahl .v-auf-kopf'), 'Seite 4: Kopf des Aufklappers ist sichtbar').toBeVisible();
+      expect.soft(m.kopf, 'Seite 4: Kopf des Aufklappers').toBe(NAME_FEIN);
+      expect.soft(m.regler, 'Seite 4: Name des Reglers').toBe(`${NAME_FEIN}: ${NAME_STIMMUNG}`);
+      expect.soft(m.vorschau, 'Seite 4: Name der Vorschau').toBe(`Preview of your ${NAME_STIL}`);
+    } finally {
+      await w.close();
+    }
+    // mit Pack: sechs Seiten, Seite 5 ist Adult sites
+    w = await oeffne(v, { version: 1, erwachsen: { an: true, stufe: 'hot', komplettErsatz: true } }, { ...PACK_VOLL, freischaltungen: [...PACK_VOLL.freischaltungen, 'erwachsen:ersatz'] }, 1280, false);
+    try {
+      await ohneAlt(w, 'mit Pack, Seite 1');
+      for (let n = 2; n <= 6; n++) {
+        await weiter(w);
+        await expect(w.locator('#schritt')).toHaveAttribute('data-schritt', `interview-${n}`);
+        await ohneAlt(w, `mit Pack, Seite ${n}`);
+        if (n === 5) {
+          const absatz = await w.evaluate(() => document.querySelector('#schritt .iv-inhalt > .mia .blase p.stimme')?.textContent ?? null);
+          expect.soft(absatz, 'Seite 5: Absatz unter dem Titel gefunden').not.toBeNull();
+          await expect.soft(w.locator('#schritt .iv-inhalt > .mia .blase p.stimme'), 'Seite 5: Absatz ist sichtbar').toBeVisible();
+          await expect.soft(w.locator('#iv-erw-mehr'), 'Seite 5: Hinweis unter der Auswahl ist sichtbar').toBeVisible();
+          await expect.soft(w.locator('#iv-erw-mehr'), 'Seite 5: Hinweis nennt beide Namen').toHaveText(`My quiz, ${NAME_EIGENE_SEITEN} and ${NAME_ERSATZ} wait in the settings.`);
+          await expect.soft(w.locator('#iv-ersatz-an'), 'Seite 5: Warnsatz ist sichtbar').toBeVisible();
+          await expect.soft(w.locator('#iv-erw-wahl'), 'Seite 5: Auswahl ist sichtbar').toBeVisible();
+          const lage = await w.evaluate(() => {
+            const a = document.querySelector('#iv-erw-wahl');
+            const m = document.querySelector('#iv-erw-mehr');
+            if (!a || !m) return null;
+            return { nachDom: (a.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0, wahlUnten: a.getBoundingClientRect().bottom, mehrOben: m.getBoundingClientRect().top };
+          });
+          expect.soft(lage, 'Seite 5: Auswahl und Hinweis gefunden').not.toBeNull();
+          expect.soft(lage?.nachDom, 'Seite 5: Hinweis steht im DOM nach der Auswahl').toBe(true);
+          expect.soft((lage?.mehrOben ?? -1) >= (lage?.wahlUnten ?? Infinity), `Seite 5: Hinweis beginnt unter der Auswahl (Auswahl endet bei ${lage?.wahlUnten}, Hinweis beginnt bei ${lage?.mehrOben})`).toBe(true);
+          expect.soft(absatz ?? '', 'Seite 5: kein Full replacement').not.toContain('Full replacement');
+          expect.soft(absatz ?? '', 'Seite 5: kein own sites').not.toContain('own sites');
+          await expect.soft(w.locator('#iv-ersatz-an'), 'Seite 5: Warnsatz beginnt mit NAME_ERSATZ').toHaveText(new RegExp(`^\\s*${NAME_ERSATZ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} is on:`));
+        }
+      }
+    } finally {
+      await w.close();
     }
   } finally {
     await entferne(v, ['einstellungen', 'pack']);
