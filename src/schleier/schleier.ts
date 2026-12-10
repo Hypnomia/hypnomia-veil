@@ -1982,6 +1982,13 @@ export function starteSchleier(ctx: KontextLeicht): void {
     return ergebnisAusAntwort(antwort);
   }
 
+  // Antwort einer Video-Pruefung an die Zonen-Leinwand. Der Zaehler videoZonenPruefungen steigt dort mit der Antwort; der Status (Testhaken) wird danach neu
+  // geschrieben, damit ein Test die Antwort auch dann sieht, wenn keine weitere Pruefung mehr startet (Pause). Ausserhalb des Testbaus tut plane nichts.
+  function zonenAntwort(...angaben: Parameters<typeof zonen.beiAntwort>): void {
+    zonen.beiAntwort(...angaben);
+    status.plane();
+  }
+
   // Ein Einzelbild des Videos lesen und vom Erkenner pruefen lassen (erste und laufende Pruefung, Bild hoechstens 640 px).
   // Firefox: nur data:- und blob:-Videos werden gelesen; http(s)-Quellen, srcObject (MediaStream) und leere Adresse sind 'unlesbar'.
   async function pruefeVideoBild(el: HTMLVideoElement): Promise<VideoErgebnis | 'unlesbar' | 'leer'> {
@@ -1992,13 +1999,13 @@ export function starteSchleier(ctx: KontextLeicht): void {
     // werden spaeter auf den dann gezeigten Bildstand nachgefuehrt.
     const aufn = zonen.aufnahme(el);
     if (TESTHAKEN && erzwungenLeer) {
-      zonen.beiAntwort(el, aufn, null);
+      zonenAntwort(el, aufn, null);
       return 'leer';
     }
     const px = !el.srcObject && pixelLesenErlaubt(videoAdresse(el)) ? lesePixel(el, el.videoWidth, el.videoHeight, VIDEO_LAENGSTE_SEITE, true) : null;
     if (px === 'leer') {
       // Noch kein Bild gezeichnet: voruebergehend, kein Eintrag in unlesbareVideos, keine Anfrage an den Erkenner (Regel R5).
-      zonen.beiAntwort(el, aufn, null);
+      zonenAntwort(el, aufn, null);
       return 'leer';
     }
     if (!px || !e) {
@@ -2009,12 +2016,12 @@ export function starteSchleier(ctx: KontextLeicht): void {
     // Testhaken: kuenstlich verzoegerte Antwort (haengender Erkenner), nur im Testbau, per veil-test gesetzt.
     if (TESTHAKEN && videoVerzoegerungMs > 0) await new Promise<void>((fertig) => setTimeout(fertig, videoVerzoegerungMs));
     if (!(await wecke(lebt))) {
-      zonen.beiAntwort(el, aufn, null);
+      zonenAntwort(el, aufn, null);
       return 'fehler';
     }
     const a = await sendePruefe({ art: 'daten', dataUrl: px.dataUrl }, px.breite, px.hoehe, e, false, packStandFuer(e), zonen.hat(el));
     const flaechen = TESTHAKEN && erzwungenSauber && a.ok ? [] : a.ok ? a.flaechen : [];
-    zonen.beiAntwort(el, aufn, a.ok ? { flaechen, breite: a.breite, hoehe: a.hoehe } : null);
+    zonenAntwort(el, aufn, a.ok ? { flaechen, breite: a.breite, hoehe: a.hoehe } : null);
     if (!a.ok) return 'fehler';
     return flaechen.length ? 'treffer' : 'sauber';
   }

@@ -95,3 +95,38 @@ test('Geste: frisch und ueber dem Video, oder eine Taste', () => {
   assert.equal(istGesteFuer({ t: 1000, taste: true, x: 0, y: 0 }, 1100, r), true);
   assert.equal(istGesteFuer({ t: 1000, taste: true, x: 0, y: 0 }, 2600, r), false);
 });
+
+// Regel PZ: Wahrheitstafel ueber alle 16 Faelle (Deckkraft 0 oder nicht, Urteil, Leinwand, Kopie). Der Import steht hier unten, damit der Bestand
+// darueber Zeile fuer Zeile bleibt (nur angefuegt).
+const { deckkraftSchliesstAus } = await import('../../src/player/logik.ts');
+
+test('Regel PZ: Deckkraft 0 schliesst nur aus, wenn kein Zustand des Schleiers sie erklaert', () => {
+  // [Deckkraft, hat data-veil, hat data-veil-leinwand, hat data-veil-kopie, schliesst aus]
+  const tafel = [
+    ['0', false, false, false, false], // vor dem Urteil: der Schleier versteckt selbst
+    ['0', false, true, false, false],
+    ['0', false, false, true, false],
+    ['0', false, true, true, false],
+    ['0', true, false, false, true], // beurteilt und trotzdem unsichtbar: die Seite blendet aus
+    ['0', true, true, false, false], // unter der Zonen-Leinwand
+    ['0', true, false, true, false], // unter der Kopie des Standbilds
+    ['0', true, true, true, false],
+    ['1', false, false, false, false],
+    ['1', false, true, false, false],
+    ['1', false, false, true, false],
+    ['1', false, true, true, false],
+    ['1', true, false, false, false],
+    ['1', true, true, false, false],
+    ['1', true, false, true, false],
+    ['1', true, true, true, false],
+  ];
+  assert.equal(tafel.length, 16);
+  assert.equal(new Set(tafel.map((z) => z.slice(0, 4).join())).size, 16, 'jede Zeile der Tafel genau einmal');
+  for (const [deckkraft, urteil, leinwand, kopie, soll] of tafel) {
+    assert.equal(deckkraftSchliesstAus(deckkraft, urteil, leinwand, kopie), soll, `Deckkraft ${deckkraft}, Urteil ${urteil}, Leinwand ${leinwand}, Kopie ${kopie}`);
+  }
+  assert.equal(tafel.filter((z) => z[4]).length, 1, 'genau ein Fall schliesst aus');
+  // Nur der berechnete Wert '0' zaehlt, kein anderer kleiner Wert.
+  assert.equal(deckkraftSchliesstAus('0.01', true, false, false), false);
+  assert.equal(deckkraftSchliesstAus('', true, false, false), false);
+});

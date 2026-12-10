@@ -51,6 +51,13 @@ export interface VideoStand {
 // Will das Video spielen (laeuft, oder Autoplay steht bevor)?
 export const willSpielen = (v: VideoStand): boolean => !v.ended && (!v.paused || (v.autoplay && v.currentTime === 0));
 
+// Regel PZ: schliesst die Deckkraft dieses Video als Ziel des Riegels aus? Eine Deckkraft 0, die vom Schleier selbst stammt, schliesst nie aus. Das
+// sind genau drei Zustaende (entrypoints/content/style.css): vor dem Urteil (kein `data-veil`), unter der Zonen-Leinwand (`data-veil-leinwand`), unter
+// der Kopie des Standbilds (`data-veil-kopie`). In allen dreien sieht die Person das Video oder sein Abbild. Nur eine Deckkraft 0, die keiner davon
+// erklaert (die Seite blendet das Video selbst aus), zaehlt als unsichtbar. `deckkraft` ist der berechnete Wert (getComputedStyle(v).opacity).
+export const deckkraftSchliesstAus = (deckkraft: string, hatUrteil: boolean, hatLeinwand: boolean, hatKopie: boolean): boolean =>
+  deckkraft === '0' && hatUrteil && !hatLeinwand && !hatKopie;
+
 // Betrifft das Vollbild-Element dieses Video (es ist das Video, enthaelt es, oder liegt darin)?
 export function vollbildBetrifft(vollbild: { contains(n: unknown): boolean } | null, video: { contains(n: unknown): boolean }): boolean {
   if (!vollbild) return false;

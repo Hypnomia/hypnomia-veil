@@ -21,9 +21,10 @@ import { zaehleZulaessige, type Lage } from '../quiz/logik';
 import { pruefeQuizBank, type QuizBank } from '../quiz/vertrag';
 import { zeigeRiegel, type RiegelErgebnis } from '../riegel/riegel';
 import { AdressBeobachter } from '../schleier/adresse';
+import { ATTR_KOPIE, ATTR_LEINWAND } from '../schleier/konstanten';
 import type { KontextLeicht } from '../schleier/schleier';
 import { istStandbildHost, Standbild } from './standbild';
-import { istGesteFuer, istGeloest, istListenPfad, quelleVon, quellSchluessel, tasteZaehltAlsGeste, vollbildBetrifft, waehleGroessten, willSpielen, type Geste } from './logik';
+import { deckkraftSchliesstAus, istGesteFuer, istGeloest, istListenPfad, quelleVon, quellSchluessel, tasteZaehltAlsGeste, vollbildBetrifft, waehleGroessten, willSpielen, type Geste } from './logik';
 
 interface Sperre {
   warStumm: boolean; // Ton-Zustand vor der Sperre (folgt Aenderungen, die nicht von uns kommen)
@@ -147,15 +148,17 @@ export function startePlayer(ctx: KontextLeicht): void {
     }
   }
 
-  // Sichtbar im Sinne des Rueckfalls: dargestellt, nicht per visibility/opacity weggeblendet (opacity 0 zaehlt nur bei Videos, die der Schleier
-  // schon beurteilt hat: sein Verstecken vor dem Urteil setzt selbst opacity 0), im Dokument (nicht links oder oberhalb davon).
+  // Sichtbar im Sinne des Rueckfalls: dargestellt, nicht per visibility/opacity weggeblendet, im Dokument (nicht links oder oberhalb davon).
+  // Regel PZ (logik.ts, deckkraftSchliesstAus): eine Deckkraft 0, die vom Schleier selbst stammt (vor dem Urteil, unter der Zonen-Leinwand, unter
+  // der Kopie des Standbilds), schliesst ein Video nie aus; es bleibt Ziel des Riegels. Nur eine Deckkraft 0, die keiner dieser Zustaende erklaert
+  // (die Seite blendet das Video selbst aus), zaehlt als unsichtbar.
   function groesse(v: HTMLVideoElement): { breite: number; hoehe: number } {
     const aus = { breite: 0, hoehe: 0 };
     try {
       const r = v.getBoundingClientRect();
       const cs = getComputedStyle(v);
       if (cs.display === 'none' || cs.visibility === 'hidden') return aus;
-      if (cs.opacity === '0' && v.hasAttribute('data-veil')) return aus;
+      if (deckkraftSchliesstAus(cs.opacity, v.hasAttribute('data-veil'), v.hasAttribute(ATTR_LEINWAND), v.hasAttribute(ATTR_KOPIE))) return aus;
       const de = document.documentElement;
       if (r.right + scrollX <= 0 || r.bottom + scrollY <= 0) return aus;
       if (de && r.left + scrollX >= Math.max(de.scrollWidth, innerWidth)) return aus;

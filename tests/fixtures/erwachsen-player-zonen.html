@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Veil Player-Zonen-Testseite</title>
+    <style>
+      body { margin: 0; padding: 8px; font-family: sans-serif; }
+      #flaeche { width: 640px; height: 360px; background: #223; }
+      #haupt { width: 640px; height: 360px; display: block; }
+      #klein { width: 240px; height: 160px; display: block; margin-top: 8px; }
+      button { margin: 8px 8px 0 0; }
+    </style>
+  </head>
+  <body>
+    <!-- Regel PZ (Player-Riegel unter Zonen-Leinwand und Kopie des Standbilds). Eine Videoseite (der Pfad ist kein Listenpfad), ein Hauptvideo #haupt.
+         Das Video nimmt die Seite zur Laufzeit auf (MediaRecorder von einer Leinwand, Quelle ein blob, keine Mediendatei im Repo) und legt es im
+         localStorage ab. Adressparameter, alle optional:
+           clip=treffer|neutral|wechsel   treffer (Standard): das Testbild aus dem Satz nsfw (?bild=<name>, Standard IMG_0260.jpg) ueber die ganze Dauer (8 s, damit ein Lauf nach dem Loesen des Quiz nicht in den Schleifensprung kommt),
+                                          gleiche Zeichnung wie der Film T0 in video-zonen.html (Bild links, Waechter-Schachbrett). neutral: Farbverlauf ohne Treffer
+                                          (2,5 s). wechsel: 0 bis 1 s Treffer, 1 bis 2,5 s sauber (Kopie-Weg, Sprung auf 1,5 s).
+                                          Kennzeichen im Bild: rotes Feld rechts oben im Treffer-Abschnitt, blaues im sauberen (window.__pzKennfeld()).
+           poster=1                       das Video traegt ein poster (synthetische data-Adresse, eine Farbflaeche)
+           spiel=knopf|sofort|urteil      knopf (Standard): der Knopf #spiel ruft video.play(). sofort: die Seite ruft play() bei loadeddata (vor dem Urteil).
+                                          urteil: ein MutationObserver am Video ruft im selben Rueckruf, in dem data-veil-leinwand zum ersten Mal erscheint, play().
+           zwei=1|treffer                 zusaetzlich ein kleineres Video #klein (240 mal 160, ueber der Mindestgroesse 200 mal 150 des Players).
+                                          1: mit dem neutralen Clip (sauber), gleichzeitig mit #haupt angelegt. treffer: mit demselben Treffer-Clip wie #haupt (eigene blob-Adresse
+                                          aus demselben Blob), aber erst EINGEHAENGT, wenn #haupt data-veil-leinwand traegt: nach der Platzregel (video-platz.ts) behaelt dann
+                                          #haupt als Halter die eine Leinwand; entstuenden beide gleichzeitig, waere es ein Wettlauf der ersten Antworten (gemessen: das kleine
+                                          Video bekam in 5 von 8 Laeufen die Leinwand). Das Protokoll des kleinen Videos beginnt mit seinem Einhaengen (__pzProtokollKlein).
+         Protokolle (window): __pzBeiPlay (Stand im Augenblick des letzten eigenen play()-Aufrufs: t, veil, leinwand, kopie), __pzPlays (alle), __pzProtokoll
+         (je Bild des Hauptvideos: t, veil, leinwand, kopie, deckkraft, filter, paused, ct; hoechstens 20000, verworfene Eintraege je Video in __pzVerworfen = { haupt, klein }), __pzProtokollKlein (dasselbe fuer #klein, gleiche
+         Felder, gleiche Obergrenze), __pzOffen(ab, id) (die Eintraege ab Zeit ab, in denen ein Bild des Videos offen stand; id 'haupt' (Standard) oder 'klein'),
+         __pzOhneUrteilSichtbar(ab, id) (die Eintraege ab Zeit ab, in denen das Video kein data-veil hatte UND seine Deckkraft nicht '0' war: ungeprueft sichtbar),
+         __pzStoss() (loest durchsuche() des Players aus), __pzKennfeld(), findeVideo(id). Fertig ist die Seite, wenn
+         data-film-bereit="1" steht (Film aufgenommen oder aus dem Speicher, Video angelegt). -->
+    <div id="flaeche"></div>
+    <button id="spiel" type="button">Play</button>
+    <div id="rest"></div>
+    <script>
+      (function () {
+        var param = new URLSearchParams(location.search);
+        var CLIP = param.get('clip') || 'treffer';
+        var POSTER = param.get('poster') === '1';
+        var SPIEL = param.get('spiel') || 'knopf';
+        var ZWEI_WERT = param.get('zwei');
+        var ZWEI = ZWEI_WERT === '1' || ZWEI_WERT === 'treffer';
+        var BILD = param.get('bild') || 'IMG_0260.jpg';
+        var KLEIN_ART = ZWEI_WERT === 'treffer' ? CLIP : 'neutral'; // Clip des kleinen Videos
+        var B = 640;
+        var H = 360;
+        var WU = 0.5; // Lage des Waechters im Testbild (wie video-zonen.html)
+        var WV = 0.55;
+        var MAX_PROTOKOLL = 20000; // rund 5 Minuten bei 60 Bildern je Sekunde
+        var haupt = null;
+        var klein = null;
+        var blobs = {};
+
+        window.__pzBeiPlay = null;
+        window.__pzPlays = [];
+        window.__pzProtokoll = [];
+        window.__pzProtokollKlein = [];
+        window.__pzVerworfen = { haupt: 0, klein: 0 }; // je Video: wie viele aelteste Eintraege wegen der Obergrenze verworfen wurden
+        window.findeVideo = function (id) { return document.getElementById(id); };
+
+        // ---------- Aufnahme ----------
+        function ladeBild() {
+          return new Promise(function (fertig, fehler) {
+            var i = new Image();
+            i.onload = function () { fertig(i); };
+            i.onerror = function () { fehler(new Error('Testbild nicht ladbar')); };
+            i.src = '/testbild/nsfw/' + encodeURIComponent(BILD);
+          });
+        }
+        function verlauf(g, versatz) {
+          var v = g.createLinearGradient(0, 0, B, H);
+          v.addColorStop(0, 'hsl(' + versatz + ', 55%, 62%)');
+          v.addColorStop(1, 'hsl(' + (versatz + 70) + ', 55%, 45%)');
+          g.fillStyle = v;
+          g.fillRect(0, 0, B, H);
+        }
+        // Schachbrett aus 8 mal 8 Feldern zu 4 Bildpunkten (wie video-zonen.html)
+        function waechter(g, x, y) {
+          for (var j = 0; j < 8; j++) {
+            for (var i = 0; i < 8; i++) {
+              g.fillStyle = (i + j) % 2 === 0 ? '#ff00ff' : '#00ff00';
+              g.fillRect(Math.round(x) + i * 4, Math.round(y) + j * 4, 4, 4);
+            }
+          }
+        }
+        function marke(g, farbe) {
+          g.fillStyle = farbe;
+          g.fillRect(B - 24, 0, 24, 24);
+        }
+        // art: treffer, neutral oder wechsel
+        function nimmAuf(art) {
+          var bildDa = art === 'neutral' ? Promise.resolve(null) : ladeBild();
+          return bildDa.then(function (img) {
+            var leinwand = document.createElement('canvas');
+            leinwand.width = B;
+            leinwand.height = H;
+            var g = leinwand.getContext('2d');
+            var bb = img ? Math.round(img.naturalWidth * (H / img.naturalHeight)) : 0;
+            var bx = Math.round(B / 4 - bb / 2);
+            var dauer = art === 'treffer' ? 8000 : 2500;
+            var t0 = performance.now();
+            var zeichne = function () {
+              var t = (performance.now() - t0) / 1000;
+              if (art === 'treffer' || (art === 'wechsel' && t < 1)) {
+                verlauf(g, 200);
+                g.drawImage(img, bx, 0, bb, H);
+                waechter(g, bx + WU * bb - 16, WV * H - 16);
+                marke(g, '#ff0000');
+              } else {
+                verlauf(g, (t * 12) % 360);
+                g.fillStyle = '#000';
+                g.fillRect((t * 100) % (B - 40), H - 8, 8, 8);
+                marke(g, '#0000ff');
+              }
+            };
+            zeichne();
+            var uhr = setInterval(zeichne, 20);
+            var aufnahme = new MediaRecorder(leinwand.captureStream(30), { videoBitsPerSecond: 800000 });
+            var stuecke = [];
+            aufnahme.ondataavailable = function (e) { stuecke.push(e.data); };
+            return new Promise(function (fertig) {
+              aufnahme.onstop = function () {
+                clearInterval(uhr);
+                fertig(new Blob(stuecke, { type: aufnahme.mimeType }));
+              };
+              t0 = performance.now();
+              aufnahme.start();
+              setTimeout(function () { aufnahme.stop(); }, dauer);
+            });
+          });
+        }
+        function alsText(blob) {
+          return new Promise(function (fertig) {
+            var l = new FileReader();
+            l.onload = function () { fertig(String(l.result)); };
+            l.readAsDataURL(blob);
+          });
+        }
+        function ausText(text) {
+          var teile = text.split(',');
+          var typ = /^data:([^;,]+)/.exec(teile[0]);
+          var bin = atob(teile[1]);
+          var feld = new Uint8Array(bin.length);
+          for (var i = 0; i < bin.length; i++) feld[i] = bin.charCodeAt(i);
+          return new Blob([feld], { type: typ ? typ[1] : 'video/webm' });
+        }
+        function beschaffe(art) {
+          var schluessel = 'pz-film-1:' + art + ':' + (art === 'neutral' ? '' : BILD);
+          try {
+            var gespeichert = localStorage.getItem(schluessel);
+            if (gespeichert) return Promise.resolve(ausText(gespeichert));
+          } catch (e) { /* ohne Speicher wird immer neu aufgenommen */ }
+          return nimmAuf(art).then(function (blob) {
+            return alsText(blob).then(function (text) {
+              try { localStorage.setItem(schluessel, text); } catch (e) { /* zu gross: dann bei jedem Laden neu */ }
+              return blob;
+            });
+          });
+        }
+
+        // ---------- eigene play()-Aufrufe ----------
+        function spiele() {
+          if (!haupt) return;
+          var stand = {
+            t: performance.now(),
+            veil: haupt.getAttribute('data-veil'),
+            leinwand: haupt.hasAttribute('data-veil-leinwand'),
+            kopie: haupt.hasAttribute('data-veil-kopie'),
+          };
+          window.__pzBeiPlay = stand;
+          window.__pzPlays.push(stand);
+          var p = haupt.play();
+          if (p && p.catch) p.catch(function () {});
+        }
+        document.getElementById('spiel').addEventListener('click', spiele);
+
+        // ---------- Bildweises Protokoll des Hauptvideos ----------
+        function schreibe(v, liste, id) {
+          var cs = getComputedStyle(v);
+          liste.push({
+            t: performance.now(),
+            veil: v.getAttribute('data-veil'),
+            leinwand: v.hasAttribute('data-veil-leinwand'),
+            kopie: v.hasAttribute('data-veil-kopie'),
+            deckkraft: cs.opacity,
+            filter: cs.filter,
+            paused: v.paused,
+            ct: v.currentTime,
+          });
+          if (liste.length > MAX_PROTOKOLL) { liste.shift(); window.__pzVerworfen[id]++; }
+        }
+        function bild() {
+          if (haupt) schreibe(haupt, window.__pzProtokoll, 'haupt');
+          if (klein) schreibe(klein, window.__pzProtokollKlein, 'klein');
+          requestAnimationFrame(bild);
+        }
+        // Eintraege ab der Zeit ab (performance.now der Seite), in denen ein Bild des Videos offen stand:
+        //   kein data-veil (oder ein anderer Wert als frei, zensiert, verdeckt): Deckkraft muss 0 sein
+        //   zensiert: Leinwand da und Deckkraft 0
+        //   verdeckt: (Kopie da und Deckkraft 0) oder ein Weichzeichner im Filter
+        //   frei: immer offen
+        // id: 'haupt' (Standard) oder 'klein'
+        function liste(id) { return id === 'klein' ? window.__pzProtokollKlein : window.__pzProtokoll; }
+        window.__pzOffen = function (ab, id) {
+          var aus = [];
+          var p = liste(id);
+          for (var i = 0; i < p.length; i++) {
+            var e = p[i];
+            if (typeof ab === 'number' && e.t < ab) continue;
+            var offen;
+            if (e.veil === 'frei') offen = true;
+            else if (e.veil === 'zensiert') offen = !(e.leinwand && e.deckkraft === '0');
+            else if (e.veil === 'verdeckt') offen = !((e.kopie && e.deckkraft === '0') || /blur/.test(e.filter));
+            else offen = e.deckkraft !== '0';
+            if (offen) aus.push(e);
+          }
+          return aus;
+        };
+        // Eintraege ab der Zeit ab, in denen das Video kein data-veil hatte und seine Deckkraft nicht '0' war (ungeprueft sichtbar)
+        window.__pzOhneUrteilSichtbar = function (ab, id) {
+          var aus = [];
+          var p = liste(id);
+          for (var i = 0; i < p.length; i++) {
+            var e = p[i];
+            if (typeof ab === 'number' && e.t < ab) continue;
+            if (!e.veil && e.deckkraft !== '0') aus.push(e);
+          }
+          return aus;
+        };
+
+        // Stoss fuer durchsuche() des Players: ein leeres, nicht dargestelltes video wird angehaengt (der Beobachter des Players plant daraufhin eine Suche) und
+        // im naechsten Durchlauf wieder entfernt. Es hat keine Quelle und keine Flaeche: kein Treffer, kein Kandidat, nicht das Hauptvideo.
+        window.__pzStoss = function () {
+          return new Promise(function (fertig) {
+            var leer = document.createElement('video');
+            leer.style.display = 'none';
+            document.body.appendChild(leer);
+            setTimeout(function () {
+              leer.remove();
+              setTimeout(fertig, 0);
+            }, 0);
+          });
+        };
+
+        // Kennfeld rechts oben im Bild: rot im Treffer-Abschnitt, blau im sauberen (fuer den Sprung im Stand)
+        window.__pzKennfeld = function () {
+          try {
+            var c = document.createElement('canvas');
+            c.width = B;
+            c.height = H;
+            var g = c.getContext('2d');
+            g.drawImage(haupt, 0, 0, B, H);
+            var d = g.getImageData(B - 12, 12, 1, 1).data;
+            if (d[0] > 150 && d[2] < 120) return 'rot';
+            if (d[2] > 150 && d[0] < 120) return 'blau';
+            return '?';
+          } catch (e) {
+            return 'fehler';
+          }
+        };
+
+        function posterAdresse() {
+          var c = document.createElement('canvas');
+          c.width = 64;
+          c.height = 36;
+          var g = c.getContext('2d');
+          g.fillStyle = '#c0a';
+          g.fillRect(0, 0, 64, 36);
+          return c.toDataURL('image/png');
+        }
+
+        function baueVideo(id, blob, ort) {
+          var v = document.createElement('video');
+          v.id = id;
+          v.muted = true;
+          v.loop = true;
+          v.preload = 'auto';
+          v.setAttribute('playsinline', '');
+          ort.appendChild(v);
+          return v;
+        }
+
+        function haengeKleinEin() {
+          if (klein) return;
+          klein = baueVideo('klein', blobs[KLEIN_ART], document.getElementById('rest'));
+          klein.src = URL.createObjectURL(blobs[KLEIN_ART]); // eine eigene blob-Adresse, auch wenn der Blob derselbe ist wie beim Hauptvideo
+        }
+
+        function baue() {
+          haupt = baueVideo('haupt', blobs[CLIP], document.getElementById('flaeche'));
+          if (POSTER) haupt.poster = posterAdresse();
+          if (SPIEL === 'sofort') haupt.addEventListener('loadeddata', spiele, { once: true });
+          if (SPIEL === 'urteil') {
+            var mo = new MutationObserver(function () {
+              if (!haupt.hasAttribute('data-veil-leinwand')) return;
+              mo.disconnect();
+              spiele();
+            });
+            mo.observe(haupt, { attributes: true, attributeFilter: ['data-veil-leinwand'] });
+          }
+          haupt.src = URL.createObjectURL(blobs[CLIP]);
+          if (ZWEI && ZWEI_WERT !== 'treffer') haengeKleinEin();
+          if (ZWEI && ZWEI_WERT === 'treffer') {
+            // Erst wenn #haupt die Leinwand traegt, kommt #klein dazu (Platzregel in video-platz.ts: der Halter behaelt den Platz; ohne diese Reihenfolge
+            // entscheidet ein Wettlauf der ersten Antworten, wer die eine Leinwand bekommt). Beobachtung der Attribute plus Nachschau, falls es schon da ist.
+            var wartePlatz = function () {
+              if (klein || !haupt.hasAttribute('data-veil-leinwand')) return;
+              moPlatz.disconnect();
+              haengeKleinEin();
+            };
+            var moPlatz = new MutationObserver(wartePlatz);
+            moPlatz.observe(haupt, { attributes: true, attributeFilter: ['data-veil-leinwand'] });
+            wartePlatz();
+          }
+          requestAnimationFrame(bild);
+          document.documentElement.dataset.filmBereit = '1';
+        }
+
+        var arten = ZWEI && KLEIN_ART !== CLIP ? [CLIP, KLEIN_ART] : [CLIP];
+        var film = arten.reduce(function (kette, art) {
+          return kette.then(function () {
+            return beschaffe(art).then(function (blob) { blobs[art] = blob; });
+          });
+        }, Promise.resolve());
+        var geladen = new Promise(function (fertig) {
+          if (document.readyState === 'complete') fertig();
+          else window.addEventListener('load', function () { fertig(); });
+        });
+        // Das Video entsteht erst kurz nach dem Laden der Seite: das Content-Script hat dann seine Einstellungen und das Pack gelesen
+        // (sonst liefe ein sofortiges play() vor dem Riegel und der Fall misst den Start der Erweiterung statt der Regel).
+        Promise.all([film, geladen]).then(function () { setTimeout(baue, 150); });
+      })();
+    </script>
+  </body>
+</html>
