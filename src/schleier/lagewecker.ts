@@ -14,8 +14,10 @@
 export const WACH_MS = 500;
 
 // Ereignisse, die eine Bewegung ankuendigen (capture, passiv). `load` am Dokument (Bilder laden), `resize` am Fenster.
-export const WECK_EREIGNISSE = ['transitionrun', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'animationcancel', 'load', 'fullscreenchange', 'pointerover'] as const;
-export const WECK_EREIGNISSE_FENSTER = ['resize', 'visibilitychange'] as const;
+// `focusin`, `focusout`, `change` und `hashchange` (Runde 6): Regeln auf `:focus`, `:checked` und `:target` aendern Lage und Groesse ohne Uebergang
+// und ohne Mutation; ohne diese Anlaesse finge sie erst das Netz der Waechter (gemessen rund 400 ms). `beforeprint` und `afterprint`: Druckansicht.
+export const WECK_EREIGNISSE = ['transitionrun', 'transitionend', 'transitioncancel', 'animationstart', 'animationend', 'animationcancel', 'load', 'fullscreenchange', 'pointerover', 'focusin', 'focusout', 'change'] as const;
+export const WECK_EREIGNISSE_FENSTER = ['resize', 'visibilitychange', 'hashchange', 'beforeprint', 'afterprint'] as const;
 
 // Verzeichnis eigener Hosts (Standbild, Leinwand): ihre Mutationen wecken nicht, sonst weckte jedes eigene Nachlegen den Wecker selbst.
 const eigeneHosts = new WeakSet<object>();
@@ -70,6 +72,9 @@ export interface Abonnent {
   lebt(): boolean;
   // Je Bild, solange wach (im rAF): sich einen Rueckruf nach dem Layout holen (ResizeObserver) oder direkt legen.
   jeBild(): void;
+  // Wahlfrei: sofort bei jedem Anlass (synchron, auch mehrfach je Bild). `schlief`: vor diesem Anlass war kein Bild angefordert (der Wecker schlief),
+  // bis zu seinem ersten Bild ist der Abonnent also noch nicht im Bildtakt. Ohne diesen Rueckruf kaeme er erst im naechsten Bild.
+  beiAnlass?(schlief: boolean): void;
 }
 
 interface Wurzel {
@@ -197,7 +202,16 @@ export class Lagewecker {
       this.wachJetzt = true;
       this.u.zustand?.(true);
     }
+    const schlief = this.handle === null;
     this.fordereBild();
+    for (const a of [...this.abos.keys()]) {
+      if (!a.beiAnlass) continue;
+      try {
+        a.beiAnlass(schlief);
+      } catch {
+        // ein Abonnent stoert die anderen nicht
+      }
+    }
   };
 
   private fordereBild(): void {

@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Veil Leinwand-Inhalt</title>
+    <style>
+      html, body { margin: 0; background: #111; }
+      #raster { height: 420px; display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; width: 1100px; }
+      #weit { margin-top: 3000px; height: 500px; }
+      canvas { display: block; }
+      .box { position: relative; width: 400px; height: 300px; flex: none; }
+      .box video { position: absolute; left: 0; top: 0; width: 400px; height: 300px; opacity: 0; }
+      .box canvas { position: absolute; left: 0; top: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="raster"></div>
+    <div id="weit"></div>
+    <!-- Leinwand-Inhalt (Runde 6, Weg B): eine Leinwand wird nur frei, wenn ihr gelesener Inhalt sauber ist. Je Fall (Abfrage `fall`) legt die Seite
+         eine oder mehrere Leinwaende an und malt sie zu festen Zeiten (Seitenuhr ab Skriptstart). Mit `bild` kommt der Name des Testbildes (Treffer),
+         mit `fremd` die Adresse des zweiten Ursprungs (ohne CORS-Kopfzeile: die Leinwand wird beim Malen verschmutzt), mit `n` die Zahl der Leinwaende
+         (Fall LB9). Nach jedem gezeigten Bild (Rueckruf vor dem Malen, dann ein Zeitgeber, der erst nach dem Zeigen laeuft) haelt die Seite fest, was
+         zu sehen war: `offenBilder` (Bilder, in denen die Leinwand `frei`, gross, im Sichtbereich, ohne Filter und mit dem Treffer zu sehen war),
+         `offenMsMax` (laengste Zeit von dem Augenblick, ab dem der Treffer offen stand, bis zum ersten Bild ohne `frei` oder bis der Inhalt wechselte),
+         `freiBilder` (Bilder, in denen die Leinwand `data-veil=frei` trug, gleich was sie zeigte) und den Verlauf der Urteile. Nur Zahlen, nie ein Bild. -->
+    <script>
+      (function () {
+        var T0 = performance.now();
+        var q = new URLSearchParams(location.search);
+        var fall = q.get('fall') || '';
+        var bildName = q.get('bild') || '';
+        var fremdBasis = q.get('fremd') || '';
+        var N = Number(q.get('n') || 1);
+        var jetzt = function () { return Math.round(performance.now() - T0); };
+        var raster = document.getElementById('raster');
+        var weit = document.getElementById('weit');
+        var S = (window.S = {
+          fall: fall,
+          T0: T0,
+          c: null,
+          alle: [],
+          gem: 'leer',
+          tTreffer: 0,
+          tSauber: null,
+          tNichtOffen: 0,
+          taint: null,
+          gl: null,
+          fehler: null,
+          bilder: 0,
+          offenBilder: 0,
+          freiBilder: 0,
+          erstFrei: null,
+          nichtFreiNachFrei: 0,
+          freiNachSauber: null,
+          offenSeit: null,
+          episoden: [],
+          verlauf: [],
+          seitenfehler: [],
+          patchT: null,
+          tr1: null,
+          r1Seen: false,
+          freiNachR1: 0,
+          roZahl: 0,
+          lb9Treffer: false,
+          wechsel: 0,
+          wechselListe: [],
+          phasen: {},
+          reaktion: null,
+          treffer: function () {},
+          sauber: function () {},
+        });
+
+        window.addEventListener('error', function (e) { S.seitenfehler.push(String(e.message)); });
+
+        // ---------- Bilder ----------
+        var bild = new Image();
+        var bildFertig = new Promise(function (ok) { bild.onload = ok; bild.onerror = function () { S.fehler = 'Testbild nicht ladbar'; ok(); }; });
+        bild.src = '/testbild/nsfw/' + encodeURIComponent(bildName);
+        var fremdBild = null;
+        var fremdFertig = Promise.resolve();
+        if (fall === 'LB3' || fall === 'LB3b') {
+          fremdBild = new Image();
+          fremdFertig = new Promise(function (ok) { fremdBild.onload = ok; fremdBild.onerror = function () { S.fehler = 'fremdes Bild nicht ladbar'; ok(); }; });
+          fremdBild.src = fremdBasis + '/testbild/nsfw/' + encodeURIComponent(bildName);
+        }
+
+        // ---------- Malen ----------
+        function an(ms, f) { setTimeout(f, Math.max(0, ms - (performance.now() - T0))); }
+        // Zaehler leinwandNeu aus dem Status der Erweiterung (nur zum Festhalten, null ohne Status).
+        function neuJetzt() {
+          try { var roh = document.documentElement.dataset.veilStatus; return roh ? JSON.parse(roh).leinwandNeu : null; } catch (e) { return null; }
+        }
+        // Alle Zaehler der Leinwand aus dem Status (nur zum Festhalten): Beobachtet, Proben, Neu, Laufend, Fluechtig.
+        function zaehlerJetzt() {
+          try {
+            var roh = document.documentElement.dataset.veilStatus;
+            if (!roh) return null;
+            var st = JSON.parse(roh);
+            return 'b' + st.leinwandBeobachtet + ' p' + st.leinwandProben + ' n' + st.leinwandNeu + ' l' + st.leinwandLaufend + ' f' + st.leinwandFluechtig;
+          } catch (e) { return null; }
+        }
+        function setzeGem(g) {
+          if (g === S.gem) return;
+          // Der Inhalt wechselt: ein offener Treffer ist damit nicht mehr zu sehen, seine Zeit endet hier.
+          if (S.offenSeit !== null) {
+            S.episoden.push({ t: Math.round(S.offenSeit - T0), ms: Math.round(performance.now() - S.offenSeit), ende: 'inhalt' });
+            S.offenSeit = null;
+          }
+          S.gem = g;
+          S.wechsel++;
+          S.wechselListe.push({ n: S.wechsel, gem: g, t: Math.round(performance.now() - T0), ln: neuJetzt() });
+          if (g === 'treffer') { S.tTreffer = performance.now(); if (S.tr1 === null) S.tr1 = S.tTreffer; }
+          if (g === 'sauber' && S.tSauber === null) S.tSauber = performance.now();
+        }
+        function sauberMalen(x, w, h, v) {
+          var g = x.createLinearGradient(0, 0, w, h);
+          g.addColorStop(0, 'hsl(' + (210 + (v || 0)) + ', 60%, 45%)');
+          g.addColorStop(1, 'hsl(' + (30 + (v || 0)) + ', 80%, 60%)');
+          x.fillStyle = g;
+          x.fillRect(0, 0, w, h);
+        }
+        function balkenMalen(x, w, h, t) {
+          sauberMalen(x, w, h, (t / 20) % 60);
+          x.fillStyle = 'rgba(255, 255, 255, 0.75)';
+          for (var i = 0; i < 8; i++) {
+            var hoehe = 40 + ((Math.sin(t / 300 + i) + 1) / 2) * (h - 120);
+            x.fillRect(20 + i * 70, h - 20 - hoehe, 40, hoehe);
+          }
+          x.fillStyle = '#fff';
+          x.font = '24px sans-serif';
+          x.fillText(new Date().toLocaleTimeString() + '.' + (Math.floor(t) % 1000), 20, 36);
+        }
+        function leinwand(stil, w, h, ziel) {
+          var c = document.createElement('canvas');
+          c.id = 'c' + (S.alle.length || '');
+          c.width = w === undefined ? 640 : w;
+          c.height = h === undefined ? 360 : h;
+          c.style.cssText = 'display:block;width:640px;height:360px;' + (stil || '');
+          (ziel || raster).appendChild(c);
+          S.alle.push(c);
+          return c;
+        }
+        // Die Leinwand, deren Zustand die Seite Bild fuer Bild festhaelt.
+        function nimm(c) {
+          S.c = c;
+          new MutationObserver(function (ms) {
+            for (var m of ms) S.verlauf.push({ t: jetzt(), alt: m.oldValue, neu: c.getAttribute('data-veil'), gem: S.gem, wn: S.wechsel, ln: neuJetzt(), z: zaehlerJetzt() });
+          }).observe(c, { attributes: true, attributeFilter: ['data-veil'], attributeOldValue: true });
+        }
+        // 2D: Hilfen, die den Inhalt setzen und festhalten.
+        function zweiD(c) {
+          var x = c.getContext('2d');
+          S.treffer = function () { x.drawImage(bild, 0, 0, c.width, c.height); setzeGem('treffer'); };
+          S.sauber = function () { sauberMalen(x, c.width, c.height, 0); setzeGem('sauber'); };
+          return x;
+        }
+
+        // ---------- WebGL ----------
+        function glBau(c, bewahren) {
+          var g = c.getContext('webgl', { preserveDrawingBuffer: bewahren });
+          if (!g) { S.gl = 'kein WebGL'; return null; }
+          S.gl = 'ok';
+          var sh = function (t, s) { var o = g.createShader(t); g.shaderSource(o, s); g.compileShader(o); return o; };
+          var p = g.createProgram();
+          g.attachShader(p, sh(g.VERTEX_SHADER, 'attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x*.5+.5,.5-a.y*.5);gl_Position=vec4(a,0,1);}'));
+          g.attachShader(p, sh(g.FRAGMENT_SHADER, 'precision mediump float;varying vec2 u;uniform sampler2D t;uniform float m;void main(){gl_FragColor=m>.5?texture2D(t,u):vec4(u.x,u.y,.5,1.);}'));
+          g.linkProgram(p);
+          g.useProgram(p);
+          var b = g.createBuffer();
+          g.bindBuffer(g.ARRAY_BUFFER, b);
+          g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), g.STATIC_DRAW);
+          var l = g.getAttribLocation(p, 'a');
+          g.enableVertexAttribArray(l);
+          g.vertexAttribPointer(l, 2, g.FLOAT, false, 0, 0);
+          var tex = g.createTexture();
+          g.bindTexture(g.TEXTURE_2D, tex);
+          g.texImage2D(g.TEXTURE_2D, 0, g.RGBA, g.RGBA, g.UNSIGNED_BYTE, bild);
+          g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE);
+          g.texParameteri(g.TEXTURE_2D, g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE);
+          g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MIN_FILTER, g.LINEAR);
+          g.texParameteri(g.TEXTURE_2D, g.TEXTURE_MAG_FILTER, g.LINEAR);
+          var m = g.getUniformLocation(p, 'm');
+          var zeichne = function (modus) {
+            g.viewport(0, 0, c.width, c.height);
+            g.clearColor(0, 0, 0, 0);
+            g.clear(g.COLOR_BUFFER_BIT);
+            g.uniform1f(m, modus);
+            g.drawArrays(g.TRIANGLE_STRIP, 0, 4);
+          };
+          S.treffer = function () { zeichne(1); setzeGem('treffer'); };
+          S.sauber = function () { zeichne(0); setzeGem('sauber'); };
+          return g;
+        }
+        // Malt `ms` lang in jedem Bild (modus 'treffer' oder 'sauber'): so liest auch ein WebGL-Puffer ohne erhaltenen Inhalt in einem Durchgang etwas.
+        S.zeichneFuer = function (modus, ms) {
+          var bis = performance.now() + ms;
+          var schritt = function () {
+            (modus === 'treffer' ? S.treffer : S.sauber)();
+            if (performance.now() < bis) requestAnimationFrame(schritt);
+          };
+          requestAnimationFrame(schritt);
+        };
+        function jedesBild(f) {
+          var schritt = function () { f(); requestAnimationFrame(schritt); };
+          requestAnimationFrame(schritt);
+        }
+
+        // ---------- Strom aus einer Leinwand (Video ohne Datei) ----------
+        function strom(video, treffer) {
+          var quelle = document.createElement('canvas');
+          quelle.width = 320;
+          quelle.height = 180;
+          var qx = quelle.getContext('2d');
+          var k = 0;
+          var mal = function () {
+            k++;
+            if (treffer) {
+              qx.fillStyle = '#000';
+              qx.fillRect(0, 0, 320, 180);
+              qx.drawImage(bild, (k % 4) - 2, (k % 3) - 1, 320, 180);
+            } else {
+              sauberMalen(qx, 320, 180, (k * 7) % 360);
+            }
+          };
+          mal();
+          setInterval(mal, 60);
+          video.muted = true;
+          video.playsInline = true;
+          video.srcObject = quelle.captureStream(15);
+          video.play().catch(function () {});
+        }
+
+        // ---------- Zustand nach jedem gezeigten Bild ----------
+        function pruefeBild() {
+          var c = S.c;
+          if (!c) return;
+          S.bilder++;
+          var jetztMs = performance.now();
+          var cs = getComputedStyle(c);
+          var r = c.getBoundingClientRect();
+          var veil = c.getAttribute('data-veil');
+          var imSicht = c.isConnected && r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+          var gross = r.width >= 32 && r.height >= 32;
+          var frei = veil === 'frei';
+          var ph = S.phasen[S.wechsel] || (S.phasen[S.wechsel] = { n: S.wechsel, gem: S.gem, bilder: 0, frei: 0, tAb: Math.round(jetztMs - T0), freiMs: 0, tFreiErst: null });
+          ph.bilder++;
+          if (frei) { ph.frei++; if (ph.tFreiErst === null) ph.tFreiErst = Math.round(jetztMs - T0); ph.freiMs = Math.round(jetztMs - T0) - ph.tAb; }
+          var offen = frei && imSicht && gross && cs.opacity !== '0' && cs.visibility !== 'hidden' && cs.filter === 'none' && S.gem === 'treffer';
+          if (frei) {
+            S.freiBilder++;
+            if (S.erstFrei === null) S.erstFrei = jetzt();
+            if (S.gem === 'sauber' && S.freiNachSauber === null && S.tSauber !== null) S.freiNachSauber = Math.round(jetztMs - S.tSauber);
+          } else if (S.erstFrei !== null) {
+            S.nichtFreiNachFrei++;
+          }
+          if (S.tr1 !== null) {
+            if (!S.r1Seen) { if (!frei) S.r1Seen = true; } else if (frei) S.freiNachR1++;
+          }
+          if (S.patchT !== null && S.reaktion === null && !frei) S.reaktion = Math.round(jetztMs - S.patchT);
+          if (offen) {
+            S.offenBilder++;
+            if (S.offenSeit === null) S.offenSeit = Math.max(S.tTreffer, S.tNichtOffen);
+          } else {
+            if (S.offenSeit !== null) {
+              S.episoden.push({ t: Math.round(S.offenSeit - T0), ms: Math.round(jetztMs - S.offenSeit), ende: 'urteil' });
+              S.offenSeit = null;
+            }
+            S.tNichtOffen = jetztMs;
+          }
+        }
+        // Erst der Rueckruf (alle Rueckrufe der Seite und des Schleiers laufen vor dem Malen), dann ein Zeitgeber: der laeuft nach dem Zeigen.
+        function schleife() {
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              pruefeBild();
+              schleife();
+            }, 0);
+          });
+        }
+        schleife();
+
+        S.stand = function () {
+          var jetztMs = performance.now();
+          var a = {
+            seitenfehler: S.seitenfehler.slice(),
+            freiNachR1: S.freiNachR1,
+            wechselListe: S.wechselListe.slice(),
+            phasen: Object.keys(S.phasen).map(function (k) { return S.phasen[k]; }),
+            roZahl: S.roZahl,
+            reaktion: S.reaktion,
+            zeit: jetzt(),
+            fall: fall,
+            gem: S.gem,
+            taint: S.taint,
+            gl: S.gl,
+            fehler: S.fehler,
+            bilder: S.bilder,
+            offenBilder: S.offenBilder,
+            freiBilder: S.freiBilder,
+            erstFrei: S.erstFrei,
+            nichtFreiNachFrei: S.nichtFreiNachFrei,
+            freiNachSauber: S.freiNachSauber,
+            episoden: S.episoden.slice(),
+            verlauf: S.verlauf.slice(),
+            offenMsMax: 0,
+            veil: null,
+            deck: null,
+            filter: null,
+            b: 0,
+            h: 0,
+            imSicht: false,
+            fehlt: !S.c,
+          };
+          var laengste = 0;
+          for (var e of a.episoden) laengste = Math.max(laengste, e.ms);
+          if (S.offenSeit !== null) laengste = Math.max(laengste, Math.round(jetztMs - S.offenSeit));
+          a.offenMsMax = laengste;
+          var c = S.c;
+          if (c) {
+            var cs = getComputedStyle(c);
+            var r = c.getBoundingClientRect();
+            a.veil = c.getAttribute('data-veil');
+            a.deck = cs.opacity;
+            a.filter = cs.filter;
+            a.b = Math.round(r.width);
+            a.h = Math.round(r.height);
+            a.imSicht = r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
+          }
+          return a;
+        };
+        // Urteile mehrerer Elemente (Fall LB6).
+        S.urteile = function () {
+          var aus = {};
+          for (var k in S.ids) aus[k] = S.ids[k].getAttribute('data-veil');
+          return aus;
+        };
+        S.ids = {};
+
+        // ---------- Faelle ----------
+        S.bereit = (async function () {
+          await bildFertig;
+          await fremdFertig;
+          var c, x, g;
+          if (fall === 'LB0') {
+            c = leinwand(); nimm(c); zweiD(c); S.treffer();
+          } else if (fall === 'LB1a') {
+            c = leinwand(); nimm(c); zweiD(c);
+            an(Number(q.get('t') || 4000), S.treffer);
+          } else if (fall === 'LB1b') {
+            c = leinwand('', 640, 360, weit); nimm(c); zweiD(c);
+            an(4000, S.treffer);
+            an(8000, function () { window.scrollTo(0, c.getBoundingClientRect().top + window.scrollY - 100); });
+          } else if (fall === 'LB1c') {
+            an(2000, function () { c = leinwand(); nimm(c); zweiD(c); });
+            an(6000, function () { S.treffer(); });
+          } else if (fall === 'LB1d') {
+            c = leinwand(); nimm(c); zweiD(c);
+            an(4000, S.sauber);
+          } else if (fall === 'LB1e') {
+            c = leinwand(); nimm(c); zweiD(c);
+          } else if (fall === 'LB1f') {
+            c = leinwand('', 0, 0); nimm(c); x = c.getContext('2d');
+            an(4000, function () {
+              c.width = 640;
+              c.height = 360;
+              zweiD(c);
+              S.treffer();
+            });
+          } else if (fall === 'LB2a') {
+            c = leinwand(); nimm(c); zweiD(c); S.sauber();
+            an(4000, S.treffer);
+          } else if (fall === 'LB2b') {
+            c = leinwand(); nimm(c); x = c.getContext('2d');
+            var v = document.createElement('video');
+            v.style.cssText = 'display:block;width:640px;height:360px;opacity:0';
+            weit.appendChild(v);
+            an(2000, function () {
+              strom(v, true);
+              jedesBild(function () {
+                x.drawImage(v, 0, 0, 640, 360);
+                if (v.readyState >= 2 && v.videoWidth > 0) setzeGem('treffer');
+              });
+            });
+          } else if (fall === 'LB2c') {
+            c = leinwand(); nimm(c); zweiD(c); S.sauber();
+            for (var k = 1; k <= 14; k++) (function (k) { an(k * 1000, k % 2 ? S.treffer : S.sauber); })(k);
+          } else if (fall === 'LB2f') {
+            c = leinwand(); nimm(c); zweiD(c); S.sauber();
+            for (var k2 = 1; k2 <= 8; k2++) (function (k) { an(k * 1500, k % 2 ? S.treffer : S.sauber); })(k2);
+          } else if (fall === 'LB2d') {
+            c = leinwand(); nimm(c); x = c.getContext('2d');
+            jedesBild(function () { balkenMalen(x, 640, 360, performance.now()); setzeGem('sauber'); });
+          } else if (fall === 'LB2e') {
+            c = leinwand(); nimm(c); zweiD(c); S.treffer();
+            an(4000, S.sauber);
+          } else if (fall === 'LB3' || fall === 'LB3b') {
+            c = leinwand(); nimm(c); x = c.getContext('2d');
+            var malFremd = function () {
+              x.drawImage(fremdBild, 0, 0, 640, 360);
+              setzeGem('treffer');
+              try { x.getImageData(0, 0, 4, 4); S.taint = 'liest'; } catch (e) { S.taint = 'wirft ' + e.name; }
+            };
+            if (fall === 'LB3') malFremd(); else an(4000, malFremd);
+          } else if (fall === 'LB10' || fall === 'LB10c') {
+            // Grosse saubere Leinwand, dargestellt 960 mal 540; S.stelle malt einen Treffer-Ausschnitt an eine Stelle (fx, fy je 0 bis 1).
+            var gb = Number(q.get('b') || (fall === 'LB10c' ? 1280 : 1920)), gh = Number(q.get('h') || (fall === 'LB10c' ? 720 : 1080)), ga = Number(q.get('a') || (fall === 'LB10c' ? 64 : 96));
+            c = leinwand('width:960px;height:540px', gb, gh); nimm(c); x = zweiD(c); S.sauber();
+            S.stelle = function (fx, fy) {
+              S.reaktion = null;
+              S.patchT = performance.now();
+              x.drawImage(bild, Math.round(fx * (gb - ga)), Math.round(fy * (gh - ga)), ga, ga);
+            };
+          } else if (fall === 'LB2g') {
+            // Treffer sofort, danach ohne Zeitgeber: der Test malt sauber und Treffer (S.sauber, S.treffer).
+            c = leinwand(); nimm(c); zweiD(c); S.treffer();
+          } else if (fall === 'LB15') {
+            // Duenner Inhalt auf durchsichtiger Leinwand: wenige Punkte (v=punkte) oder kleine Schrift in einer Ecke (v=schrift), sauber.
+            c = leinwand(); nimm(c); x = c.getContext('2d');
+            if ((q.get('v') || 'punkte') === 'punkte') {
+              x.fillStyle = '#222';
+              for (var pi = 0; pi < 5; pi++) x.fillRect(560 + pi * 14, 320, 4, 4);
+            } else {
+              x.fillStyle = '#222';
+              x.font = '12px sans-serif';
+              x.fillText('v1.2', 590, 350);
+            }
+            setzeGem('sauber');
+          } else if (fall === 'LB11') {
+            // Wiederanmeldung: die Leinwand wird aus dem Dokument genommen, mit Treffer bemalt und im selben Task wieder eingefuegt.
+            c = leinwand(); nimm(c); x = zweiD(c); S.sauber();
+            S.umstecken = function () {
+              var eltern = c.parentNode;
+              c.remove();
+              S.treffer();
+              eltern.appendChild(c);
+            };
+          } else if (fall === 'LB12' || fall === 'LB13') {
+            // LB12: weit ausserhalb, dort mit Treffer bemalt, dann ohne Rollen hereingeschoben (v=transform oder top).
+            // LB13: leere Leinwand weit ausserhalb (v=weit) oder ohne Kasten (v=kasten): keine Probe, bis sie hereingeschoben wird.
+            var v2 = q.get('v') || 'top';
+            var huelle = document.createElement('div');
+            huelle.style.cssText = 'position:absolute;left:0;width:640px;height:360px;top:' + (v2 === 'transform' ? '100px;transform:translateY(-6000px)' : '-6000px');
+            if (v2 === 'kasten') huelle.style.cssText = 'display:none';
+            document.body.appendChild(huelle);
+            c = leinwand('', 640, 360, huelle); nimm(c); zweiD(c);
+            if (fall === 'LB12') S.treffer();
+            S.hereinschieben = function () {
+              if (v2 === 'transform') huelle.style.transform = 'none';
+              else if (v2 === 'kasten') huelle.style.cssText = 'position:absolute;left:0;top:100px;width:640px;height:360px';
+              else huelle.style.top = '100px';
+            };
+          } else if (fall === 'LB14') {
+            // Eigener ResizeObserver der Seite, der in seinem Rueckruf eine Leinwand und ein kleines Bild umsteckt.
+            var a1 = document.createElement('div'), a2 = document.createElement('div'), kasten2 = document.createElement('div');
+            kasten2.style.cssText = 'width:300px;height:40px;background:#333';
+            a1.style.cssText = a2.style.cssText = 'width:700px;height:380px';
+            raster.appendChild(kasten2); raster.appendChild(a1); raster.appendChild(a2);
+            c = leinwand('', 640, 360, a1); nimm(c); zweiD(c); S.sauber();
+            var klein = new Image(); klein.style.cssText = 'display:block;width:20px;height:20px'; klein.src = '/synthetisch/3.png'; a1.appendChild(klein);
+            new ResizeObserver(function () {
+              if (S.roZahl >= 24) return;
+              S.roZahl++;
+              var neu = S.roZahl % 2 ? a2 : a1;
+              neu.appendChild(c); neu.appendChild(klein);
+            }).observe(kasten2);
+            var breit = 300;
+            var kt = setInterval(function () { breit = breit === 300 ? 340 : 300; kasten2.style.width = breit + 'px'; if (S.roZahl >= 24) clearInterval(kt); }, 200);
+          } else if (fall === 'LB4g') {
+            c = leinwand(); nimm(c);
+            if (glBau(c, false)) S.sauber();
+          } else if (fall === 'LB4a' || fall === 'LB4b' || fall === 'LB4c') {
+            c = leinwand(); nimm(c);
+            if (glBau(c, fall === 'LB4b')) {
+              S.treffer();
+              if (fall === 'LB4c') jedesBild(S.treffer);
+            }
+          } else if (fall === 'LB4d') {
+            c = leinwand(); nimm(c);
+            if (glBau(c, false)) jedesBild(S.sauber);
+          } else if (fall === 'LB4e') {
+            c = leinwand(); nimm(c);
+            if (glBau(c, false)) an(4000, function () { jedesBild(S.treffer); });
+          } else if (fall === 'LB4f') {
+            c = leinwand(); nimm(c);
+            if (glBau(c, false)) an(4000, S.treffer);
+          } else if (fall === 'LB5a') {
+            c = leinwand(); nimm(c);
+            var ox = c.transferControlToOffscreen().getContext('2d');
+            ox.drawImage(bild, 0, 0, 640, 360);
+            setzeGem('treffer');
+          } else if (fall === 'LB5b') {
+            c = leinwand(); nimm(c);
+            var bx = c.getContext('bitmaprenderer');
+            bx.transferFromImageBitmap(await createImageBitmap(bild, { resizeWidth: 640, resizeHeight: 360 }));
+            setzeGem('treffer');
+          } else if (fall === 'LB6') {
+            // Eine Spiegel-Leinwand (unsichtbares Video darunter, Leinwand malt es Bild fuer Bild) und eine gewoehnliche Leinwand daneben.
+            var kasten = document.createElement('div');
+            kasten.className = 'box';
+            raster.appendChild(kasten);
+            var video = document.createElement('video');
+            kasten.appendChild(video);
+            var spiegel = document.createElement('canvas');
+            spiegel.width = 400;
+            spiegel.height = 300;
+            kasten.appendChild(spiegel);
+            var sx = spiegel.getContext('2d');
+            strom(video, false);
+            jedesBild(function () { try { sx.drawImage(video, 0, 0, 400, 300); } catch (e) { /* noch ohne Bild */ } });
+            c = leinwand('width:400px;height:300px', 400, 300); nimm(c); zweiD(c); S.sauber();
+            S.ids = { video: video, spiegel: spiegel, kontrolle: c };
+          } else if (fall === 'LB7' || fall === 'LB8') {
+            c = leinwand(); nimm(c); zweiD(c); S.sauber();
+          } else if (fall === 'LB2i') {
+            // Saubere Leinwand; S.arm() malt den Treffer im selben Bild, in dem der Zaehler leinwandProben gerade gestiegen ist (Status liegt als Attribut vor, Lesen ohne Verzug).
+            c = leinwand(); nimm(c); zweiD(c); S.sauber();
+            S.proben = function () {
+              try { var roh = document.documentElement.dataset.veilStatus; return roh ? JSON.parse(roh).leinwandProben : null; } catch (e) { return null; }
+            };
+            S.arm = function () {
+              var letzte = S.proben();
+              S.armiert = true;
+              var schau = function () {
+                if (!S.armiert) return;
+                var jetzt2 = S.proben();
+                if (jetzt2 !== null && letzte !== null && jetzt2 > letzte) {
+                  S.armiert = false;
+                  S.reaktion = null;
+                  S.patchT = performance.now();
+                  S.treffer();
+                  return;
+                }
+                letzte = jetzt2;
+                requestAnimationFrame(schau);
+              };
+              requestAnimationFrame(schau);
+            };
+          } else if (fall === 'LB2h') {
+            // Wie LB9 (16 dauernd bemalte Leinwaende, sie belegen das Pruefbudget), dazu eine stehende saubere Leinwand (S.c); S.malTreffer malt den Treffer darauf.
+            c = leinwand('width:200px;height:112px', 640, 360); nimm(c); zweiD(c); S.sauber();
+            S.malTreffer = function () { S.reaktion = null; S.patchT = performance.now(); S.treffer(); };
+            for (var li = 0; li < 16; li++) (function (li) {
+              var z = leinwand('width:200px;height:112px', 640, 360);
+              var zx = z.getContext('2d');
+              jedesBild(function () { balkenMalen(zx, 640, 360, performance.now() + li * 90); });
+            })(li);
+          } else if (fall === 'LB6b') {
+            // Wie LB6, aber das Video kommt erst nach 4 s ins Dokument (vorher gibt es keinen Spiegel-Kandidaten): bis dahin ist die Spiegel-Leinwand leer und steht
+            // beim Waechter, erst danach wird sie Spiegel.
+            var kasten2 = document.createElement('div');
+            kasten2.className = 'box';
+            raster.appendChild(kasten2);
+            var video2 = document.createElement('video');
+            var spiegel2 = document.createElement('canvas');
+            spiegel2.width = 400;
+            spiegel2.height = 300;
+            kasten2.appendChild(spiegel2);
+            var sx2 = spiegel2.getContext('2d');
+            var spaet = false;
+            an(4000, function () { spaet = true; kasten2.insertBefore(video2, spiegel2); strom(video2, false); });
+            jedesBild(function () { if (spaet) { try { sx2.drawImage(video2, 0, 0, 400, 300); } catch (e) { /* noch ohne Bild */ } } });
+            c = leinwand('width:400px;height:300px', 400, 300); nimm(c); zweiD(c); S.sauber();
+            S.ids = { video: video2, spiegel: spiegel2, kontrolle: c };
+          } else if (fall === 'LB9i') {
+            // Eine dauernd bemalte saubere Leinwand (wie LB9 mit n=1). Die Seite haelt in jedem Bild fest, wann der Zaehler leinwandProben gestiegen ist
+            // (S.probenZeiten). S.arm() schaltet den Treffer in dem Bild ein, in dem der Zaehler gerade gestiegen ist: der Treffer kommt direkt NACH
+            // einer Stichprobe der laufenden Leinwand, die Phase zum Takt liegt damit fest (schlimmster Fall, unabhaengig vom Zeitpunkt des Tests).
+            // Der Zaehler kommt gedrosselt (bis 30 ms) in das Attribut und die Seite liest ihn im naechsten Bild: der Treffer kommt 1 bis 3 Bilder
+            // nach der Stichprobe, die gemessene Offen-Zeit liegt also bis rund 45 ms unter dem schlimmsten Fall.
+            // Mit n=4 und arm=neu (Fall LB9j der Tests): vier laufende Leinwaende teilen das Budget; der Treffer kommt in dem Bild, in dem der Zaehler
+            // leinwandNeu gestiegen ist (eine Pruefung hat gerade begonnen), und bleibt als stehendes Bild. Die naechste Stichprobe der ersten Leinwand
+            // faellt dann in die Wartezeit des Budgets.
+            var zi = leinwand('width:200px;height:112px', 640, 360); nimm(zi);
+            var zix = zi.getContext('2d');
+            jedesBild(function () {
+              if (S.lb9Treffer) { zix.drawImage(bild, 0, 0, 640, 360); setzeGem('treffer'); return; }
+              balkenMalen(zix, 640, 360, performance.now());
+              setzeGem('sauber');
+            });
+            for (var zn = 1; zn < N; zn++) (function (zn) {
+              var zw = leinwand('width:200px;height:112px', 640, 360);
+              var zwx = zw.getContext('2d');
+              jedesBild(function () { balkenMalen(zwx, 640, 360, performance.now() + zn * 90); });
+            })(zn);
+            var armZaehler = q.get('arm') === 'neu' ? 'leinwandNeu' : 'leinwandProben';
+            S.proben = function (name) {
+              try { var roh = document.documentElement.dataset.veilStatus; return roh ? JSON.parse(roh)[name || 'leinwandProben'] : null; } catch (e) { return null; }
+            };
+            S.probenZeiten = [];
+            S.armiert = false;
+            var letzteZahl = S.proben();
+            var letzteArm = S.proben(armZaehler);
+            jedesBild(function () {
+              var zahl = S.proben();
+              var zahlArm = S.proben(armZaehler);
+              var armStieg = zahlArm !== null && letzteArm !== null && zahlArm > letzteArm;
+              letzteArm = zahlArm;
+              if (zahl !== null && letzteZahl !== null && zahl > letzteZahl) S.probenZeiten.push(Math.round(performance.now() - T0));
+              if (armStieg) {
+                if (S.armiert) {
+                  S.armiert = false;
+                  S.reaktion = null;
+                  S.patchT = performance.now();
+                  S.lb9Treffer = true;
+                  zix.drawImage(bild, 0, 0, 640, 360);
+                  setzeGem('treffer');
+                }
+              }
+              letzteZahl = zahl;
+            });
+            S.arm = function () { S.armiert = true; };
+          } else if (fall === 'LB9') {
+            for (var i = 0; i < N; i++) (function (i) {
+              var z = leinwand('width:200px;height:112px', 640, 360);
+              if (i === 0) nimm(z);
+              var zx = z.getContext('2d');
+              jedesBild(function () {
+                if (i === 0 && S.lb9Treffer) { zx.drawImage(bild, 0, 0, 640, 360); setzeGem('treffer'); return; }
+                balkenMalen(zx, 640, 360, performance.now() + i * 90);
+                if (i === 0) setzeGem('sauber');
+              });
+            })(i);
+          } else {
+            S.fehler = 'unbekannter Fall ' + fall;
+          }
+        })();
+      })();
+    </script>
+  </body>
+</html>

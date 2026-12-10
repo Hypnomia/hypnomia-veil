@@ -100,6 +100,19 @@ export interface Zustand {
   freigelegt: { bisMs: number } | null;
   // Bild: Adresse des Originals bei der Pruefung (bleibt, wenn das Urteil die Quelle gegen die zensierte Fassung tauscht). Das Freilegen vergleicht damit.
   pruefAdresse: string | null;
+  // Das Urteil `frei` beruht nur auf der Kleinheit des Elements (Kleinregel, keine Inhaltspruefung): der Klein-Waechter (klein-waechter.ts) beobachtet
+  // das Element und bewertet es neu, sobald es nicht mehr klein ist.
+  kleinFrei: boolean;
+  // Leinwand-Waechter (leinwand-waechter.ts): die Leinwand steht unter Beobachtung (leer: vorlaeufig verdeckt, bis Inhalt da ist; sonst Urteil
+  // aus gelesenem Inhalt mit der gemerkten Stichprobe). Haelt den Stand, wenn die Leinwand aus dem Dokument faellt, damit sie beim Zurueckkommen
+  // wieder angemeldet wird. null = nicht beim Waechter.
+  leinwand: { leer: boolean; probe: ArrayLike<number> | null } | null;
+  // Klassen-Hintergrund (Art `klasse`): Schluessel der pruefbaren Adressen des berechneten `background-image` (klasseSchluessel in pruefung.ts), auf dem das Urteil beruht (der
+  // Klassen-Sucher bildet den heutigen Schluessel und vergleicht; ein freies Element mit anderem Schluessel wird neu bewertet). Gesetzt, wo die Bewertung den Wert liest, geleert in vergiss.
+  klasseWert: string | null;
+  // Bewegte Bilder (Regel R6-O3): der Tausch, der laeuft oder steht, zeigt das gepruefte Standbild eines sauberen bewegten Bildes (Urteil `frei`), nicht die
+  // zensierte Fassung. Gilt fuer Bild, Hintergrund und Bild in Inline-SVG; vergiss und jeder neue Tausch setzen es zurueck.
+  standbild: boolean;
 }
 
 export function neuerZustand(art: Art): Zustand {
@@ -137,5 +150,9 @@ export function neuerZustand(art: Art): Zustand {
     ohneVorschau: false,
     freigelegt: null,
     pruefAdresse: null,
+    kleinFrei: false,
+    leinwand: null,
+    klasseWert: null,
+    standbild: false,
   };
 }

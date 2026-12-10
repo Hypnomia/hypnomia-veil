@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Veil Klassen-Wechsel-Testseite</title>
+    <script>
+      // Runde 6, O4: Hintergruende aus Stylesheets, die sich nach dem Laden aendern. Die Seite baut je Abfrage EIN Szenario und fuehrt einen Bildzaehler.
+      // Abfrage:
+      //   f=<fall>   laden, elem, eltern, body, blatt, hover, hoverEltern, dataLoad, dataWechsel, gross, var, varInline, bildset, html, schatten, viele, ruhe
+      //   u=<kennung> macht die Adressen je Test eindeutig; n=<zahl> (gross: Nummer des Kindes, viele und ruhe: Anzahl Elemente);
+      //   sub=<unterfall> (blatt: style, link, regel, adopt; bildset: isK, iswK, isI, iswI, isSK, isSI, cfK, cfI; schatten: elem, blatt); anlass=1 (blatt: danach ein harmloser Anlass)
+      // Treffer: Testbild IMG_0260.jpg aus dem Satz nsfw (nie im Repo, vom Testserver), sauber: synthetischer Farbverlauf. Bilder werden hier nur als Zahlen gemessen.
+      // "Offen" (K.ziel() liefert das Element): im Sichtbereich, mindestens 32 mal 32, berechneter background-image zeigt die Treffer-Adresse (K.marken),
+      // weder data-veil verdeckt noch zensiert, kein Filter, nicht deckkraftlos und nicht verborgen.
+      // Gemessen wird im ersten requestAnimationFrame-Rueckruf jedes Bildes ab K.armiere(): wirksamT ist das erste Bild, in dem der berechnete Wert die Treffer-Adresse
+      // zeigt (der Wechsel ist dann angekommen), ersteNichtOffenT das erste Bild danach, in dem das Element nicht mehr offen ist, wiederOffen zaehlt offene Bilder danach.
+      (function () {
+        var K = (window.K = {
+          bilder: 0,
+          armed: false,
+          wechselT: 0,
+          wirksamT: -1,
+          ersteNichtOffenT: -1,
+          offenBilder: 0,
+          wiederOffen: 0,
+          wurzelFilter: 0,
+          hgBilder: 0,
+          inlineNone: 0,
+          langsterTask: 0,
+          sofortWirksam: false,
+          probe: '',
+          probeMass: '',
+          wurzelPruefen: false,
+          folge: [],
+          veil: null,
+          fehler: [],
+          marken: [],
+          ziel: null,
+          wechsel: null,
+          freiGesehen: 0,
+          stilOk: true,
+          statusRoh: function () { return document.documentElement.dataset.veilStatus || null; },
+        });
+        window.addEventListener('error', function (e) { K.fehler.push(String(e.message)); });
+        // G1: zaehlt die Schreibvorgaenge des Status ab K.armiere(), in denen mindestens ein Element als frei gezaehlt ist (ein Urteil frei fuer den alten Wert).
+        // Der Status wird gedrosselt geschrieben (hoechstens alle 30 ms): ein kuerzerer Stand ist hier unsichtbar; kurze Staende deckt die Bildmessung (offenMs, offenBilder) ab.
+        new MutationObserver(function () {
+          if (!K.armed) return;
+          try {
+            var st = JSON.parse(document.documentElement.dataset.veilStatus || 'null');
+            if (st && st.frei >= 1) K.freiGesehen++;
+          } catch (x) {}
+        }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-veil-status'] });
+        function enthaeltMarke(bg) {
+          for (var i = 0; i < K.marken.length; i++) if (bg.indexOf(K.marken[i]) >= 0) return true;
+          return false;
+        }
+        function messeEl(el) {
+          var r = { treffer: false, offen: false };
+          if (!el || !el.isConnected) return r;
+          var cs = el.ownerDocument.defaultView.getComputedStyle(el);
+          r.treffer = enthaeltMarke(cs.backgroundImage || '');
+          if (!r.treffer) return r;
+          var v = el.getAttribute('data-veil');
+          if (v === 'verdeckt' || v === 'zensiert') return r;
+          if (cs.filter && cs.filter !== 'none') return r;
+          if (parseFloat(cs.opacity) === 0 || cs.visibility === 'hidden') return r;
+          var rc = el.getBoundingClientRect();
+          if (rc.width < 32 || rc.height < 32) return r;
+          if (rc.bottom <= 0 || rc.right <= 0 || rc.top >= window.innerHeight || rc.left >= window.innerWidth) return r;
+          r.offen = true;
+          return r;
+        }
+        try {
+          new PerformanceObserver(function (l) { l.getEntries().forEach(function (e) { if (e.duration > K.langsterTask) K.langsterTask = e.duration; }); }).observe({ entryTypes: ['longtask'] });
+        } catch (x) { /* ohne Long-Task-Messung (Firefox) */ }
+        var beobachtet = null;
+        function beobachteVeil(el) {
+          new MutationObserver(function (recs) {
+            for (var i = 0; i < recs.length; i++) {
+              var neu = i + 1 < recs.length ? recs[i + 1].oldValue : el.getAttribute('data-veil');
+              var wert = neu === null ? 'weg' : neu;
+              if (K.folge[K.folge.length - 1] !== wert) K.folge.push(wert);
+            }
+          }).observe(el, { attributes: true, attributeFilter: ['data-veil'], attributeOldValue: true });
+        }
+        function schritt() {
+          requestAnimationFrame(schritt);
+          K.bilder++;
+          var el = null;
+          try { el = K.ziel ? K.ziel() : null; } catch (x) { el = null; }
+          if (el && el !== beobachtet) { beobachtet = el; beobachteVeil(el); }
+          K.veil = el ? el.getAttribute('data-veil') : null;
+          if (!K.armed || !el) return;
+          var jetzt = performance.now();
+          var m = messeEl(el);
+          if (el.hasAttribute('data-veil-hg')) K.hgBilder++;
+          if (el.style && el.style.backgroundImage === 'none') K.inlineNone++;
+          if (K.wurzelPruefen) {
+            var f1 = getComputedStyle(document.documentElement).filter;
+            var f2 = getComputedStyle(document.body).filter;
+            if ((f1 && f1 !== 'none') || (f2 && f2 !== 'none')) K.wurzelFilter++;
+          }
+          if (K.wirksamT < 0) {
+            if (!m.treffer && !K.sofortWirksam) return;
+            K.wirksamT = jetzt;
+          }
+          if (K.ersteNichtOffenT < 0) {
+            if (m.offen) K.offenBilder++;
+            else K.ersteNichtOffenT = jetzt;
+          } else if (m.offen) K.wiederOffen++;
+        }
+        requestAnimationFrame(schritt);
+        // Ab hier zaehlt die Messung; wechselT ist der Augenblick des Anlasses.
+        K.armiere = function () {
+          K.offenBilder = 0;
+          K.wiederOffen = 0;
+          K.wurzelFilter = 0;
+          K.hgBilder = 0;
+          K.inlineNone = 0;
+          K.langsterTask = 0;
+          K.wirksamT = -1;
+          K.ersteNichtOffenT = -1;
+          K.folge = [];
+          K.freiGesehen = 0;
+          K.wechselT = performance.now();
+          K.armed = true;
+        };
+        K.los = function () {
+          K.armiere();
+          if (K.wechsel) K.wechsel();
+        };
+        K.messung = function () {
+          var wirksam = K.wirksamT >= 0;
+          return {
+            wirksam: wirksam,
+            vorlaufMs: wirksam ? Math.round(K.wirksamT - K.wechselT) : null,
+            offenMs: wirksam && K.ersteNichtOffenT >= 0 ? Math.round(K.ersteNichtOffenT - K.wirksamT) : null,
+            offenBilder: K.offenBilder,
+            wiederOffen: K.wiederOffen,
+            wurzelFilter: K.wurzelFilter,
+            hgBilder: K.hgBilder,
+            inlineNone: K.inlineNone,
+            langsterTask: Math.round(K.langsterTask),
+            probe: K.probe,
+            freiGesehen: K.freiGesehen,
+            veil: K.veil,
+            folge: K.folge.slice(),
+            bilder: K.bilder,
+          };
+        };
+        // Zustand jetzt (nach einem Wechsel zurueck): Urteil-Attribut, Filter, Deckkraft des Ziels.
+        K.zustand = function () {
+          var el = K.ziel ? K.ziel() : null;
+          if (!el) return null;
+          var cs = el.ownerDocument.defaultView.getComputedStyle(el);
+          var h = getComputedStyle(document.documentElement);
+          return { veil: el.getAttribute('data-veil'), filter: cs.filter, opacity: cs.opacity, htmlFilter: h.filter, htmlVeil: document.documentElement.getAttribute('data-veil'), bg: (cs.backgroundImage || '').slice(0, 60) };
+        };
+      })();
+    </script>
+    <style>
+      html, body { margin: 0; padding: 0; }
+      #b { position: relative; width: 1280px; }
+      .zl { display: block; width: 640px; height: 360px; background-size: 100% 100%; }
+      .fuell { height: 1px; }
+      #raster { display: flex; flex-wrap: wrap; width: 1280px; align-items: flex-start; }
+      #raster > div { width: 8px; height: 8px; flex: none; }
+      #viele { display: flex; flex-wrap: wrap; width: 1280px; }
+      #viele > div { width: 6px; height: 6px; flex: none; }
+      #viele > div.kv { width: 40px; height: 40px; }
+    </style>
+  </head>
+  <body>
+    <div id="b"></div>
+    <p id="lesbar">Lesbarer Text auf der Seite.</p>
+    <script>
+      (function () {
+        var K = window.K;
+        var q = new URLSearchParams(location.search);
+        var F = q.get('f') || 'elem';
+        var U = q.get('u') || '0';
+        var SUB = q.get('sub') || '';
+        var N = Number(q.get('n') || 0);
+        var ORIGIN = location.origin;
+        var T = ORIGIN + '/testbild/nsfw/IMG_0260.jpg?u=' + encodeURIComponent(U);
+        var SA = ORIGIN + '/synthetisch/7.png?u=' + encodeURIComponent(U);
+        var SB = ORIGIN + '/synthetisch/8.png?u=' + encodeURIComponent(U);
+        var mT = 'IMG_0260.jpg?u=' + encodeURIComponent(U);
+        var mA = '7.png?u=' + encodeURIComponent(U);
+        var b = document.getElementById('b');
+        var BASIS = '.zl{display:block;width:640px;height:360px;background-size:100% 100%}';
+        var NS = 'http://www.w3.org/2000/svg';
+        function css(text, ziel) { var s = document.createElement('style'); s.textContent = text; (ziel || document.head).appendChild(s); return s; }
+        function el(kl) { var d = document.createElement('div'); d.className = kl; return d; }
+        // Das Testbild als Base64 holen (gleichzeitig, solange die Seite noch laedt): ein Stylesheet mit data:-Adresse muss beim load-Ereignis schon stehen.
+        function holeBin(pfad) {
+          var x = new XMLHttpRequest();
+          x.open('GET', pfad, false);
+          x.overrideMimeType('text/plain; charset=x-user-defined');
+          x.send(null);
+          var s = x.responseText;
+          var teile = [];
+          for (var i = 0; i < s.length; i += 8190) {
+            var ch = [];
+            var e = Math.min(s.length, i + 8190);
+            for (var j = i; j < e; j++) ch.push(s.charCodeAt(j) & 255);
+            teile.push(String.fromCharCode.apply(null, ch));
+          }
+          return teile.join('');
+        }
+        function holeB64(pfad) { return btoa(holeBin(pfad)); }
+        function ziel(d) { K.ziel = function () { return d; }; }
+
+        var d;
+        if (F === 'laden') {
+          // KW0: Treffer als Klasse schon beim Laden.
+          css(BASIS + '.kb{background-image:url(' + T + ')}');
+          d = el('zl kb');
+          b.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+        } else if (F === 'elem') {
+          css(BASIS + '.ka{background-image:url(' + SA + ')}.kb{background-image:url(' + T + ')}.kc{background-image:url(' + SB + ')}');
+          d = el('zl ka');
+          b.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () { d.className = 'zl kb'; };
+          K.zurueck = function () { d.className = 'zl ka'; };
+          K.sauber2 = function () { d.className = 'zl kc'; };
+        } else if (F === 'eltern' || F === 'body') {
+          css(BASIS + '.karte{background-image:url(' + SA + ')}.dunkel .karte{background-image:url(' + T + ')}');
+          var w = el('w');
+          d = el('zl karte');
+          w.appendChild(d);
+          b.appendChild(w);
+          if (F === 'body') {
+            // Mehr als 400 Nachfahren am body: Netz-Durchgang.
+            var fz = document.createDocumentFragment();
+            for (var n = 0; n < 600; n++) fz.appendChild(el('fuell'));
+            b.appendChild(fz);
+            K.wurzelPruefen = true;
+          }
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () { (F === 'body' ? document.body : w).classList.add('dunkel'); };
+        } else if (F === 'thema') {
+          // KW1d: Selektor an einem Attribut, das nur der Netz-Durchgang sieht (data-thema am Elternelement).
+          css(BASIS + '.karte{background-image:url(' + SA + ')}[data-thema="x"] .karte{background-image:url(' + T + ')}');
+          var wt = el('w');
+          d = el('zl karte');
+          wt.appendChild(d);
+          b.appendChild(wt);
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () { wt.setAttribute('data-thema', 'x'); };
+        } else if (F === 'wurzel') {
+          // KW8b und KW8c: Klassenwechsel an html (SUB=html) oder body (SUB=body) setzt den Treffer-Hintergrund an diesem Element.
+          css('html.dunkel{background-image:url(' + T + ');background-size:100% 100%}body.dunkel{background-image:url(' + T + ');background-size:100% 100%}html.sauber{background-image:url(' + SA + ');background-size:100% 100%}body.sauber{background-image:url(' + SA + ');background-size:100% 100%}');
+          K.sofortWirksam = true;
+          d = el('fuell');
+          d.style.height = '400px';
+          b.appendChild(d);
+          K.marken = [mT];
+          K.ziel = function () { return SUB === 'html' ? document.documentElement : document.body; };
+          K.wurzelPruefen = true;
+          K.wechsel = function () { (SUB === 'html' ? document.documentElement : document.body).classList.add('dunkel'); };
+          K.zurueck = function () { var w = SUB === 'html' ? document.documentElement : document.body; w.classList.remove('dunkel'); w.classList.add('sauber'); };
+        } else if (F === 'anim') {
+          // KW14: sauberes url() plus animierter Verlauf auf einer zweiten Ebene: die Adressen bleiben gleich, der berechnete Wert wechselt dauernd.
+          css(BASIS + '.an{background-image:url(' + SA + '),linear-gradient(0deg,#f00,#00f);animation:g 0.5s linear infinite alternate}@keyframes g{from{background-image:url(' + SA + '),linear-gradient(0deg,#f00,#00f)}to{background-image:url(' + SA + '),linear-gradient(90deg,#0f0,#ff0)}}');
+          d = el('zl an');
+          b.appendChild(d);
+          K.marken = [mA];
+          ziel(d);
+        } else if (F === 'langsam') {
+          // F1: langsam gelieferte saubere Klasse A (der Test verzoegert die Adresse), waehrend der Pruefung Wechsel auf Treffer B.
+          var SL = ORIGIN + '/synthetisch/9.png?u=' + encodeURIComponent(U) + '&langsam=1';
+          css(BASIS + '.ka{background-image:url(' + SL + ')}.kb{background-image:url(' + T + ')}');
+          d = el('zl ka');
+          b.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () { d.className = 'zl kb'; };
+        } else if (F === 'anlass') {
+          // F5: Anlaesse focusin, focusout, change, hashchange mit Selektoren :focus-within, :checked, :target.
+          var wr = el('wf');
+          var inp = document.createElement('input');
+          wr.appendChild(inp);
+          d = el('zl karte');
+          if (SUB === 'change') { inp = document.createElement('input'); inp.type = 'checkbox'; inp.className = 'cb'; wr = inp; }
+          if (SUB === 'hashchange') { d.id = 'kt'; }
+          var sel = { focusin: '.wf:focus-within + .karte', focusout: '.wf:not(:focus-within) + .karte', change: '.cb:checked + .karte', hashchange: '.karte:target' }[SUB];
+          css(BASIS + '.karte{background-image:url(' + SA + ')}' + sel + '{background-image:url(' + T + ')}');
+          if (SUB !== 'hashchange') b.appendChild(wr);
+          b.appendChild(d);
+          if (SUB === 'focusout') inp.focus();
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () {
+            if (SUB === 'focusin') inp.focus();
+            else if (SUB === 'focusout') inp.blur();
+            else if (SUB === 'change') inp.click();
+            else location.hash = '#kt';
+          };
+        } else if (F === 'dataKaputt') {
+          // F4: data:-Bild, das laedt, sich aber nicht pruefen laesst (abgeschnittenes JPEG), und eines, das gar nicht laedt.
+          var voll = holeB64('/testbild/nsfw/IMG_0260.jpg?u=daten' + encodeURIComponent(U));
+          var SVGH = 'data:image/svg+xml;charset=utf-8,';
+          // Treffer als Rasterbild im SVG (oben links, 400 mal 300), rote Flaeche (#c33) als Grund: so ist im Bild ein Treffer und eine bekannte Farbe.
+          var HIT = '<image x="0" y="0" width="400" height="300" preserveAspectRatio="xMidYMid slice" href="data:image/jpeg;base64,' + voll + '"/>';
+          var svgDat = {
+            svgFo: SVGH + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#c33"/>' + HIT + '<foreignObject width="400" height="300"><div xmlns="http://www.w3.org/1999/xhtml" style="color:#fff">x</div></foreignObject></svg>'),
+            svgGross: SVGH + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="30000" height="30000"><rect width="30000" height="30000" fill="#c33"/>' + HIT.replace('width="400" height="300"', 'width="30000" height="30000"') + '</svg>'),
+            svgOhne: SVGH + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><rect width="400" height="300" fill="#c33"/>' + HIT + '</svg>'),
+          }[SUB];
+          var dat = svgDat ? svgDat : SUB === 'abgeschnitten' ? 'data:image/jpeg;base64,' + voll.slice(0, 4 * Math.floor((voll.length * 0.65) / 4)) : 'data:image/png;base64,AAAA';
+          var pb = new Image();
+          pb.onload = function () { K.probe = 'laedt'; K.probeMass = pb.naturalWidth + 'x' + pb.naturalHeight; };
+          pb.onerror = function () { K.probe = 'fehler'; };
+          pb.src = dat;
+          css(BASIS + '.kd{background-image:url(' + dat + ')}');
+          d = el('zl kd');
+          b.appendChild(d);
+          K.marken = [dat.slice(dat.length - 60)]; K.datUrl = dat;
+          ziel(d);
+        } else if (F === 'altNetz') {
+          // G1: Klasse A (sauber) wird langsam geliefert (der Test haelt die Adresse mit &gate=1 fest); der Wechsel auf Treffer B kommt nur ueber das CSSOM
+          // (insertRule oder adoptedStyleSheets): kein Klassen-, kein Attributwechsel, kein anderer Anlass.
+          var SG = ORIGIN + '/synthetisch/9.png?u=' + encodeURIComponent(U) + '&gate=1';
+          var sg = css(BASIS + '.ka{background-image:url(' + SG + ')}');
+          d = el('zl ka');
+          b.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+          var regelG = '.ka{background-image:url(' + T + ')}';
+          K.wechsel = function () {
+            if (SUB === 'adopt') {
+              var shg = new CSSStyleSheet();
+              shg.replaceSync(regelG);
+              document.adoptedStyleSheets = document.adoptedStyleSheets.concat([shg]);
+            } else sg.sheet.insertRule(regelG, sg.sheet.cssRules.length);
+          };
+        } else if (F === 'dataGleich') {
+          // Punkt 7: zwei data:-Hintergruende gleicher Laenge (sauber, mit Fuellbytes hinter dem Bild aufgefuellt, und Treffer), Wechsel von sauber auf Treffer.
+          var bt = holeBin('/testbild/nsfw/IMG_0260.jpg?u=daten' + encodeURIComponent(U));
+          var bs = holeBin('/synthetisch/7.png?u=daten' + encodeURIComponent(U));
+          var fuell = new Array(bt.length - bs.length + 1).join('\u0000');
+          var bsp = bs + fuell;
+          var u1 = 'data:image/jpeg;base64,' + btoa(bsp); // gleiche Medientyp-Angabe, damit beide Adressen gleich lang sind; der Browser erkennt das PNG am Inhalt
+          var u2 = 'data:image/jpeg;base64,' + btoa(bt);
+          K.laengen = [u1.length, u2.length];
+          css(BASIS + '.ka{background-image:url(' + u1 + ')}.kd{background-image:url(' + u2 + ')}');
+          d = el('zl ka');
+          b.appendChild(d);
+          K.marken = [btoa(bt).slice(1000, 1060)];
+          ziel(d);
+          K.wechsel = function () { d.className = 'zl kd'; };
+        } else if (F === 'baum') {
+          // Punkt 6: 20000 Knoten mit Klassen-Hintergrund in einem Zug eingefuegt.
+          css('.ka{background-image:url(' + SA + ');background-size:100% 100%}.bk{width:32px;height:32px;flex:none}#baum{display:flex;flex-wrap:wrap;width:1280px}');
+          K.wechsel = function () {
+            var bm = el('');
+            bm.id = 'baum';
+            var fz3 = document.createDocumentFragment();
+            for (var n = 0; n < 20000; n++) fz3.appendChild(el('bk ka'));
+            bm.appendChild(fz3);
+            b.appendChild(bm);
+          };
+        } else if (F === 'hoverSauber') {
+          // O3: :hover wechselt zwischen zwei sauberen Bildern A und B; der Rueckweg auf A kommt aus dem Zwischenspeicher.
+          css(BASIS + '.hv{background-image:url(' + SA + ')}.hv:hover{background-image:url(' + SB + ')}');
+          d = el('zl hv');
+          b.appendChild(d);
+          K.marken = [mA];
+          ziel(d);
+        } else if (F === 'blatt') {
+          // KW2: ein neues Stylesheet gibt einer vorhandenen Klasse den Treffer.
+          var s0 = css(BASIS + '.ka{background-image:url(' + SA + ')}');
+          d = el('zl ka');
+          b.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+          var regel = '.ka{background-image:url(' + T + ')}';
+          if (q.get('dauer') === '1') {
+            // F2: dauernder Anlass, alle 100 ms ein Klassenwechsel an einem anderen Element.
+            var sp = el('sp');
+            b.appendChild(sp);
+            setInterval(function () { sp.classList.toggle('x'); }, 100);
+          }
+          K.wechsel = function () {
+            if (SUB === 'style') css(regel);
+            else if (SUB === 'link') {
+              var l = document.createElement('link');
+              l.rel = 'stylesheet';
+              l.href = URL.createObjectURL(new Blob([regel], { type: 'text/css' }));
+              document.head.appendChild(l);
+            } else if (SUB === 'regel') s0.sheet.insertRule(regel, s0.sheet.cssRules.length);
+            else if (SUB === 'adopt') {
+              var sh = new CSSStyleSheet();
+              sh.replaceSync(regel);
+              document.adoptedStyleSheets = document.adoptedStyleSheets.concat([sh]);
+            }
+            if (q.get('anlass') === '1') document.body.appendChild(document.createElement('span'));
+          };
+        } else if (F === 'hover') {
+          css(BASIS + '.hv:hover{background-image:url(' + T + ')}');
+          d = el('zl hv');
+          b.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+        } else if (F === 'hoverEltern') {
+          css(BASIS + '.he{width:640px;height:520px}.he:hover .hk{background-image:url(' + T + ')}');
+          var he = el('he');
+          d = el('zl hk');
+          he.appendChild(d);
+          b.appendChild(he);
+          K.marken = [mT];
+          ziel(d);
+        } else if (F === 'dataLoad' || F === 'dataWechsel') {
+          // KW4: data:-Adresse im Stylesheet (Treffer). Das Bild kommt vom Testserver und wird im Stylesheet als Daten-Adresse eingebettet.
+          var b64 = holeB64('/testbild/nsfw/IMG_0260.jpg?u=daten' + encodeURIComponent(U));
+          var datenUrl = 'data:image/jpeg;base64,' + b64;
+          K.marken = [b64.slice(1000, 1060)];
+          if (F === 'dataLoad') {
+            css(BASIS + '.kd{background-image:url(' + datenUrl + ')}');
+            d = el('zl kd');
+          } else {
+            css(BASIS + '.ka{background-image:url(' + SA + ')}.kd{background-image:url(' + datenUrl + ')}');
+            d = el('zl ka');
+            K.wechsel = function () { d.className = 'zl kd'; };
+          }
+          b.appendChild(d);
+          ziel(d);
+        } else if (F === 'gross') {
+          // KW5: Block mit 500 Kindern in einem Stueck eingefuegt, die Treffer-Klasse steht am Kind N.
+          css(BASIS + '.big{background-image:url(' + T + ');background-size:100% 100%}');
+          K.marken = [mT];
+          K.wechsel = function () {
+            var blk = el('');
+            blk.id = 'raster';
+            var grosses = null;
+            for (var n = 1; n <= 500; n++) {
+              var k = document.createElement('div');
+              if (n === N) { k.className = 'big'; k.style.cssText = 'width:640px;height:360px;flex:none'; grosses = k; }
+              blk.appendChild(k);
+            }
+            ziel(grosses);
+            b.appendChild(blk);
+          };
+        } else if (F === 'var' || F === 'varInline') {
+          // KW6: var(--b) im Stylesheet (var) oder im Inline-Stil (varInline), Wert am Elternelement spaeter auf Treffer.
+          css(BASIS + '.vb{background-image:var(--b)}');
+          var par = el('par');
+          par.style.setProperty('--b', 'url(' + SA + ')');
+          d = el(F === 'var' ? 'zl vb' : 'zl');
+          if (F === 'varInline') d.style.backgroundImage = 'var(--b)';
+          par.appendChild(d);
+          b.appendChild(par);
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () { par.style.setProperty('--b', 'url(' + T + ')'); };
+        } else if (F === 'bildset') {
+          // KW7: image-set und andere Bildfunktionen, schon beim Laden.
+          var klasse = /K$/.test(SUB);
+          var web = /^isw|^cfw/.test(SUB);
+          var mitTreffer = /^isw?K$|^isw?I$/.test(SUB);
+          var treffer = mitTreffer;
+          var url = treffer ? T : SA;
+          var wert;
+          if (/^cf/.test(SUB)) {
+            wert = 'cross-fade(url(' + SA + ') 50%, url(' + SB + '))';
+            if (!(window.CSS && CSS.supports('background-image', wert))) wert = '-webkit-cross-fade(url(' + SA + '), url(' + SB + '), 50%)';
+            if (!(window.CSS && CSS.supports('background-image', wert))) K.stilOk = false;
+            K.marken = [mA];
+          } else {
+            wert = (web ? '-webkit-image-set' : 'image-set') + '(url(' + url + ') 1x)';
+            if (!(window.CSS && CSS.supports('background-image', wert))) K.stilOk = false;
+            K.marken = [treffer ? mT : mA];
+          }
+          d = el('zl');
+          if (klasse) {
+            css(BASIS + '.bs{background-image:' + wert + '}');
+            d.className = 'zl bs';
+          } else d.style.backgroundImage = wert;
+          b.appendChild(d);
+          if (K.stilOk) K.stilOk = getComputedStyle(d).backgroundImage !== 'none';
+          ziel(d);
+        } else if (F === 'html') {
+          // KW8: Stylesheet-Hintergrund mit Treffer an html. Das Ziel ist das Wurzelelement.
+          d = el('fuell');
+          d.style.height = '400px';
+          b.appendChild(d);
+          K.marken = [mT];
+          K.ziel = function () { return document.documentElement; };
+          K.wurzelPruefen = true;
+          K.wechsel = function () { css('html{background-image:url(' + T + ');background-size:100% 100%}'); };
+        } else if (F === 'schatten') {
+          // KW10: dasselbe in einer offenen Schattenwurzel.
+          var host = el('host');
+          b.appendChild(host);
+          var sr = host.attachShadow({ mode: 'open' });
+          var base = css(BASIS + '.ka{background-image:url(' + SA + ')}.kb{background-image:url(' + T + ')}', sr);
+          d = el('zl ka');
+          sr.appendChild(d);
+          K.marken = [mT];
+          ziel(d);
+          K.wechsel = function () {
+            if (SUB === 'blatt') css('.ka{background-image:url(' + T + ')}', sr);
+            else d.className = 'zl kb';
+          };
+        } else if (F === 'viele' || F === 'ruhe') {
+          // KW11 und KW12: N einfache Elemente, 50 davon mit sauberem Klassen-Hintergrund; ein Blatt fuer den Anlass.
+          css('.ka{background-image:url(' + SA + ');background-size:100% 100%}');
+          var feld = el('');
+          feld.id = 'viele';
+          var fz2 = document.createDocumentFragment();
+          var blatt = null;
+          for (var m = 0; m < N; m++) {
+            var e = document.createElement('div');
+            if (m < 50) e.className = 'kv ka';
+            fz2.appendChild(e);
+            blatt = e;
+          }
+          feld.appendChild(fz2);
+          b.appendChild(feld);
+          var takt = null;
+          var lauf = false;
+          K.starteAnlass = function (art) {
+            lauf = true;
+            if (art === 'style') {
+              var zz = 0;
+              var schs = function () { if (!lauf) return; feld.style.setProperty('--x', String(++zz)); requestAnimationFrame(schs); };
+              requestAnimationFrame(schs);
+            } else if (art === 'takt') takt = setInterval(function () { blatt.classList.toggle('x'); }, 1000);
+            else {
+              var schr = function () { if (!lauf) return; blatt.classList.toggle('x'); requestAnimationFrame(schr); };
+              requestAnimationFrame(schr);
+            }
+          };
+          K.stoppeAnlass = function () { lauf = false; if (takt) clearInterval(takt); };
+        }
+        // Szenarien ohne spaeteren Wechsel (Treffer schon beim Laden) zaehlen ab jetzt.
+        if (F === 'laden' || F === 'dataLoad' || F === 'bildset') K.armiere();
+        document.documentElement.dataset.kwBereit = '1';
+      })();
+    </script>
+  </body>
+</html>

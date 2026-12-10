@@ -38,6 +38,30 @@ export interface StatusAnzeige extends Zaehlung {
   videoZonenMsMalen: number;
   // Ruckfaelle auf Ganz-Verdecken (Grund je Fall, die letzten 16).
   videoZonenRueckfall: string[];
+  // Klein-Waechter (Regel R6-A): Neubewertungen gewachsener klein-freier Elemente, angemeldete Elemente, Durchgaenge ueber alle angemeldeten.
+  kleinNeu: number;
+  kleinBeobachtet: number;
+  kleinDurchgaenge: number;
+  // Gurt: ein Element wurde sofort wieder klein-frei, obwohl der Waechter es als gewachsen gemeldet hatte. Darf nie groesser 0 werden.
+  kleinWiderspruch: number;
+  // Leinwand-Waechter (Regel R6-B): angemeldete Leinwaende (leer oder mit Urteil), Stichproben, deren Rechenzeit in ms (nur Testbau), begonnene
+  // Pruefungen (leer zu Inhalt, Aenderung, Takt), laufend bemalte und fluechtige Leinwaende (jetzt).
+  leinwandBeobachtet: number;
+  leinwandProben: number;
+  leinwandProbenMs: number;
+  leinwandNeu: number;
+  leinwandLaufend: number;
+  leinwandFluechtig: number;
+  // Klassen-Sucher (Regel R6-O4): Netz-Durchgaenge, ihre Rechenzeit in ms (Summe), Neubewertungen nach Wechsel des Werts, Elemente mit gelesenem Stil.
+  klasseDurchgaenge: number;
+  klasseDurchgangMs: number;
+  klasseNeu: number;
+  klasseAngesehen: number;
+  // Bewegte Bilder (Regel R6-O3): gesetzte Standbilder (sauberes bewegtes Bild zeigt nur das gepruefte Einzelbild), Bilder, deren Art nicht festzustellen war
+  // (Fall c), und Klassen-Hintergruende, die nach einem Wechsel des Werts sofort aus dem Zwischenspeicher frei wurden.
+  standbilder: number;
+  bewegtUnklar: number;
+  klasseAusSpeicher: number;
 }
 
 // Zaehler der Zonen-Leinwand, vom Status gehalten und von src/schleier/video-leinwand.ts beschrieben.
@@ -109,6 +133,23 @@ export class Status {
   videoWechsel = 0;
   videoFristen = 0;
   videoBildWarte = 0;
+  kleinNeu = 0;
+  kleinBeobachtet = 0;
+  kleinDurchgaenge = 0;
+  kleinWiderspruch = 0;
+  leinwandBeobachtet = 0;
+  leinwandProben = 0;
+  leinwandProbenMs = 0;
+  leinwandNeu = 0;
+  leinwandLaufend = 0;
+  leinwandFluechtig = 0;
+  klasseDurchgaenge = 0;
+  klasseDurchgangMs = 0;
+  klasseNeu = 0;
+  klasseAngesehen = 0;
+  standbilder = 0;
+  bewegtUnklar = 0;
+  klasseAusSpeicher = 0;
   readonly zonen: VideoZonenZaehler = { bilder: 0, ganz: 0, pruefungen: 0, rtt: [], ms: 0, msBilder: 0, msGrau: 0, msVerfolgung: 0, msMalen: 0, rueckfall: [] };
   private videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }> = [];
   private videoFreigaben: Array<{ id: string; vor: number; nach: number }> = [];
@@ -175,6 +216,23 @@ export class Status {
       videoZonenMsVerfolgung: Math.round(this.zonen.msVerfolgung * 100) / 100,
       videoZonenMsMalen: Math.round(this.zonen.msMalen * 100) / 100,
       videoZonenRueckfall: this.zonen.rueckfall,
+      kleinNeu: this.kleinNeu,
+      kleinBeobachtet: this.kleinBeobachtet,
+      kleinDurchgaenge: this.kleinDurchgaenge,
+      kleinWiderspruch: this.kleinWiderspruch,
+      leinwandBeobachtet: this.leinwandBeobachtet,
+      leinwandProben: this.leinwandProben,
+      leinwandProbenMs: Math.round(this.leinwandProbenMs * 100) / 100,
+      leinwandNeu: this.leinwandNeu,
+      leinwandLaufend: this.leinwandLaufend,
+      leinwandFluechtig: this.leinwandFluechtig,
+      klasseDurchgaenge: this.klasseDurchgaenge,
+      klasseDurchgangMs: Math.round(this.klasseDurchgangMs * 100) / 100,
+      klasseNeu: this.klasseNeu,
+      klasseAngesehen: this.klasseAngesehen,
+      standbilder: this.standbilder,
+      bewegtUnklar: this.bewegtUnklar,
+      klasseAusSpeicher: this.klasseAusSpeicher,
     };
     wurzel.setAttribute(ATTR_STATUS, JSON.stringify(anzeige));
   }

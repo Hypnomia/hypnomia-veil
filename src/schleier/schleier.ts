@@ -72,6 +72,7 @@ import {
   TESTHAKEN,
   VIDEO_BUDGET_JE_S,
   VIDEO_FREI_NACH,
+  LAENGSTE_SEITE,
   VIDEO_LAENGSTE_SEITE,
   VIDEO_NACHFRIST_AUTOPLAY_MS,
   VIDEO_NACHFRIST_MS,
@@ -90,25 +91,32 @@ import {
   ZWEITER_VERSUCH_MS,
   type Art,
 } from './konstanten';
-import { KlassenSucher } from './klasse';
+import { browserSucherUmgebung, klasseVeraltet, KlassenSucher, sofortErlaubt } from './klasse';
 import {
+  analysiereEbene,
+  bildQuelle,
+  klasseSchluessel,
   lesePixel,
+  lesePixelMitStandbild,
   pixelLesenErlaubt,
   refererDerSeite,
   sendePruefe,
   svgQuelle,
-  urlAusEbene,
   videoBildProbe,
   wecke,
   zerlegeEbenen,
   Zwischenspeicher,
 } from './pruefung';
+import { markiereUnklar, sofortFreiAusSpeicher, urteilAusAntwort } from './bewegt-quelle';
 import { entferneWurzelStile, raeumeWurzelStileAuf, schalteWurzelStile } from './shadow';
 import { leinwandLeer, leinwandZaehltAlsSpiegel, Spiegel } from './spiegel';
 import { testRiegel } from '../riegel/testhaken';
 import { freigabeGesperrt, Status, testhakenAktiv } from './status';
+import { KleinWaechter, nochKleinNach } from './klein-waechter';
+import { lagewecker, schattenWurzelnVon } from './lagewecker-seite';
 import { zaehleZustaende, type Zaehlung } from './zaehlung';
-import { istSchleifenUmlauf, VideoTakt, type VideoErgebnis, type VideoUrteil } from './video';
+import { type Budget, istSchleifenUmlauf, VideoTakt, type VideoErgebnis, type VideoUrteil } from './video';
+import { LEINWAND_PROBE_KANTE, LeinwandWaechter, lesePruefBild, probeLeer, type LeinwandErgebnis, type LeinwandUrteil, type Stichprobe } from './leinwand-waechter';
 import { inhaltAusTreffern, zaehltFuerInhalt } from '../adapter/inhalt';
 import { Vorschau } from './vorschau';
 import { TonDeckel } from './ton-deckel';
@@ -131,8 +139,11 @@ export interface KontextLeicht {
 
 type Ergebnis =
   // videoEcht: Video, das Urteil beruht auf einer echten Pruefung: es wird unter den Wechsel-Grenzen gezeigt, danach laeuft die Nachpruefung.
-  | { art: 'frei'; videoEcht?: true }
-  | { art: 'verdeckt'; videoEcht?: true }
+  // stichprobe (nur Leinwand): die 64 mal 64 Punkte des geprueften Bildes, der Leinwand-Waechter beobachtet sie danach weiter.
+  | { art: 'frei'; videoEcht?: true; stichprobe?: Stichprobe }
+  | { art: 'verdeckt'; videoEcht?: true; stichprobe?: Stichprobe }
+  // Leinwand ohne gelesenen Inhalt (Bitmap 0, durchsichtig, einfarbig): vorlaeufig verdeckt, der Leinwand-Waechter wartet auf Inhalt (R6-B1).
+  | { art: 'leer' }
   // Video ohne Bilddaten (readyState unter 2 oder videoWidth 0): zurueck auf "wartet auf loadeddata", nicht endgueltig verdecken.
   | { art: 'warte' }
   // Video zeichnet noch kein Bild (Chromium kurz nach loadeddata, Regel R5): ohne Urteil warten, bis es eins zeichnet (warteAufBild).
@@ -141,6 +152,10 @@ type Ergebnis =
   | { art: 'fehler'; endgueltig?: boolean }
   | { art: 'zensiert'; bild: string }
   | { art: 'zensiertHg'; wert: string }
+  // Sauberes bewegtes Bild (Regel R6-O3): gezeigt wird nur das gepruefte Standbild, das Urteil ist `frei`. Bild und Bild in Inline-SVG tauschen die
+  // Quelle (bild), Hintergruende den ganzen Wert (wert).
+  | { art: 'standbild'; bild: string }
+  | { art: 'standbildHg'; wert: string }
   // Leinwand ist Spiegel eines Videos: kein eigenes Urteil, sie folgt dem Video (spiegel.ts).
   | { art: 'spiegel' };
 
@@ -148,6 +163,10 @@ interface QuelleMitMass {
   quelle: Quelle;
   breite: number;
   hoehe: number;
+  // Art des Bildes nicht feststellbar (Fall c): die Antwort gilt im Zweifel fuer ein bewegtes Bild. `standbild`: im selben Lesen wie das Pruefbild
+  // gewonnen (fehlt es, wird ohne Treffer verdeckt).
+  unklar?: true;
+  standbild?: string | null;
 }
 // Keine Anfrage, sondern gleich ein Fehler (SVG nicht lesbar oder zu gross, R2-1). endgueltig wie bei der Netzgrenze: nie wiederholen.
 interface BauFehler {
@@ -155,6 +174,16 @@ interface BauFehler {
   endgueltig?: boolean;
 }
 const FEHLER_NICHT_PRUEFBAR = 'nicht pruefbar';
+
+// Regel R6-O3 (Entscheidung 343): ein bewegtes Bild ab 32 Bildpunkten wird nie als bewegtes Bild frei, es zeigt nur das gepruefte Einzelbild (mit Treffer
+// das zensierte Bild, sonst das saubere Standbild). Aus: alles wie vor diesem Auftrag.
+const BEWEGT_ALS_STANDBILD = true;
+// Art nicht feststellbar und nur Pixel lesbar (zum Beispiel widerrufene blob:-Adresse): ohne Treffer das gepruefte Bild als Standbild zeigen (an) oder
+// verdecken (aus).
+const UNKLAR_ZEIGT_STANDBILD = true;
+// Testhaken: das Element zeigt ein gepruefte Standbild statt des bewegten Originals (nur Testbau, nur Testhost).
+// Eigener Name: `data-veil-standbild` gehoert dem Standbild des Players (src/player/standbild.ts).
+const ATTR_STANDBILD = TESTHAKEN ? 'data-veil-bewegt-standbild' : '';
 
 const FALLBACK_LOAD_MS = 1500;
 const CANVAS_VERZOEGERUNG_MS = 300;
@@ -227,6 +256,371 @@ export function starteSchleier(ctx: KontextLeicht): void {
     return zaehleZustaende(aktuell);
   };
   const status = new Status(zaehle);
+
+  // ---------- Klein-Waechter (Regel R6-A) ----------
+
+  // Ein Element, das nur wegen Kleinheit frei wurde (z.kleinFrei), wird beobachtet und neu bewertet, sobald es nicht mehr klein ist.
+  const kleinWaechter = new KleinWaechter(
+    {
+      beobachter: (fn) => {
+        try {
+          return new ResizeObserver((es) => fn(es.map((e) => e.target)));
+        } catch {
+          return null;
+        }
+      },
+      intervall: (fn, ms) => {
+        const h = setInterval(fn, ms);
+        return () => clearInterval(h);
+      },
+      verborgen: () => document.hidden,
+      wecker: () => lagewecker(),
+      wurzeln: (el) => schattenWurzelnVon(el),
+      anker: () => document.documentElement,
+      bild: (fn) => requestAnimationFrame(() => fn()),
+      bildAb: (h) => cancelAnimationFrame(h),
+    },
+    {
+      nochKlein: (el) => nochKlein(el),
+      gewachsen: (el) => gewachsen(el),
+      lebt: () => aktiv && lebt(),
+      beiZahl: (n) => {
+        status.kleinBeobachtet = n;
+        status.plane();
+      },
+      beiDurchgang: () => {
+        status.kleinDurchgaenge++;
+        status.plane();
+      },
+    },
+  );
+
+  // Das Urteil (aus der Kleinheit) und die Anmeldung beim Waechter gehen zusammen weg.
+  function loeseKlein(el: Element, z: Zustand): void {
+    z.kleinFrei = false;
+    kleinWaechter.vergiss(el);
+    loeseLeinwand(el, z); // ein Klein-Urteil ersetzt oder verwirft jedes Urteil, das der Leinwand-Waechter beobachtet
+  }
+
+  // Klassen-Hintergrund, der nach dem Wachsen bis zu seinem Urteil vorlaeufig verdeckt steht (Attribut data-veil="verdeckt" ohne Urteil im Zustand).
+  // Klassen-Hintergruende sind sonst vorab nie versteckt. Die Pruefung liest den berechneten Hintergrund, darum bleibt dessen Wert unberuehrt
+  // (kein Inline-Hintergrund `none`): das Element ist waehrenddessen als Ganzes unscharf. Zurueck: urteilFrei nimmt das Attribut weg (setzeUrteil
+  // schreibt bei Klassen-Hintergrund und frei keins), urteilVerdeckt und hintergrundFertig ueberschreiben es mit dem Urteil, vergiss (Pause,
+  // Ausnahme, Abbau, neue Quelle) loescht es mit allen Urteils-Attributen.
+  const klasseVorlaeufig = new WeakSet<Element>();
+
+  // Bild-in-Bild: das Video steht in einem eigenen Fenster, seine Groesse dort sagt nichts ueber den Platz auf der Seite.
+  function imPip(el: Element): boolean {
+    try {
+      return (el.getRootNode() as Document).pictureInPictureElement === el;
+    } catch {
+      return false;
+    }
+  }
+
+  // `frei` wegen Kleinheit (Kleinregel, Groesse unter 1 Bildpunkt): ohne Pruefung frei, aber nur, solange das Element klein ist.
+  function urteilFreiKlein(el: Element, z: Zustand): void {
+    z.kleinFrei = true;
+    urteilFrei(el, z);
+    if (z.urteil === 'frei' && z.kleinFrei) kleinWaechter.melde(el);
+  }
+
+  // Das Element ist nicht mehr klein: das Urteil verwerfen (sofort unsichtbar) und wie ein neues, ungeprueftes Element bewerten. Das Bild ist
+  // schon geladen, es wird nicht auf load gewartet.
+  function gewachsen(el: Element): void {
+    const z = zustaende.get(el);
+    if (!z) return kleinWaechter.vergiss(el);
+    loeseKlein(el, z);
+    if (!aktiv) return;
+    status.kleinNeu++;
+    vergiss(el, z, false);
+    bewerte(el, z);
+    // Gurt: wurde das Element im selben Aufruf wieder klein-frei (Widerspruch zwischen Kleinregel und Waechter, darf nicht vorkommen), bleibt es
+    // wie am alten Stand frei und wird fuer diese Runde nicht mehr beobachtet (sonst Schleife je Bild). Nie offener als vorher.
+    if (z.kleinFrei) {
+      status.kleinWiderspruch++;
+      loeseKlein(el, z);
+    }
+    // Klassen-Hintergrund: bis zum Urteil vorlaeufig verdeckt (sonst stuende er nach dem Wachsen ungeprueft offen, Klassen-Hintergruende sind nie vorab versteckt).
+    verdeckeKlasseVorlaeufig(el, z, true);
+    nachUrteil();
+  }
+
+  // Klassen-Hintergrund ohne Urteil (er wartet auf die Pruefung): bis dahin vorlaeufig verdeckt, gemeinsam fuer das Wachsen (Klein-Waechter) und den
+  // Wechsel des Werts (Klassen-Sucher). `ganzOk`: auch html und body duerfen als Ganzes unscharf stehen (Bestand des Klein-Waechters). Beim Wechsel
+  // des Werts nicht: html und body stuenden samt Text unscharf, dort bleibt der Hintergrund bis zum Urteil offen (er war vorher auch frei).
+  function verdeckeKlasseVorlaeufig(el: Element, z: Zustand, ganzOk: boolean): void {
+    if (z.art !== 'klasse' || z.urteil || !el.isConnected || (TESTHAKEN && freigabeGesperrt())) return;
+    if (!ganzOk && (el === document.documentElement || el === document.body)) {
+      // html und body: nur der Hintergrund wird vorlaeufig verdeckt (Inline-Wert none und data-veil-hg, wie beim Urteil `verdeckt`), nie das Ganze unscharf.
+      // Die Ueberdeckung ist eigen (z.eigen): kein Wechsel der Seite. Sie geht beim Urteil wieder weg (nimmHgUeberdeckungZurueck).
+      if (!(el instanceof HTMLElement)) return;
+      verdeckeNurHintergrund(el, z);
+      klasseHgUeberdeckt.add(el);
+    }
+    el.setAttribute(ATTR_URTEIL, 'verdeckt');
+    klasseVorlaeufig.add(el);
+  }
+
+  // Elemente (html, body), deren Hintergrund die vorlaeufige Verdeckung eines Klassen-Hintergrunds mit Inline-Wert none ueberdeckt.
+  const klasseHgUeberdeckt = new WeakSet<Element>();
+
+  // Nimmt die eigene Ueberdeckung wieder weg (Inline-Wert zurueck, data-veil-hg weg, z.eigen leer). Das Attribut data-veil raeumt der Aufrufer
+  // (urteilFrei, vergiss) ueber klasseVorlaeufig.
+  function nimmHgUeberdeckungZurueck(el: Element, z: Zustand): void {
+    if (!klasseHgUeberdeckt.delete(el)) return;
+    el.removeAttribute(ATTR_NUR_HG);
+    const o = z.hgOriginal;
+    z.hgOriginal = null;
+    z.eigen = null;
+    z.signatur = null;
+    if (o && el instanceof HTMLElement) {
+      if (o.stil !== null) el.setAttribute('style', o.stil);
+      else if (o.wert) el.style.setProperty('background-image', o.wert, o.prio);
+      else el.style.removeProperty('background-image');
+    }
+  }
+
+  // Der berechnete Hintergrund eines Klassen-Elements. Traegt das Element einen eigenen Inline-Hintergrund (zensierte Fassung, Standbild, Ueberdeckung von
+  // html und body, z.eigen), wird er fuer den Augenblick des Lesens weggenommen und im selben Aufruf, ohne Bild dazwischen, wieder gesetzt (Regel O4-Z):
+  // sonst sah der Sucher immer nur unseren eigenen Wert. Eigene Stilaenderungen dabei ignoriert der Beobachter (gleicher Wert wie z.eigen).
+  function leseKlasseWert(el: Element, z: Zustand): string {
+    try {
+      if (z.eigen && el instanceof HTMLElement) {
+        const alt = el.style.getPropertyValue('background-image');
+        const prio = el.style.getPropertyPriority('background-image');
+        const o = z.hgOriginal;
+        el.style.removeProperty('background-image');
+        if (o && o.wert && o.stil === null) el.style.setProperty('background-image', o.wert, o.prio);
+        try {
+          return getComputedStyle(el).backgroundImage;
+        } finally {
+          if (alt) el.style.setProperty('background-image', alt, prio);
+          else el.style.removeProperty('background-image');
+        }
+      }
+      return getComputedStyle(el).backgroundImage;
+    } catch {
+      return '';
+    }
+  }
+
+  // Ein Ergebnis fuer einen Klassen-Hintergrund kommt an: hat sich der Wert seit der Bewertung geaendert (waehrend der Pruefung), gilt das Ergebnis
+  // nicht. Das Element wird neu bewertet und bis zum neuen Urteil vorlaeufig verdeckt (hoechstens so oft, wie der Wert sich wirklich aendert: die neue
+  // Bewertung merkt den neuen Schluessel).
+  function klasseWertVeraltet(el: Element, z: Zustand): boolean {
+    if (z.art !== 'klasse') return false;
+    return klasseVeraltet(z.klasseWert, klasseSchluessel(leseKlasseWert(el, z)), false);
+  }
+
+  function klasseNeuBewerten(el: Element, z: Zustand): void {
+    status.klasseNeu++;
+    vergiss(el, z, false);
+    bewerte(el, z);
+    verdeckeKlasseVorlaeufig(el, z, false);
+    nachUrteil();
+  }
+
+  // Der Klassen-Sucher meldet: der berechnete Hintergrund eines freien Klassen-Elements ist ein anderer als der, auf dem das Urteil beruht.
+  // Urteil verwerfen, neu bewerten, bis zum neuen Urteil vorlaeufig verdecken. Ein klein-freies Element wird dabei beim Klein-Waechter
+  // abgemeldet (vergiss); bleibt es klein, meldet die neue Bewertung es wieder an.
+  function klasseGeaendert(el: Element, wert: string): void {
+    const z = zustaende.get(el);
+    if (!aktiv || !z || z.art !== 'klasse' || wert === z.klasseWert) return;
+    // Betroffen: ein freies Element, ein zensiertes oder mit Standbild getauschtes (eigener Inline-Wert, Regel O4-Z) und ein Element, dessen Pruefung
+    // laeuft oder wartet (Regel O4-W). Ein verdecktes bleibt, wie es ist.
+    const wartet = z.urteil === null;
+    if (!wartet && z.urteil !== 'frei' && z.urteil !== 'zensiert') return;
+    status.klasseNeu++;
+    // Eigener Inline-Wert: das Original der Seite kommt zurueck (restore), sonst ueberdeckte unsere Fassung den Wert der Seite. Bis zum neuen Urteil
+    // bleibt das Element verdeckt (verdeckeKlasseVorlaeufig im selben Aufruf, ohne Bild dazwischen).
+    vergiss(el, z, !!z.eigen);
+    // Liegt fuer jede Adresse des neuen Werts schon eine saubere Antwort im Zwischenspeicher (nicht bewegt, ohne Flaechen), ist sie dieselbe, die die
+    // Pruefung gleich danach lieferte: dann sofort frei, ohne vorlaeufige Verdeckung (kein Aufblitzen bei einem Wechsel hin und her, etwa :hover).
+    const sofort = klasseSofortFrei(el);
+    bewerte(el, z);
+    if (sofort && !z.urteil && z.eingereiht) {
+      wartend.delete(el);
+      z.generation++; // eine schon gestartete Pruefung dieses Elements ist damit erledigt
+      status.klasseAusSpeicher++;
+      urteilFrei(el, z);
+      return;
+    }
+    verdeckeKlasseVorlaeufig(el, z, false);
+    // Wechsel waehrend einer laufenden Pruefung: die alte Antwort wird verworfen (vergiss zaehlt die Generation hoch), die neue Pruefung startet sofort.
+    if (wartet && !z.urteil && z.eingereiht) starteSofort(el);
+    nachUrteil();
+  }
+
+  // Aus dem berechneten Hintergrund des Elements: darf es nach einem Wechsel des Werts sofort aus dem Zwischenspeicher frei werden (sofortFreiAusSpeicher)?
+  function klasseSofortFrei(el: Element): boolean {
+    try {
+      const wert = getComputedStyle(el).backgroundImage;
+      const infos = zerlegeEbenen(wert).map((e) => analysiereEbene(e));
+      const adressen = infos.flatMap((i) => i.adressen.filter(pruefbareAdresse));
+      return sofortFreiAusSpeicher(
+        adressen,
+        infos.some((i) => i.unbekannt),
+        (a) => speicher.hole(schluesselFuer(a)),
+        (a) => netzgrenzeSperrt(a),
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  // ---------- Leinwand-Waechter (Regel R6-B1 und B2) ----------
+
+  // Eine Leinwand der Seite wird nur `frei`, wenn ihr Inhalt gelesen wurde, und bleibt danach beobachtet (leinwand-waechter.ts). Die Pruefungen
+  // teilen sich das Budget der Videos (video.gemeinsamesBudget).
+  const leinwandMisst = TESTHAKEN && status.aktiv;
+  let probeKontext: CanvasRenderingContext2D | null = null;
+  const leinwandBudget = (): Budget => video.gemeinsamesBudget;
+
+  // Stichprobe 64 mal 64 (RGBA, LEINWAND_PROBE_KANTE) der Leinwand. Bitmap 0: leere Liste. null: nicht lesbar (verschmutzt). Die Rechenzeit zaehlt nur im Testbau.
+  function leseLeinwandProbe(el: HTMLCanvasElement): Stichprobe | null {
+    const t0 = leinwandMisst ? performance.now() : 0;
+    try {
+      if (!(el.width > 0) || !(el.height > 0)) return new Uint8ClampedArray(0);
+      if (!probeKontext) {
+        const f = document.createElementNS('http://www.w3.org/1999/xhtml', 'canvas') as HTMLCanvasElement;
+        f.width = LEINWAND_PROBE_KANTE;
+        f.height = LEINWAND_PROBE_KANTE;
+        probeKontext = f.getContext('2d', { willReadFrequently: true });
+        if (!probeKontext) return null;
+        // Mittelnde Verkleinerung, wo der Browser sie kennt (Chromium). Firefox tastet je Stichprobenpunkt nur wenige Quellpunkte ab: bei 64 mal 64
+        // Punkten trifft ein Feld ab einer Kante von Breite durch 64 mal Hoehe durch 64 immer mindestens einen Punkt.
+        probeKontext.imageSmoothingEnabled = true;
+        probeKontext.imageSmoothingQuality = 'medium';
+      }
+      probeKontext.clearRect(0, 0, LEINWAND_PROBE_KANTE, LEINWAND_PROBE_KANTE);
+      probeKontext.drawImage(el, 0, 0, LEINWAND_PROBE_KANTE, LEINWAND_PROBE_KANTE);
+      return probeKontext.getImageData(0, 0, LEINWAND_PROBE_KANTE, LEINWAND_PROBE_KANTE).data;
+    } catch {
+      return null;
+    } finally {
+      if (leinwandMisst) status.leinwandProbenMs += performance.now() - t0;
+    }
+  }
+
+  // Pruefung einer beobachteten Leinwand: das ganze Bild wird im SELBEN Aufruf gelesen (der Waechter ruft im Rueckruf des Groessenbeobachters,
+  // eine WebGL-Leinwand ohne preserveDrawingBuffer waere spaeter leer), die Anfrage geht danach. Das Ergebnis gilt nur mit der Marke.
+  function leinwandPruefe(el: Element, marke: number): void {
+    const c = el as HTMLCanvasElement;
+    const z = zustaende.get(el);
+    const melde = (r: LeinwandErgebnis): void => leinwandWaechter.ergebnis(el, marke, r);
+    if (!z || !einstellungen) return melde('fehler');
+    const generation = z.generation;
+    const px = lesePruefBild(
+      () => lesePixel(c, c.width, c.height, LAENGSTE_SEITE, true),
+      () => lesePixel(c, c.width, c.height),
+      () => leseLeinwandProbe(c),
+    );
+    if (!px) return melde('unlesbar');
+    if (px === 'leer') return melde('leer'); // nur wenn auch die Stichprobe leer ist: nichts zu pruefen, kein Erkenner
+    void (async () => {
+      let r: LeinwandErgebnis = 'fehler';
+      try {
+        r = await frageLeinwand(c, px);
+      } catch {
+        r = 'fehler';
+      }
+      if (!lebt() || !aktiv || z.generation !== generation) return;
+      melde(r);
+    })();
+  }
+
+  const leinwandWaechter = new LeinwandWaechter(
+    {
+      jetzt: () => performance.now(),
+      beobachter: (fn) => {
+        try {
+          return new ResizeObserver(() => fn());
+        } catch {
+          return null;
+        }
+      },
+      intervall: (fn, ms) => {
+        const h = setInterval(fn, ms);
+        return () => clearInterval(h);
+      },
+      bild: (fn) => requestAnimationFrame(() => fn()),
+      bildAb: (h) => cancelAnimationFrame(h),
+      verborgen: () => document.hidden,
+      anker: () => document.documentElement,
+      wecker: () => lagewecker(),
+      wurzeln: (el) => schattenWurzelnVon(el),
+      beiSichtbar: (fn) => {
+        const h = (): void => {
+          if (!document.hidden) fn();
+        };
+        document.addEventListener('visibilitychange', h);
+        return () => document.removeEventListener('visibilitychange', h);
+      },
+    },
+    {
+      stichprobe: (el) => leseLeinwandProbe(el as HTMLCanvasElement),
+      haengt: (el) => el.isConnected,
+      // Gemessen, nicht aus der Meldung des Sichtbeobachters (die kommt womoeglich erst nach dem Malen): Rechteck gegen den um die halbe Bildschirmhoehe
+      // und -breite erweiterten Sichtbereich (Rand wie beim Hinrollen: was gleich ins Bild kommt, ist schon beprobt).
+      sichtbar: (el) => istNahSichtbar(el),
+      verdecke: (el) => {
+        const z = zustaende.get(el);
+        if (z && aktiv) leinwandVorlaeufig(el, z);
+      },
+      urteil: (el, u: LeinwandUrteil) => {
+        const z = zustaende.get(el);
+        if (!z || !aktiv) return;
+        z.vorlaeufig = false;
+        if (u === 'frei') urteilFrei(el, z);
+        else urteilVerdeckt(el, z);
+      },
+      unlesbar: (el) => {
+        const z = zustaende.get(el);
+        if (!z) return;
+        z.leinwand = null;
+        z.vorlaeufig = false;
+        if (aktiv) urteilVerdeckt(el, z); // nicht lesbar heisst verdeckt
+      },
+      pruefe: leinwandPruefe,
+      budget: { wartezeit: (j) => leinwandBudget().wartezeit(j), nimm: (j) => leinwandBudget().nimm(j) },
+      lebt: () => aktiv && lebt(),
+      beiZaehler: () => {
+        status.leinwandBeobachtet = leinwandWaechter.beobachtet;
+        status.leinwandProben = leinwandWaechter.proben;
+        status.leinwandNeu = leinwandWaechter.neu;
+        status.leinwandLaufend = leinwandWaechter.laufendZahl;
+        status.leinwandFluechtig = leinwandWaechter.fluechtigZahl;
+        status.plane();
+      },
+    },
+    { taktMs: VIDEO_TAKT_MS, freiNach: VIDEO_FREI_NACH },
+  );
+
+  // Vorlaeufig verdeckt (Leinwand ohne Inhalt oder stehende Leinwand mit neuer Stichprobe): Urteil `verdeckt` mit z.vorlaeufig bis zum echten Urteil.
+  function leinwandVorlaeufig(el: Element, z: Zustand): void {
+    z.vorlaeufig = true;
+    urteilVerdeckt(el, z);
+  }
+
+  // Die erste Pruefung las nichts: vorlaeufig verdeckt und beim Waechter angemeldet (kein Erkenner-Aufruf).
+  function leinwandLeerAnmelden(el: Element, z: Zustand): void {
+    leinwandVorlaeufig(el, z);
+    z.leinwand = { leer: true, probe: null };
+    leinwandWaechter.melde(el);
+  }
+
+  // Urteil aus gelesenem Inhalt: die Leinwand bleibt mit der Stichprobe des geprueften Bildes beobachtet.
+  function leinwandBeobachte(el: Element, z: Zustand, urteil: LeinwandUrteil, probe: Stichprobe): void {
+    z.leinwand = { leer: false, probe };
+    leinwandWaechter.beobachte(el, urteil, probe);
+  }
+
+  // Jede Stelle, die das Urteil einer Leinwand verwirft oder durch ein fremdes ersetzt, meldet sie hier ab.
+  function loeseLeinwand(el: Element, z: Zustand): void {
+    z.leinwand = null;
+    leinwandWaechter.vergiss(el);
+  }
 
   // ---------- Laufende Nachpruefung von Videos ----------
 
@@ -434,10 +828,13 @@ export function starteSchleier(ctx: KontextLeicht): void {
         z.eingereiht = false;
         if (z.timer) clearTimeout(z.timer);
         z.timer = null;
+        if (z.kleinFrei) loeseKlein(c, z); // das Urteil des Videos ersetzt das Klein-Urteil
+        loeseLeinwand(c, z); // und das Urteil, das der Leinwand-Waechter beobachtet
         setzeUrteil(c, z, urteil, z.urteilMs ?? status.seitStart());
         nachUrteil();
       },
       vergiss: (c, z) => {
+        loeseKlein(c, z);
         vergissElement(c, z, false);
         nachUrteil();
       },
@@ -462,6 +859,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
         if (z.timer) clearTimeout(z.timer);
         z.timer = null;
         wartend.delete(c);
+        loeseLeinwand(c, z); // eine Spiegel-Leinwand folgt dem Video, der Leinwand-Waechter ist nicht zustaendig
       },
     },
     { minKante: MIN_KANTE, wechselMinMs: VIDEO_WECHSEL_MIN_MS, blitzSperreMs: BLITZ_SPERRE_MS, aufraeumMs: AUFRAEUM_VERZOEGERUNG_MS },
@@ -482,6 +880,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
     zeitgeber: (fn, ms) => setzeTimer(fn, ms),
     hintergrundFertig: (el, z) => {
       z.eingereiht = false;
+      klasseVorlaeufig.delete(el);
       setzeUrteil(el, z, 'zensiert', status.seitStart());
       nachUrteil();
     },
@@ -559,6 +958,11 @@ export function starteSchleier(ctx: KontextLeicht): void {
 
   // Wie anwenden.vergiss, beendet aber zuerst die Nachpruefung des Videos. Das Verbergen eines Videos mit Urteil zaehlt als Wechsel.
   function vergiss(el: Element, z: Zustand, restore: boolean): void {
+    loeseKlein(el, z); // ein verworfenes Urteil ist auch kein Klein-Urteil mehr
+    klasseVorlaeufig.delete(el); // loescheAttribute (anwenden.vergiss) nimmt die vorlaeufige Verdeckung mit
+    setzeStandbild(el, z, false);
+    nimmHgUeberdeckungZurueck(el, z); // die vorlaeufige Ueberdeckung von html oder body geht mit dem Urteil
+    z.klasseWert = null; // das Urteil, auf das der Wert gehoerte, ist verworfen
     if (z.art === 'video' && el.getAttribute(ATTR_URTEIL) !== null) {
       // Massgeblich ist, was das Element zeigt: auch ein vorlaeufig verdecktes Video (Urteil im Zustand leer) wird hier verborgen.
       video.merkeWechsel(el as HTMLVideoElement);
@@ -574,6 +978,15 @@ export function starteSchleier(ctx: KontextLeicht): void {
     // Spiegel (S3): wird das Video zurueckgesetzt, gehen seine Leinwaende mit zurueck; eine zurueckgesetzte Leinwand wird neu zugeordnet.
     if (z.art === 'video') spiegel.angleichen(el as HTMLVideoElement);
     else if (z.art === 'canvas') spiegel.loese(el as HTMLCanvasElement);
+  }
+
+  // Standbild eines sauberen bewegten Bildes (Regel R6-O3): Merker im Zustand und Testhaken am Element (nur Testbau auf Testhosts).
+  function setzeStandbild(el: Element, z: Zustand, an: boolean): void {
+    z.standbild = an;
+    if (ATTR_STANDBILD && testhakenAktiv()) {
+      if (an) el.setAttribute(ATTR_STANDBILD, '1');
+      else el.removeAttribute(ATTR_STANDBILD);
+    }
   }
 
   function videoAdresse(el: HTMLVideoElement): string {
@@ -611,27 +1024,40 @@ export function starteSchleier(ctx: KontextLeicht): void {
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
   }
 
+  // Rechteck mit Flaeche im Sichtbereich, nach allen Seiten um die halbe Hoehe und Breite erweitert (Leinwand-Waechter).
+  function istNahSichtbar(el: Element): boolean {
+    const r = el.getBoundingClientRect();
+    const rh = innerHeight / 2;
+    const rb = innerWidth / 2;
+    return r.width > 0 && r.height > 0 && r.bottom > -rh && r.right > -rb && r.top < innerHeight + rh && r.left < innerWidth + rb;
+  }
+
   // Sichtbarkeit aus dem IntersectionObserver, solange er noch nichts gemeldet hat aus einer Messung.
   function sichtbarJetzt(el: Element, z: Zustand): boolean {
     return z.sichtMeldung ? z.sichtbar : istSichtbar(el);
   }
 
+  // Eigengroesse je Art (Bild naturalWidth, Video videoWidth, Leinwand width); alle anderen Arten haben keine (0).
+  function eigenMass(el: Element): { b: number; h: number } {
+    if (el instanceof HTMLImageElement) return { b: el.naturalWidth, h: el.naturalHeight };
+    if (el instanceof HTMLVideoElement) return { b: el.videoWidth, h: el.videoHeight };
+    if (el instanceof HTMLCanvasElement) return { b: el.width, h: el.height };
+    return { b: 0, h: 0 };
+  }
+
   function istKlein(el: Element): boolean {
-    let nb = 0;
-    let nh = 0;
-    if (el instanceof HTMLImageElement) {
-      nb = el.naturalWidth;
-      nh = el.naturalHeight;
-    } else if (el instanceof HTMLVideoElement) {
-      nb = el.videoWidth;
-      nh = el.videoHeight;
-    } else if (el instanceof HTMLCanvasElement) {
-      nb = el.width;
-      nh = el.height;
-    }
+    const { b: nb, h: nh } = eigenMass(el);
     if (nb > 0 && nh > 0 && nb < MIN_KANTE && nh < MIN_KANTE) return true;
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && r.width < MIN_KANTE && r.height < MIN_KANTE;
+  }
+
+  // Ist das klein-freie Element noch klein? Dieselben Messwerte wie istKlein (Eigengroesse je Art, getBoundingClientRect samt transform), dazu
+  // gilt "nichts dargestellt" (0 mal 0) als klein: das Urteil bleibt, der Klein-Waechter beobachtet weiter (klein-waechter.ts).
+  function nochKlein(el: Element): boolean {
+    const { b, h } = eigenMass(el);
+    const r = el.getBoundingClientRect();
+    return nochKleinNach(b, h, r.width, r.height, MIN_KANTE);
   }
 
   function bildGeladen(el: HTMLImageElement): boolean {
@@ -677,10 +1103,12 @@ export function starteSchleier(ctx: KontextLeicht): void {
 
   function urteilFrei(el: Element, z: Zustand): void {
     z.eingereiht = false;
+    nimmHgUeberdeckungZurueck(el, z);
     if (z.art === 'video') wechselOffen.delete(el as HTMLVideoElement);
     if (z.art === 'bild') z.adresse = bildAdresse(el as HTMLImageElement);
     else if (z.art === 'video') zaehleVideoWechsel(el as HTMLVideoElement, z, 'frei');
     setzeUrteil(el, z, 'frei', status.seitStart());
+    if (klasseVorlaeufig.delete(el)) el.removeAttribute(ATTR_URTEIL); // die vorlaeufige Verdeckung des Klassen-Hintergrunds ganz zuruecknehmen
     if (z.art === 'video') spiegel.beiVideoUrteil(el as HTMLVideoElement);
     nachUrteil();
   }
@@ -697,6 +1125,9 @@ export function starteSchleier(ctx: KontextLeicht): void {
 
   function urteilVerdeckt(el: Element, z: Zustand): void {
     z.eingereiht = false;
+    if (z.kleinFrei) loeseKlein(el, z); // ein Urteil aus dem Inhalt ersetzt das Klein-Urteil
+    klasseVorlaeufig.delete(el); // setzeUrteil ueberschreibt die vorlaeufige Verdeckung
+    klasseHgUeberdeckt.delete(el); // die Ueberdeckung von html oder body wird zum Urteil
     if (nurHintergrundVerdecken(el, z)) verdeckeNurHintergrund(el as HTMLElement, z);
     if (z.art === 'video') zaehleVideoWechsel(el as HTMLVideoElement, z, 'verdeckt');
     setzeUrteil(el, z, 'verdeckt', status.seitStart());
@@ -768,8 +1199,10 @@ export function starteSchleier(ctx: KontextLeicht): void {
     }, ms);
   }
 
-  function urteilZensiertBild(el: HTMLImageElement, z: Zustand, bild: string): void {
+  // alsStandbild: sauberes bewegtes Bild, der Tausch zeigt das gepruefte Standbild und das Urteil ist `frei` (schliesseTausch).
+  function urteilZensiertBild(el: HTMLImageElement, z: Zustand, bild: string, alsStandbild = false): void {
     z.eingereiht = false;
+    z.standbild = alsStandbild;
     starteBildTausch(el, z, bild);
     // Das Element bleibt verdeckt, bis das zensierte Bild geladen ist (load-Ereignis, siehe beiMedienEreignis).
     if (z.timer) clearTimeout(z.timer);
@@ -786,7 +1219,12 @@ export function starteSchleier(ctx: KontextLeicht): void {
     z.timer = null;
     z.tauschLaeuft = false;
     z.adresse = bildAdresse(el);
-    setzeUrteil(el, z, 'zensiert', status.seitStart());
+    if (z.standbild) {
+      // Standbild eines sauberen bewegten Bildes: frei, aber mit getauschter Quelle; zaehlt nicht als zensiert (kein Ledger, keine Steigerung, kein Freilegen).
+      setzeUrteil(el, z, 'frei', status.seitStart());
+      setzeStandbild(el, z, true);
+      status.standbilder++;
+    } else setzeUrteil(el, z, 'zensiert', status.seitStart());
     nachUrteil();
   }
 
@@ -800,8 +1238,26 @@ export function starteSchleier(ctx: KontextLeicht): void {
 
   function urteilZensiertHg(el: HTMLElement, z: Zustand, wert: string): void {
     z.eingereiht = false;
+    klasseVorlaeufig.delete(el); // setzeUrteil ueberschreibt die vorlaeufige Verdeckung; ein spaeteres frei darf das Attribut der Fassung nicht entfernen
+    nimmHgUeberdeckungZurueck(el, z);
+    z.standbild = false;
     setzeHintergrund(el, z, wert);
     setzeUrteil(el, z, 'zensiert', status.seitStart());
+    nachUrteil();
+  }
+
+  // Hintergrund mit sauberem bewegtem Bild (Regel R6-O3): nur Standbild-Ebenen (keine zensierte), Urteil `frei` mit getauschtem Wert. Ein Klassen-Hintergrund
+  // bekommt bei `frei` sonst kein Attribut; der Inline-Wert macht ihn aber zum Inline-Hintergrund, den die CSS ohne Urteil verbirgt: das Attribut setzen wir
+  // hier selbst. Der eigene Tausch gilt nicht als Wechsel der Seite (die Verfolgung des Klassen-Suchers sieht z.eigen).
+  function urteilStandbildHg(el: HTMLElement, z: Zustand, wert: string): void {
+    z.eingereiht = false;
+    klasseVorlaeufig.delete(el);
+    nimmHgUeberdeckungZurueck(el, z);
+    setzeHintergrund(el, z, wert);
+    setzeUrteil(el, z, 'frei', status.seitStart());
+    if (z.art === 'klasse' && !(TESTHAKEN && freigabeGesperrt())) el.setAttribute(ATTR_URTEIL, 'frei');
+    setzeStandbild(el, z, true);
+    status.standbilder++;
     nachUrteil();
   }
 
@@ -810,8 +1266,9 @@ export function starteSchleier(ctx: KontextLeicht): void {
   // Anfrage (gemessen Nacht 18, N1). Stattdessen: Fassung vorab laden und dekodieren, href setzen, dann an den Pixeln bestaetigen, dass das Element
   // die Fassung zeichnet (zeigtBaldFassung, svg-bild.ts). Erst dann faellt das Urteil; bis dahin bleibt es verborgen (tauschLaeuft haelt bewerte
   // fern). Laedt die Fassung nicht oder bestaetigt sie sich nicht binnen TAUSCH_MAX_MS: Original zurueck und verdeckt.
-  function urteilZensiertSvg(el: Element, z: Zustand, bild: string): void {
+  function urteilZensiertSvg(el: Element, z: Zustand, bild: string, alsStandbild = false): void {
     z.eingereiht = false;
+    z.standbild = alsStandbild;
     z.tauschLaeuft = true;
     const generation = z.generation;
     const gilt = () => lebt() && aktiv && z.generation === generation && z.tauschLaeuft;
@@ -830,7 +1287,11 @@ export function starteSchleier(ctx: KontextLeicht): void {
         return urteilVerdeckt(el, z);
       }
       z.tauschLaeuft = false;
-      setzeUrteil(el, z, 'zensiert', status.seitStart());
+      if (alsStandbild) {
+        setzeUrteil(el, z, 'frei', status.seitStart());
+        setzeStandbild(el, z, true);
+        status.standbilder++;
+      } else setzeUrteil(el, z, 'zensiert', status.seitStart());
       nachUrteil();
     })();
   }
@@ -871,6 +1332,15 @@ export function starteSchleier(ctx: KontextLeicht): void {
     // Ein feImage hat keinen Kasten (0 x 0): der IntersectionObserver meldete nie "sichtbar", und die Messung in reihe() gilt unten als sichtbar und nah.
     if (!istFeImage(el)) sichtBeobachter?.observe(el); // mehrfaches observe desselben Elements ist unschaedlich
     verfolgt.add(el);
+    // Ein klein-freies Element, das aufgeraeumt wurde und zurueckkommt (Umstecken), steht wieder unter Beobachtung.
+    if (aktiv && z.kleinFrei && z.urteil === 'frei') kleinWaechter.melde(el);
+    // Eine beobachtete Leinwand, die aufgeraeumt wurde und zurueckkommt, steht wieder beim Leinwand-Waechter (sie wird gegen die gemerkte Stichprobe
+    // verglichen; ein Verdeckt wird dabei neu beurteilt).
+    if (aktiv && z.art === 'canvas' && z.leinwand && z.urteil && !leinwandWaechter.hat(el)) {
+      // Sofort: noch fuer dieses Bild ein Durchgang, in dem die zurueckgekehrte Leinwand beprobt wird.
+      if (z.leinwand.leer || !z.leinwand.probe) leinwandWaechter.melde(el, true);
+      else leinwandWaechter.beobachte(el, z.urteil === 'frei' ? 'frei' : 'verdeckt', z.leinwand.probe, z.urteil !== 'frei', true);
+    }
     // Ein Video, das aus dem Dokument fiel und mit anderer Quelle zurueckkam (die Ereignisse kamen ausserhalb des Dokuments): neu bewerten.
     if (aktiv && z.art === 'video' && z.urteil !== null && z.adresse !== null) {
       const jetzt = videoAdresse(el as HTMLVideoElement);
@@ -915,13 +1385,15 @@ export function starteSchleier(ctx: KontextLeicht): void {
     if (hrefAnimiert(el)) return urteilVerdeckt(el, z);
     const adresse = svgAdresse(el);
     if (!adresse) return urteilFrei(el, z);
-    if (istKlein(el)) return urteilFrei(el, z);
+    if (istKlein(el)) return urteilFreiKlein(el, z);
     z.adresse = adresse;
     z.pruefAdresse = adresse;
     const treffer = speicher.hole(schluesselFuer(adresse));
     if (treffer) {
-      if (!treffer.flaechen.length) return urteilFrei(el, z);
-      if (treffer.bild) return urteilZensiertSvg(el, z, treffer.bild);
+      const u = urteilAusAntwort(treffer, BEWEGT_ALS_STANDBILD);
+      if (u === 'frei') return urteilFrei(el, z);
+      if (u === 'standbild') return istFeImage(el) ? urteilVerdeckt(el, z) : urteilZensiertSvg(el, z, treffer.standbild!, true);
+      if (u === 'zensiert') return urteilZensiertSvg(el, z, treffer.bild!);
       return urteilVerdeckt(el, z);
     }
     reihe(el, z);
@@ -939,9 +1411,9 @@ export function starteSchleier(ctx: KontextLeicht): void {
       // (SVG ohne width und height) wird mit seiner Darstellungsgroesse geprueft. Ist nichts dargestellt, gibt es nichts zu zeigen.
       if (z.fehlerGesehen) return urteilFrei(el, z);
       const m = bildMass(el);
-      if (m.breite < 1 || m.hoehe < 1) return urteilFrei(el, z);
+      if (m.breite < 1 || m.hoehe < 1) return urteilFreiKlein(el, z);
     }
-    if (istKlein(el)) return urteilFrei(el, z);
+    if (istKlein(el)) return urteilFreiKlein(el, z);
     const adresse = bildAdresse(el);
     const treffer = speicher.hole(schluesselFuer(adresse));
     z.adresse = adresse; // auch im Cache-Pfad: die Zaehlung am Inhalt nutzt sie als Schluessel
@@ -970,7 +1442,8 @@ export function starteSchleier(ctx: KontextLeicht): void {
       }
       return urteilFrei(el, z);
     }
-    if (istKlein(el)) return urteilFrei(el, z);
+    // Im Bild-in-Bild-Fenster ist das Video gross und ungeprueft zu sehen: die Kleinregel gilt dort nicht, es wird wie ein grosses geprueft.
+    if (istKlein(el) && !imPip(el)) return urteilFreiKlein(el, z);
     // Lesbare Quelle, aber noch kein gezeichnetes Bild: nicht pruefen (ein weisses Lesen gaebe ein falsches sauber), auf das erste Bild warten.
     if (!el.srcObject && !istDrm(el) && pixelLesenErlaubt(videoAdresse(el))) {
       if (videoBildProbe(el) === 'leer') return warteAufBild(el, z);
@@ -1096,7 +1569,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
       z.timer = null;
       return;
     }
-    if (istKlein(el)) return urteilFrei(el, z);
+    if (istKlein(el)) return urteilFreiKlein(el, z);
     if (!geladen || z.timer) return; // nach load, mit kleiner Verzoegerung
     z.timer = setzeTimer(() => {
       z.timer = null;
@@ -1107,18 +1580,15 @@ export function starteSchleier(ctx: KontextLeicht): void {
   // Wert des Hintergrunds: Inline-Wert (hintergrund) oder berechneter Wert (klasse).
   function hintergrundQuelle(el: Element, z: Zustand): string {
     if (z.art === 'klasse') {
-      try {
-        return getComputedStyle(el).backgroundImage;
-      } catch {
-        return '';
-      }
+      const wert = leseKlasseWert(el, z);
+      z.klasseWert = klasseSchluessel(wert); // der Schluessel (pruefbare Adressen), auf dem das Urteil beruht; der Klassen-Sucher vergleicht damit
+      return wert;
     }
     return hintergrundWert(el);
   }
 
-  function pruefbareAdresse(ebene: string): string | null {
-    const url = urlAusEbene(ebene);
-    return url && /^(https?|data|blob):/i.test(url) ? url : null;
+  function pruefbareAdresse(adresse: string): boolean {
+    return /^(https?|data|blob):/i.test(adresse);
   }
 
   function bewerteHintergrund(el: Element, z: Zustand): void {
@@ -1129,10 +1599,14 @@ export function starteSchleier(ctx: KontextLeicht): void {
     // Live-Lauf 18 C (MITTEL 3 und 4): Stylesheet-Hintergrund in einer Anzeige auf einer Erwachsenenseite (xHamster-Promoband, Cam-Kachel) wird
     // ohne Pruefung ganz ausgeblendet (nur der Hintergrund, der Text bleibt), Entscheidung 193.
     if (z.art === 'klasse' && vorschau.tauscht && istAnzeige(el, location.href)) return urteilVerdeckt(el, z);
-    const ebenen = zerlegeEbenen(wert).filter((e) => pruefbareAdresse(e));
-    if (!ebenen.length) return urteilFrei(el, z);
-    if (istKlein(el)) return urteilFrei(el, z);
+    // Pruefbar: Ebenen mit pruefbarer Adresse (url, image-set) und Ebenen, die eine Adresse in eine unbekannte Bildfunktion stecken (die werden verdeckt).
+    const infos = zerlegeEbenen(wert).map((e) => analysiereEbene(e));
+    if (!infos.some((i) => i.unbekannt || i.adressen.some(pruefbareAdresse))) return urteilFrei(el, z);
+    if (istKlein(el)) return urteilFreiKlein(el, z);
+    if (infos.some((i) => i.unbekannt)) return urteilVerdeckt(el, z);
     reihe(el, z);
+    // html und body verlieren den Hintergrund ab dem Bemerken bis zum Urteil, auch beim ersten Mal (nur der Hintergrund, nie das Ganze unscharf).
+    if (z.art === 'klasse' && (el === document.documentElement || el === document.body)) verdeckeKlasseVorlaeufig(el, z, false);
   }
 
   // ---------- Warteschlange ----------
@@ -1163,6 +1637,11 @@ export function starteSchleier(ctx: KontextLeicht): void {
   // Vorrang in der Warteschlange (vorrang.ts): ein Durchlauf, keine Sortierung. Stufen: sichtbar gross, sichtbar klein, nah gross,
   // nah klein, Rest; innerhalb der Stufe in Einreihungsfolge. Nichts wird ausgelassen: Stufe 5 kommt dran, sobald die vorderen leer sind.
   function waehleNaechstes(): Element | null {
+    // Neue Werte von Klassen-Elementen, deren Wechsel keinen Sofortstart bekam (Regel O4-W2), kommen vor allen anderen dran.
+    for (const el of klasseVorn) {
+      klasseVorn.delete(el);
+      if (wartend.has(el)) return el;
+    }
     return waehleNachVorrang(wartend, (el) => {
       const z = zustaende.get(el);
       if (!z) {
@@ -1192,16 +1671,42 @@ export function starteSchleier(ctx: KontextLeicht): void {
       const el = waehleNaechstes();
       if (!el) break;
       wartend.delete(el);
-      laufend++;
-      const lauf =
-        TESTHAKEN && pruefVerzoegerungMs > 0
-          ? new Promise<void>((fertig) => setTimeout(fertig, pruefVerzoegerungMs)).then(() => verarbeite(el))
-          : verarbeite(el);
-      void lauf.finally(() => {
-        laufend--;
-        starteNaechste();
-      });
+      starte(el);
     }
+  }
+
+  // Laufende Pruefungen je Element (auch verworfene, bis ihre Antwort kommt), Elemente mit laufendem Sofortstart, vorgezogene Elemente (Regel O4-W2).
+  const laeuftFuer = new Map<Element, number>();
+  const sofortElemente = new Set<Element>();
+  const klasseVorn = new Set<Element>();
+
+  function starte(el: Element, sofort = false): void {
+    laufend++;
+    laeuftFuer.set(el, (laeuftFuer.get(el) ?? 0) + 1);
+    if (sofort) sofortElemente.add(el);
+    const lauf =
+      TESTHAKEN && pruefVerzoegerungMs > 0
+        ? new Promise<void>((fertig) => setTimeout(fertig, pruefVerzoegerungMs)).then(() => verarbeite(el))
+        : verarbeite(el);
+    void lauf.finally(() => {
+      laufend--;
+      const n = (laeuftFuer.get(el) ?? 1) - 1;
+      if (n > 0) laeuftFuer.set(el, n);
+      else laeuftFuer.delete(el);
+      if (sofort) sofortElemente.delete(el);
+      starteNaechste();
+    });
+  }
+
+  // Pruefung eines Klassen-Elements, dessen Wert sich waehrend der laufenden Pruefung geaendert hat: sofort, ohne auf einen freien Platz oder die alte
+  // Antwort zu warten, aber je Element nur einmal, solange eine verworfene Pruefung laeuft, und im Dokument nur bis KLASSE_SOFORT_MAX_GLEICHZEITIG
+  // (Regel O4-W2). Sonst kommt der neue Wert vorn in die Warteschlange; das Element bleibt verdeckt, bis das Urteil fuer den aktuellen Wert da ist.
+  function starteSofort(el: Element): void {
+    if (!aktiv || !lebt() || (TESTHAKEN && warteschlangeHalt) || !wartend.has(el)) return;
+    if (sofortErlaubt(laeuftFuer.get(el) ?? 0, sofortElemente.has(el), sofortElemente.size)) {
+      wartend.delete(el);
+      starte(el, true);
+    } else klasseVorn.add(el);
   }
 
   async function verarbeite(el: Element): Promise<void> {
@@ -1235,6 +1740,9 @@ export function starteSchleier(ctx: KontextLeicht): void {
   }
 
   function wendeErgebnisAn(el: Element, z: Zustand, e: Ergebnis): void {
+    // Klassen-Hintergrund: ein Ergebnis fuer einen alten Wert (er wechselte waehrend der Pruefung) macht das Element nicht frei, zensiert es nicht und
+    // tauscht es nicht. Verdeckt gilt weiter (nie weniger verdecken).
+    if (z.art === 'klasse' && e.art !== 'verdeckt' && klasseWertVeraltet(el, z)) return klasseNeuBewerten(el, z);
     // Spiegel (S7): ein Ergebnis aus der Warteschlange wird vor dem Anwenden gegen den aktuellen Stand abgeglichen. Ist die Leinwand inzwischen
     // Spiegel eines Videos, gilt nur dessen Urteil (kein veraltetes "frei" aus der Zeit vor der Zuordnung); ohne Urteil des Videos bleibt sie verborgen.
     if (z.art === 'canvas' && (e.art === 'spiegel' || spiegel.ordne(el as HTMLCanvasElement, z))) {
@@ -1242,17 +1750,24 @@ export function starteSchleier(ctx: KontextLeicht): void {
       return;
     }
     // Erkennen am Inhalt: nur echte Pruefungen mit Antwort des Erkenners (z.inhalt), nie Ausfaelle, Videos oder verdeckte Bilder ohne Treffer.
-    if (z.inhalt && zaehltFuerInhalt(z.art, e.art)) zaehleInhalt(z, z.inhalt);
+    if (z.inhalt && zaehltFuerInhalt(z.art, e.art === 'standbild' || e.art === 'standbildHg' ? 'frei' : e.art)) zaehleInhalt(z, z.inhalt);
     z.inhalt = null;
     switch (e.art) {
       case 'spiegel':
         return;
+      case 'leer':
+        z.eingereiht = false;
+        return leinwandLeerAnmelden(el, z);
       case 'frei':
         if (e.videoEcht) return starteVideoTakt(el, z, 'frei');
-        return urteilFrei(el, z);
+        urteilFrei(el, z);
+        if (e.stichprobe && z.art === 'canvas') leinwandBeobachte(el, z, 'frei', e.stichprobe);
+        return;
       case 'verdeckt':
         if (e.videoEcht) return starteVideoTakt(el, z, 'verdeckt');
-        return urteilVerdeckt(el, z);
+        urteilVerdeckt(el, z);
+        if (e.stichprobe && z.art === 'canvas') leinwandBeobachte(el, z, 'verdeckt', e.stichprobe);
+        return;
       case 'bildfehlt':
         // Das Video zeichnet noch nichts: kein Urteil, warten auf das erste Bild (Regel R5).
         z.eingereiht = false;
@@ -1268,6 +1783,13 @@ export function starteSchleier(ctx: KontextLeicht): void {
         return urteilZensiertBild(el as HTMLImageElement, z, e.bild);
       case 'zensiertHg':
         return urteilZensiertHg(el as HTMLElement, z, e.wert);
+      case 'standbild':
+        // feImage kann kein Standbild zeigen (anwenden.ts kennt dort nur frei, zensiert, verdeckt): ein bewegtes oder unklares Bild bleibt verdeckt.
+        if (istFeImage(el)) return urteilVerdeckt(el, z);
+        if (z.art === 'svgbild') return urteilZensiertSvg(el, z, e.bild, true);
+        return urteilZensiertBild(el as HTMLImageElement, z, e.bild, true);
+      case 'standbildHg':
+        return urteilStandbildHg(el as HTMLElement, z, e.wert);
     }
   }
 
@@ -1280,8 +1802,10 @@ export function starteSchleier(ctx: KontextLeicht): void {
   // Antwort aus dem Zwischenspeicher oder frisch: entscheidet ueber das Urteil eines img.
   function wendeAntwortAn(el: HTMLImageElement, z: Zustand, a: AntwortPruefeOk): void {
     zaehleInhalt(z, inhaltAusAntwort(a));
-    if (!a.flaechen.length) return urteilFrei(el, z);
-    if (a.bild) return urteilZensiertBild(el, z, a.bild);
+    const u = urteilAusAntwort(a, BEWEGT_ALS_STANDBILD);
+    if (u === 'frei') return urteilFrei(el, z);
+    if (u === 'standbild') return urteilZensiertBild(el, z, a.standbild!, true);
+    if (u === 'zensiert') return urteilZensiertBild(el, z, a.bild!);
     urteilVerdeckt(el, z);
   }
 
@@ -1312,7 +1836,13 @@ export function starteSchleier(ctx: KontextLeicht): void {
       if (!q) return null;
       if ('fehler' in q) return { ok: false, id: '', fehler: q.endgueltig ? FEHLER_NICHT_PRUEFBAR : q.fehler } as AntwortPruefe;
       if (!(await wecke(lebt))) return { ok: false, id: '', fehler: 'Erkenner nicht erreichbar' } as AntwortPruefe;
-      return sendePruefe(q.quelle, q.breite, q.hoehe, e, true, packStandFuer(e), false, BILD_VERSCHMILZT);
+      const a = await sendePruefe(q.quelle, q.breite, q.hoehe, e, true, packStandFuer(e), false, BILD_VERSCHMILZT);
+      // Art nicht feststellbar (Fall c): die Antwort traegt `bewegt` und das Standbild, damit auch jedes weitere Element mit derselben Adresse dasselbe Urteil bekommt.
+      if (a.ok && q.unklar) {
+        status.bewegtUnklar++;
+        return markiereUnklar(a, q.standbild ?? null);
+      }
+      return a;
     });
     // Nur ablegen, wenn sich die pruefrelevanten Einstellungen inzwischen nicht geaendert haben.
     if (antwort?.ok && dieseEpoche === epoche) speicher.lege(schluessel, antwort);
@@ -1354,6 +1884,58 @@ export function starteSchleier(ctx: KontextLeicht): void {
     return { quelle: { art: 'daten', dataUrl: svg.dataUrl }, breite, hoehe };
   }
 
+  // Art eines lesbaren Bildes feststellen, bevor ein Urteil faellt (Regel R6-O3). Ein Abruf je Bild: er entscheidet erst den SVG-Fall wie svgWeg, dann
+  // die Art. 'still' = kein bewegtes Bild (und kein SVG): Pixel lesen wie bisher. Bewegt: die Bytes gehen als Daten-Adresse an den Erkenner. Abruf
+  // gescheitert oder ueber der Grenze: bei http(s) der Url-Weg (der Erkenner laedt selbst und stellt die Art fest), sonst 'unklar' (Fall c).
+  async function artWeg(adresse: string, breite: number, hoehe: number): Promise<QuelleMitMass | BauFehler | 'still' | 'unklar'> {
+    if (!BEWEGT_ALS_STANDBILD) {
+      const alt = await svgWeg(adresse, breite, hoehe);
+      return alt === 'kein' ? 'still' : alt;
+    }
+    const b = await bildQuelle(adresse);
+    const http = /^https?:/i.test(adresse);
+    switch (b.art) {
+      case 'svg':
+        if (b.svg === 'zuGross') return { fehler: 'SVG zu gross', endgueltig: true };
+        if (b.svg === 'unklar') return http ? { quelle: { art: 'url', url: adresse, referer: refererDerSeite() }, breite, hoehe } : 'still';
+        return { quelle: { art: 'daten', dataUrl: b.svg.dataUrl }, breite, hoehe };
+      case 'still':
+        return 'still';
+      case 'bewegt':
+        return { quelle: { art: 'daten', dataUrl: b.dataUrl }, breite, hoehe };
+      default:
+        return http ? { quelle: { art: 'url', url: adresse, referer: refererDerSeite() }, breite, hoehe } : 'unklar';
+    }
+  }
+
+  // Pixel lesen; ist die Art nicht feststellbar (Fall c), im selben Aufruf (derselbe Bildstand) auch das Standbild in voller Eigengroesse.
+  function lesePixelArt(
+    quelle: CanvasImageSource,
+    breite: number,
+    hoehe: number,
+    unklar: boolean,
+  ): { px: { dataUrl: string; breite: number; hoehe: number }; unklar?: true; standbild?: string | null } | null {
+    if (!unklar) {
+      const px = lesePixel(quelle, breite, hoehe);
+      return px ? { px } : null;
+    }
+    if (!UNKLAR_ZEIGT_STANDBILD) {
+      const px = lesePixel(quelle, breite, hoehe);
+      return px ? { px, unklar: true, standbild: null } : null;
+    }
+    const r = lesePixelMitStandbild(quelle, breite, hoehe);
+    return r ? { px: r.px, unklar: true, standbild: r.standbild } : null;
+  }
+
+  // Ergebnis aus der Antwort des Erkenners (Bild und Bild in Inline-SVG).
+  function ergebnisAusAntwort(a: AntwortPruefeOk): Ergebnis {
+    const u = urteilAusAntwort(a, BEWEGT_ALS_STANDBILD);
+    if (u === 'frei') return { art: 'frei' };
+    if (u === 'standbild') return { art: 'standbild', bild: a.standbild! };
+    if (u === 'zensiert') return { art: 'zensiert', bild: a.bild! };
+    return { art: 'verdeckt' };
+  }
+
   async function pruefeBild(el: HTMLImageElement, z: Zustand): Promise<Ergebnis> {
     const adresse = bildAdresse(el);
     z.adresse = adresse;
@@ -1363,20 +1945,31 @@ export function starteSchleier(ctx: KontextLeicht): void {
     const antwort = await frageNach(adresse, async () => {
       const m = bildMass(el);
       const lesbar = pixelLesenErlaubt(adresse);
-      // data: und blob: vor dem Canvas: ein SVG, das das Canvas verschmutzt (foreignObject), gaebe sonst gar kein Urteil.
+      // data: und blob: vor dem Canvas: ein SVG, das das Canvas verschmutzt (foreignObject), gaebe sonst gar kein Urteil. Hier steht auch die Art
+      // (bewegt oder still) fest, bevor ein Urteil faellt (Regel R6-O3).
+      let unklar = false;
       if (lesbar && /^(data|blob):/i.test(adresse)) {
-        const svg = await svgWeg(adresse, m.breite, m.hoehe);
-        if (svg !== 'kein') return svg;
+        const art = await artWeg(adresse, m.breite, m.hoehe);
+        if (art === 'unklar') unklar = true;
+        else if (art !== 'still') return art;
       }
-      const px = lesbar ? lesePixel(el, m.breite, m.hoehe) : null;
+      const px = lesbar ? lesePixelArt(el, m.breite, m.hoehe, unklar) : null;
       if (px) {
-        // http(s) lesbar (gleicher Ursprung, CORS; nur Chrome): erst nachsehen, ob es ein SVG ist.
+        // http(s) lesbar (gleicher Ursprung, CORS; nur Chrome): erst nachsehen, ob es ein SVG ist, und die Art feststellen. Gescheitert oder zu gross:
+        // der Url-Weg (artWeg), den Erkenner stellt die Art selbst fest.
         if (/^https?:/i.test(adresse)) {
-          const svg = await svgWeg(adresse, m.breite, m.hoehe);
-          if (svg !== 'kein') return svg;
+          const art = await artWeg(adresse, m.breite, m.hoehe);
+          if (art !== 'still' && art !== 'unklar') return art;
         }
-        return { quelle: { art: 'daten', dataUrl: px.dataUrl }, breite: m.breite, hoehe: m.hoehe };
+        return {
+          quelle: { art: 'daten', dataUrl: px.px.dataUrl },
+          breite: m.breite,
+          hoehe: m.hoehe,
+          ...(px.unklar ? { unklar: true as const, standbild: px.standbild } : {}),
+        };
       }
+      // Nicht lesbar und Art offen (bewegt oder nicht feststellbar): nie blind frei.
+      if (unklar && el.naturalWidth > 0) return { fehler: FEHLER_NICHT_PRUEFBAR, endgueltig: true };
       // Ohne Eigengroesse und nicht lesbar: kaputtes Bild oder fremdes SVG, es gibt nichts zu pruefen.
       if (!(el.naturalWidth > 0)) return null;
       // Nicht lesbar (Chrome ohne CORS) oder in Firefox nicht erlaubt: der Erkenner laedt selbst. data: und blob: gibt es nur ueber den Canvas-Weg.
@@ -1386,8 +1979,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
     if (!antwort) return { art: 'frei' };
     if (!antwort.ok) return fehlerErgebnis(antwort);
     z.inhalt = inhaltAusAntwort(antwort);
-    if (!antwort.flaechen.length) return { art: 'frei' };
-    return antwort.bild ? { art: 'zensiert', bild: antwort.bild } : { art: 'verdeckt' };
+    return ergebnisAusAntwort(antwort);
   }
 
   // Ein Einzelbild des Videos lesen und vom Erkenner pruefen lassen (erste und laufende Pruefung, Bild hoechstens 640 px).
@@ -1454,15 +2046,37 @@ export function starteSchleier(ctx: KontextLeicht): void {
     // Ein Spiegel wird nie gelesen (S4). Erst nach dem Einreihen als Spiegel erkannt: er nimmt das Urteil des Videos, ohne Urteil bleibt er
     // verborgen (der naechste Urteilswechsel des Videos gleicht ihn an).
     if (spiegel.ordne(el, z)) return { art: 'spiegel' };
-    // Canvas ohne Lesezugriff sind meist Spiele und Diagramme: freigeben [Likely]. Nicht so eine Leinwand, die einmal Spiegel war (S7): ein
-    // unlesbarer oder leerer Zugriff (WebGL) gibt sie nie frei, sie bleibt verdeckt, bis sie neu gebunden ist.
-    const px = lesePixel(el, el.width, el.height);
-    if (spiegel.warSpiegel(el) && (!px || leinwandLeer(el))) return { art: 'verdeckt' };
-    if (!px || !einstellungen) return { art: 'frei' };
-    if (!(await wecke(lebt))) return { art: 'fehler' };
+    // Eine Leinwand ohne Lesezugriff oder ohne Spiegel-Vergangenheit wird nie frei, ohne dass ihr Inhalt gelesen wurde (R6-B1). Nicht so eine
+    // Leinwand, die einmal Spiegel war (S7): ein unlesbarer oder leerer Zugriff (WebGL) gibt sie nie frei, sie bleibt verdeckt, bis sie neu gebunden ist.
+    const px = lesePruefBild(
+      () => lesePixel(el, el.width, el.height, LAENGSTE_SEITE, true),
+      () => lesePixel(el, el.width, el.height),
+      () => leseLeinwandProbe(el),
+    );
+    if (spiegel.warSpiegel(el) && (!px || px === 'leer' || leinwandLeer(el))) return { art: 'verdeckt' };
+    // Bitmap 0: nichts gezeichnet, der Waechter wartet auf Inhalt (kein Lesefehler).
+    if (!(el.width > 0) || !(el.height > 0)) return { art: 'leer' };
+    // Lesen wirft oder liefert nichts bei Bitmap groesser 0 (verschmutzt, fremde Pixel): nicht pruefbar, also verdeckt.
+    if (!px) return { art: 'verdeckt' };
+    // Das ganze Bild liest sich leer: wie eine leere Stichprobe (vorlaeufig verdeckt, beobachtet, kein Erkenner).
+    if (px === 'leer') return { art: 'leer' };
+    const probe = leseLeinwandProbe(el);
+    if (!probe) return { art: 'verdeckt' };
+    // Durchsichtig oder einfarbig: nichts zu pruefen, vorlaeufig verdeckt und beobachtet, kein Erkenner-Aufruf.
+    if (probeLeer(probe)) return { art: 'leer' };
+    if (!einstellungen) return { art: 'frei' };
+    const r = await frageLeinwand(el, px);
+    if (r === 'fehler') return { art: 'fehler' };
+    return r === 'treffer' ? { art: 'verdeckt', stichprobe: probe } : { art: 'frei', stichprobe: probe };
+  }
+
+  // Fragt den Erkenner nach einem gelesenen Leinwandbild (erste Pruefung und Pruefungen des Leinwand-Waechters).
+  async function frageLeinwand(el: HTMLCanvasElement, px: { dataUrl: string }): Promise<'treffer' | 'sauber' | 'fehler'> {
+    if (!einstellungen) return 'fehler';
+    if (!(await wecke(lebt))) return 'fehler';
     const a = await sendePruefe({ art: 'daten', dataUrl: px.dataUrl }, el.width, el.height, einstellungen, false, packStandFuer(einstellungen));
-    if (!a.ok) return { art: 'fehler' };
-    return a.flaechen.length ? { art: 'verdeckt' } : { art: 'frei' };
+    if (!a.ok) return 'fehler';
+    return a.flaechen.length ? 'treffer' : 'sauber';
   }
 
   // Bild fuer den Canvas-Weg laden, wenn es vom selben Ursprung stammt (sonst ist das Canvas ohnehin verschmutzt).
@@ -1487,19 +2101,34 @@ export function starteSchleier(ctx: KontextLeicht): void {
     }
   }
 
-  async function hintergrundQuelleBauen(url: string): Promise<QuelleMitMass | BauFehler | null> {
+  // svgBild: der Aufrufer liest bei null die Pixel des Elements selbst (svgElementLesen); sonst gilt "Art offen und nichts lesbar" als nicht pruefbar.
+  async function hintergrundQuelleBauen(url: string, svgBild = false): Promise<QuelleMitMass | BauFehler | null> {
+    let unklar = false;
+    // data: und blob: ohne Antwort heissen verdeckt (nicht lesbar, nicht pruefbar), ausser das Bild laedt gar nicht (dann wird nichts gemalt).
+    let bildFehlt = false;
     // Firefox liest nur data: und blob: selbst (hier gibt es kein crossOrigin); sonst geht es den Url-Weg.
     if (gleicherUrsprung(url) && pixelLesenErlaubt(url)) {
-      // SVG: Bytes statt Pixel (R2-1), wie bei pruefeBild.
-      const svg = await svgWeg(url, 0, 0);
-      if (svg !== 'kein') return svg;
+      // SVG: Bytes statt Pixel (R2-1), wie bei pruefeBild; dazu die Art des Bildes (Regel R6-O3).
+      const art = await artWeg(url, 0, 0);
+      if (art === 'unklar') unklar = true;
+      else if (art !== 'still') return art;
       const bild = await ladeBild(url);
+      if (!bild) bildFehlt = true;
       if (bild) {
-        const px = lesePixel(bild, bild.naturalWidth, bild.naturalHeight);
-        if (px) return { quelle: { art: 'daten', dataUrl: px.dataUrl }, breite: bild.naturalWidth, hoehe: bild.naturalHeight };
+        const r = lesePixelArt(bild, bild.naturalWidth, bild.naturalHeight, unklar);
+        if (r) {
+          return {
+            quelle: { art: 'daten', dataUrl: r.px.dataUrl },
+            breite: bild.naturalWidth,
+            hoehe: bild.naturalHeight,
+            ...(r.unklar ? { unklar: true as const, standbild: r.standbild } : {}),
+          };
+        }
       }
     }
     if (/^https?:/i.test(url)) return { quelle: { art: 'url', url, referer: refererDerSeite() }, breite: 0, hoehe: 0 };
+    if (unklar && !svgBild) return { fehler: FEHLER_NICHT_PRUEFBAR, endgueltig: true };
+    if (!svgBild && !bildFehlt && /^(data|blob):/i.test(url)) return { fehler: FEHLER_NICHT_PRUEFBAR, endgueltig: true };
     return null;
   }
 
@@ -1509,15 +2138,42 @@ export function starteSchleier(ctx: KontextLeicht): void {
     const neu: string[] = [];
     let geaendert = false;
     let verdeckt = false;
+    let standGeaendert = false;
     let fehler = false;
     let endgueltig = false;
     let inhalt: 'frei' | 'treffer' | null = null;
     for (const ebene of zerlegeEbenen(wert)) {
-      const url = pruefbareAdresse(ebene);
-      if (!url) {
+      const info = analysiereEbene(ebene);
+      // Unbekannte Bildfunktion mit Adresse (cross-fade, image ...): verdeckt, ohne Pruefung.
+      if (info.unbekannt) {
+        verdeckt = true;
+        continue;
+      }
+      const urls = info.adressen.filter(pruefbareAdresse);
+      if (!urls.length) {
         neu.push(ebene);
         continue;
       }
+      // image-set: jede Adresse der Menge wird geprueft (welche der Browser waehlt, haengt von Aufloesung und Format ab); ein Treffer in einer
+      // verdeckt den ganzen Hintergrund, die Ebene selbst bleibt unveraendert.
+      if (info.menge) {
+        neu.push(ebene);
+        for (const url of urls) {
+          if (netzgrenzeSperrt(url)) {
+            fehler = true;
+            endgueltig = true;
+            continue;
+          }
+          const a = await frageNach(url, () => hintergrundQuelleBauen(url));
+          if (a?.ok) inhalt = inhalt === 'treffer' ? 'treffer' : inhaltAusAntwort(a);
+          if (a && !a.ok) {
+            fehler = true;
+            if (a.fehler === 'privat' || a.fehler === FEHLER_NICHT_PRUEFBAR) endgueltig = true;
+          } else if (a?.ok && urteilAusAntwort(a, BEWEGT_ALS_STANDBILD) !== 'frei') verdeckt = true; // auch ein sauberes bewegtes Bild in der Menge: nicht tauschbar, verdeckt
+        }
+        continue;
+      }
+      const url = urls[0]!;
       if (netzgrenzeSperrt(url)) {
         fehler = true;
         endgueltig = true;
@@ -1530,18 +2186,27 @@ export function starteSchleier(ctx: KontextLeicht): void {
         fehler = true;
         if (a.fehler === 'privat' || a.fehler === FEHLER_NICHT_PRUEFBAR) endgueltig = true;
       }
-      else if (!a.flaechen.length) neu.push(ebene);
-      else if (a.bild) {
-        // Zensiertes Bild vorladen, damit beim Setzen kein leerer Hintergrund aufblitzt.
-        await ladeBild(a.bild);
-        neu.push(`url("${a.bild}")`);
-        geaendert = true;
-      } else verdeckt = true;
+      else {
+        const u = urteilAusAntwort(a, BEWEGT_ALS_STANDBILD);
+        if (u === 'frei') neu.push(ebene);
+        else if (u === 'zensiert') {
+          // Zensiertes Bild vorladen, damit beim Setzen kein leerer Hintergrund aufblitzt.
+          await ladeBild(a.bild!);
+          neu.push(`url("${a.bild}")`);
+          geaendert = true;
+        } else if (u === 'standbild') {
+          // Sauberes bewegtes Bild: das gepruefte Standbild an seine Stelle, ebenso vorgeladen.
+          await ladeBild(a.standbild!);
+          neu.push(`url("${a.standbild}")`);
+          standGeaendert = true;
+        } else verdeckt = true;
+      }
     }
     if (fehler) return endgueltig ? { art: 'fehler', endgueltig: true } : { art: 'fehler' };
     z.inhalt = inhalt;
     if (verdeckt) return { art: 'verdeckt' };
-    return geaendert ? { art: 'zensiertHg', wert: neu.join(', ') } : { art: 'frei' };
+    if (geaendert) return { art: 'zensiertHg', wert: neu.join(', ') };
+    return standGeaendert ? { art: 'standbildHg', wert: neu.join(', ') } : { art: 'frei' };
   }
 
   // Bild in Inline-SVG: wie eine Hintergrund-Ebene (gleicher Ursprung, data: und blob: ueber das Canvas, sonst der Url-Weg). Eine blob:-Adresse,
@@ -1557,11 +2222,10 @@ export function starteSchleier(ctx: KontextLeicht): void {
     if (hrefAnimiert(el)) return { art: 'verdeckt' };
     if (!/^(https?|data|blob):/i.test(adresse)) return { art: 'fehler', endgueltig: true };
     if (netzgrenzeSperrt(adresse)) return { art: 'fehler', endgueltig: true };
-    const antwort = await frageNach(adresse, async () => (await hintergrundQuelleBauen(adresse)) ?? (await svgElementLesen(el, adresse)));
+    const antwort = await frageNach(adresse, async () => (await hintergrundQuelleBauen(adresse, true)) ?? (await svgElementLesen(el, adresse)));
     if (!antwort) return { art: 'fehler' };
     if (!antwort.ok) return fehlerErgebnis(antwort);
-    if (!antwort.flaechen.length) return { art: 'frei' };
-    return antwort.bild ? { art: 'zensiert', bild: antwort.bild } : { art: 'verdeckt' };
+    return ergebnisAusAntwort(antwort);
   }
 
   // Pixel des Elements selbst (data:, blob: nicht mehr abrufbar, etwa sofort widerrufen): erst wenn das Element bereit ist, und nie aus einem
@@ -1573,8 +2237,15 @@ export function starteSchleier(ctx: KontextLeicht): void {
     if (!(await wirdBereit(el, TAUSCH_MAX_MS))) return nichtLesbar;
     if (zeichnetNichts(el)) return nichtLesbar;
     const r = el.getBoundingClientRect();
-    const px = lesePixel(el, Math.round(r.width), Math.round(r.height));
-    return px ? { quelle: { art: 'daten', dataUrl: px.dataUrl }, breite: px.breite, hoehe: px.hoehe } : nichtLesbar;
+    // Hier ist die Art des Bildes nicht feststellbar (die Bytes waren nicht abrufbar): Fall c, Standbild im selben Lesen.
+    const px = lesePixelArt(el, Math.round(r.width), Math.round(r.height), BEWEGT_ALS_STANDBILD);
+    if (!px) return nichtLesbar;
+    return {
+      quelle: { art: 'daten', dataUrl: px.px.dataUrl },
+      breite: px.px.breite,
+      hoehe: px.px.hoehe,
+      ...(px.unklar ? { unklar: true as const, standbild: px.standbild } : {}),
+    };
   }
 
   // ---------- Startphase und Strict ----------
@@ -1594,6 +2265,8 @@ export function starteSchleier(ctx: KontextLeicht): void {
           if (!z) continue;
           z.sichtMeldung = true;
           z.sichtbar = e.isIntersecting;
+          // Eine beobachtete Leinwand wird wieder sichtbar: der naechste Durchgang des Leinwand-Waechters gilt sofort (im naechsten Rueckruf nach dem Layout).
+          if (e.isIntersecting && z.leinwand) leinwandWaechter.sichtbarWurde(e.target);
           merkeGroesse(z, e);
           if (e.isIntersecting && !startphaseVorbei) z.sichtbarBeiStart = true;
           if (z.video) video.sichtGeaendert(z.video);
@@ -1767,7 +2440,17 @@ export function starteSchleier(ctx: KontextLeicht): void {
       }
     } else if (z.art === 'video' && e.type === 'loadeddata') {
       bilddatenDa(el, z);
+    } else if (z.art === 'video' && e.type === 'enterpictureinpicture') {
+      // Klein-freies Video geht ins Bild-in-Bild-Fenster: Urteil verwerfen und wie ein grosses pruefen (bewerteVideo ueberspringt die Kleinregel im Fenster).
+      if (z.kleinFrei) {
+        status.kleinNeu++;
+        vergiss(el, z, false);
+        bewerte(el, z);
+        nachUrteil();
+      }
     } else if (z.art === 'video' && (e.type === 'loadedmetadata' || e.type === 'resize')) {
+      // Klein-freies Video: die Eigengroesse kann gewachsen sein (kein Layout, der Groessenbeobachter meldet nichts).
+      if (z.kleinFrei) kleinWaechter.pruefe(el);
       // P8: ein Ton-Video mit Poster bekommt Bildmasse: neu beurteilen (gewoehnliche Regeln).
       if (tonVideos.has(el as HTMLVideoElement) && neuBeurteilenBeiBildmasse(true, (el as HTMLVideoElement).videoWidth, !!z.video)) {
         tonVideos.delete(el as HTMLVideoElement);
@@ -1800,7 +2483,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
     if (e.target instanceof Element) pruefeAnimationsZiel(e.target);
   }
 
-  const MEDIEN_EREIGNISSE = ['load', 'error', 'loadeddata', 'loadstart', 'emptied', 'seeking', 'seeked', 'loadedmetadata', 'resize'] as const;
+  const MEDIEN_EREIGNISSE = ['load', 'error', 'loadeddata', 'loadstart', 'emptied', 'seeking', 'seeked', 'loadedmetadata', 'resize', 'enterpictureinpicture'] as const;
   const ANIMATIONS_EREIGNISSE = ['beginEvent', 'repeatEvent'] as const;
   function hoereAb(ziel: Document | ShadowRoot): void {
     for (const name of MEDIEN_EREIGNISSE) ziel.addEventListener(name, beiMedienEreignis, true);
@@ -1838,6 +2521,9 @@ export function starteSchleier(ctx: KontextLeicht): void {
         wurzelnGemerkt.add(w);
         wurzelnMitHoerer.add(new WeakRef(w));
       }
+      // Der Klassen-Sucher: Zeiger und Wecker der neuen Wurzel, und ihr Inhalt (Mutationen darin beobachtet der Beobachter erst ab jetzt).
+      klassen.merkeWurzel(w);
+      if (aktiv && geladen) klassen.planeWurzel(w);
     },
     entfernt: () => {
       video.raeumeEntfernteAuf();
@@ -1860,10 +2546,16 @@ export function starteSchleier(ctx: KontextLeicht): void {
     },
     geaendert: (el, attribut) => {
       if (!aktiv) return;
-      if (attribut === 'class') {
-        if (geladen) klassen.planeElement(el);
-        return;
+      // Klasse und id koennen den berechneten Hintergrund des Elements und seiner Nachfahren aendern (Selektoren): der Klassen-Sucher sieht das Element
+      // und seinen Teilbaum an. style (var() am Vorfahren) nur ueber den Netz-Durchgang: Skripte setzen style oft in jedem Bild. Andere beobachtete
+      // Attribute (src, srcset, poster, href ...) aendern keinen Stylesheet-Hintergrund.
+      if (geladen && (attribut === 'class' || attribut === 'id')) klassen.planeAttribut(el);
+      else if (geladen && attribut === 'style') {
+        // Die eigene Stilaenderung (Inline-Hintergrund, auch das kurze Wegnehmen beim Lesen) ist kein Anlass.
+        const zs = zustaende.get(el);
+        if (!(zs && zs.art === 'klasse' && zs.eigen && hintergrundInline(el) === zs.eigen)) klassen.merkeNetz();
       }
+      if (attribut === 'class') return;
       // E3d (P3): `poster` eines Videos. Setzen: ein freies, nie gespieltes Video ist sofort wieder verdeckt (ohne Bremse, noch in diesem Mikrotask der Beobachtung).
       // Entfernen: das Video wird neu beurteilt (neues Erst-Urteil, bis dahin verdeckt).
       if (attribut === 'poster') {
@@ -1936,8 +2628,38 @@ export function starteSchleier(ctx: KontextLeicht): void {
   });
 
   const klassen = new KlassenSucher(
-    (el) => entdecke(el, 'klasse'),
-    (el) => verfolgt.has(el),
+    {
+      gefunden: (el) => entdecke(el, 'klasse'),
+      geaendert: (el, wert) => klasseGeaendert(el, wert),
+      verfolgung: (el) => {
+        if (!verfolgt.has(el)) return 'keine';
+        const z = zustaende.get(el);
+        if (!z || z.art !== 'klasse') return 'andere';
+        // Frei, zensiert (mit Standbild-Tausch) und wartend (Pruefung laeuft oder steht an, es ist schon ein Wert gelesen) werden verglichen; verdeckt bleibt.
+        if (z.urteil !== null && z.urteil !== 'frei' && z.urteil !== 'zensiert') return 'andere';
+        if (z.urteil === null && z.klasseWert === null) return 'andere';
+        return z.eigen ? 'eigen' : 'klasse'; // mit z.eigen steht ein eigener Inline-Wert: der Wert der Seite wird ohne ihn gelesen
+      },
+      lesenOhneEigen: (el) => {
+        const z = zustaende.get(el);
+        return z ? leseKlasseWert(el, z) : null;
+      },
+      gemerkterWert: (el) => zustaende.get(el)?.klasseWert ?? null,
+      schluessel: (wert) => klasseSchluessel(wert),
+      lebt: () => aktiv && lebt(),
+      beiAngesehen: (n) => {
+        status.klasseAngesehen += n;
+      },
+      beiDurchgang: (ms) => {
+        status.klasseDurchgaenge++;
+        status.klasseDurchgangMs += ms;
+        status.plane();
+      },
+    },
+    browserSucherUmgebung(
+      () => beobachter.wurzeln(),
+      () => lagewecker(),
+    ),
   );
 
   function planeKlassenUndCanvas(): void {
@@ -1968,6 +2690,16 @@ export function starteSchleier(ctx: KontextLeicht): void {
         if (z) z.eingereiht = false;
       }
       sichtBeobachter?.unobserve(el);
+      kleinWaechter.vergiss(el); // z.kleinFrei bleibt: kommt das Element zurueck, meldet entdecke es neu an
+      // Leinwand-Waechter: den Stand sichern (z.leinwand bleibt), die Anmeldung loesen; entdecke meldet die zurueckgekehrte Leinwand neu an.
+      if (leinwandWaechter.hat(el)) {
+        const zl = zustaende.get(el);
+        if (zl) {
+          const p = leinwandWaechter.probeVon(el);
+          zl.leinwand = { leer: p === null, probe: p };
+        }
+        leinwandWaechter.vergiss(el);
+      }
       // Kommt das Element zurueck, meldet der Beobachter neu: bis dahin gilt wieder die Messung beim Einreihen.
       const zg = zustaende.get(el);
       if (zg) zg.sichtMeldung = zg.nahMeldung = false;
@@ -2142,6 +2874,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
   // schon leer; Antworten laufender Anfragen tragen die alte Epoche und werden nie wieder gefunden.
   function beurteileNeu(): void {
     wartend.clear();
+    klasseVorn.clear();
     for (const el of verfolgt) {
       const z = zustaende.get(el);
       if (!z) continue;
@@ -2163,8 +2896,11 @@ export function starteSchleier(ctx: KontextLeicht): void {
     beobachter.stopp();
     klassen.stopp();
     wartend.clear();
+    klasseVorn.clear();
     for (const t of timer) clearTimeout(t);
     timer.clear();
+    kleinWaechter.stoppe();
+    leinwandWaechter.stoppe();
     strictTimer = null;
     strictPlan = null;
     startPlan = null;
@@ -2307,6 +3043,9 @@ export function starteSchleier(ctx: KontextLeicht): void {
   }
 
   hoereAb(document);
+  // Rollen: eine beobachtete Leinwand, die ausserhalb stand und jetzt sichtbar ist, wird noch in diesem Bild beprobt (leinwand-waechter.ts).
+  const beiScroll = (): void => leinwandWaechter.sichtWechsel();
+  document.addEventListener('scroll', beiScroll, { capture: true, passive: true });
   if (TESTHAKEN && testhakenAktiv()) document.addEventListener('veil-test', beiTestEreignis);
   window.addEventListener('load', beiLoad, { once: true });
   planeStartphasenEnde(STARTPHASE_MAX_MS);
@@ -2386,6 +3125,8 @@ export function starteSchleier(ctx: KontextLeicht): void {
     sichtBeobachter?.disconnect();
     for (const t of timer) clearTimeout(t);
     timer.clear();
+    kleinWaechter.stoppe();
+    leinwandWaechter.stoppe();
     // Kein Lock: die Seite zeigt sich ohne Schleier. Originale zurueck, Urteils-Attribute weg, Strict-Verhuellung weg. Eine uebrig
     // gebliebene Schleier-CSS (Chrome entfernt sie beim Abbau nicht immer sofort) neutralisiert data-veil-seite="aus".
     try {
@@ -2404,6 +3145,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
       // Dokument schon weg: nichts mehr zu tun
     }
     hoereAuf(document);
+    document.removeEventListener('scroll', beiScroll, true);
     for (const ref of wurzelnMitHoerer) {
       const w = ref.deref();
       if (w) hoereAuf(w);

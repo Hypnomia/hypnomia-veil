@@ -17,6 +17,7 @@ import type {
 import { gesichtsStatistik, hashe, scanneGesichter, setzeGesichtsSucher, starteGesichtsScan, starteGesichtsUeberwachung, type GesichtsBox } from '../pack/patches';
 import { geometrieFuer, MODELL_GROESSE, nachverarbeite } from './modell';
 import { blobAusDataUrl, ladeNach, type RefererSetzer } from './nachladen';
+import { istBewegt } from './bewegt';
 import { dekodiereBild, ersatzBildFuerBewegtesSvg, svgMitBewegung } from './dekodiere';
 import { Schranke } from './schranke';
 import { hatTransparenz, kannAlpha, rendereZensur } from './stile';
@@ -379,6 +380,9 @@ async function pruefeAufPlatz(n: NachrichtErkennerPruefe, schrankeMs: number, he
   } catch (err) {
     return fehlerAntwort(id, `Quelle: ${err instanceof Error ? err.message : String(err)}`);
   }
+  // Bewegtes Bild aus den Bytes (nur ein Durchgang ueber die Bytes); SVG ergibt `still`, dafuer gilt `bewegtesSvg`.
+  // Lesefehler der Bytes heisst im Zweifel bewegt.
+  const bewegt = await blob.arrayBuffer().then((ab) => istBewegt(new Uint8Array(ab)), () => true);
   const tNetz = jetzt();
   let bitmap: ImageBitmap;
   let bewegtesSvg = false;
@@ -464,6 +468,20 @@ async function pruefeAufPlatz(n: NachrichtErkennerPruefe, schrankeMs: number, he
     };
     // Die neuen Fuss-Treffer stehen ganz am Ende: alles davor ist bitgleich wie ohne zweiten Durchgang (Reihenfolge und Werte der Treffer des ersten Durchgangs).
     const treffer = zweit.neu.length > 0 ? [...alle, ...zweit.neu] : alle;
+    if (bewegt) {
+      // Bewegtes Bild: Standbild genau das gepruefte Arbeitsbild, wenn gerendert wird und es keine Flaechen gibt (mit Flaechen ist `bild` das zensierte Einzelbild).
+      let standbild: string | undefined;
+      if (n.rendern && flaechen.length === 0) {
+        const png = kannAlpha(blob.type) && hatTransparenz(arbeit.quelle, arbeit.breite, arbeit.hoehe);
+        standbild = await rendereZensur(arbeit.quelle, arbeit.breite, arbeit.hoehe, [], kennungStil, { png });
+      }
+      return {
+        ok: true, id, breite: arbeit.breite, hoehe: arbeit.hoehe, treffer, flaechen,
+        ...(bild === undefined ? {} : { bild }),
+        ...(standbild === undefined ? {} : { standbild }),
+        bewegt: true, ms, kalt,
+      };
+    }
     return bild === undefined
       ? { ok: true, id, breite: arbeit.breite, hoehe: arbeit.hoehe, treffer, flaechen, ms, kalt }
       : { ok: true, id, breite: arbeit.breite, hoehe: arbeit.hoehe, treffer, flaechen, bild, ms, kalt };

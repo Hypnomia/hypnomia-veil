@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Veil Klein-Waechter-Testseite</title>
+    <script>
+      // Weg A (Runde 6): ein Element, das klein dargestellt und ohne Pruefung `frei` war, darf nach dem Wachsen nicht offen stehen bleiben.
+      // Die Seite baut je Abfrage EIN Element und laesst es auf einem Weg wachsen. Abfrage:
+      //   s=<sender>   svgbild (SVG ohne Eigengroesse als img), img, imgset, bgInline, bgKlasse, canvas, svg, video, videoPoster, iframe, viele (300 oder n=1000 kleine Bilder, eines mit Treffer; w=stil oder transform)
+      //   w=<weg>      gross (sofort gross, Gegenprobe), stil, klasse, attr, eltern, display, umstecken, vollbild, transform (mit t=a|b|c|d|e),
+      //                eigen (Leinwand mit Bitmap 16 mal 16), dispstart (Start display none, dann gross), null (Start 0 mal 0), duenn (Rechteck 0,4 mal 100, dann 400 mal 300), klein20 (SVG-Bild 20 mal 20, dann gross), gkg (gross, klein, gross),
+      //                quelle (klein, Quelle wechselt von sauber auf Treffer), quellegross (neue Quelle j und gross im selben Zug), rueckkehr (aus dem Dokument, nach der Aufraeumfrist gross zurueck), fokus, checked, target (nur transform, per :focus-within, :checked, :target)
+      //   i=treffer|sauber   Inhalt (Treffer: ein Testbild aus dem Satz nsfw, nie im Repo; sauber: synthetischer Farbverlauf)
+      //   u=<kennung>  macht die Adressen je Test eindeutig, offen=0 schaltet die Zaehlung offener Bilder ab (Klassen-Hintergrund, Eigengroesse)
+      // Bildzaehler (window.K): im ersten requestAnimationFrame-Rueckruf jedes Bildes, den diese Seite ganz frueh anmeldet und in sich selbst neu
+      // anmeldet, steht data-veil so, wie es im VORIGEN Bild gemalt wurde (die Erweiterung antwortet nach dem Layout desselben Bildes, vor dem Malen).
+      // Offen ist ein Bild, wenn das Element dann gross (mindestens 32 mal 32) und `frei` ist. Die Groesse liest derselbe Rueckruf; sie kann dem
+      // Malen um ein Bild vorauseilen (Uebergang, Tastendruck, Maus, Aufgabe vor dem Bild). Darum zaehlt das erste grosse Bild nicht, ausser das
+      // Wachsen geschah im rAF-Rueckruf der Seite selbst (K.los('raf')): dann ist das Bild davor schon mit der neuen Groesse gemalt.
+      //   K.offenBilder   Bilder mit grossem, freiem Element seit K.waffne(); K.offenVorWeg davon die, in denen data-veil noch nie weggenommen wurde (altes frei)
+      //   K.freiBilder    Bilder mit data-veil frei seit K.waffne(); K.abgefallen: Bilder ohne frei, nachdem es einmal frei war
+      //   K.weg           wie oft data-veil weggenommen wurde (neue Pruefung), K.folge: Folge der Werte von data-veil
+      (function () {
+        var K = (window.K = {
+          bilder: 0,
+          armed: false,
+          zaehleOffen: new URLSearchParams(location.search).get('offen') !== '0',
+          wachsArt: 'andere',
+          offenBilder: 0,
+          offenVorWeg: 0,
+          offenErst: -1,
+          freiBilder: 0,
+          freiGesehen: false,
+          abgefallen: 0,
+          weg: 0,
+          folge: [],
+          veil: null,
+          b: 0,
+          h: 0,
+          istGross: false,
+          wachse: null,
+          messEl: null,
+          svgWurzel: null,
+          statusRoh: function () { return document.documentElement.dataset.veilStatus || null; },
+          fs: '',
+          fehler: [],
+          klasse: new URLSearchParams(location.search).get('s') === 'bgKlasse',
+          klasseOffen: 0,
+          verdecktBilder: 0,
+          losZeit: 0,
+          nichtFreiMs: -1,
+          offenT0: -1,
+          offenT1: -1,
+        });
+        var gesperrtGesehen = false;
+        window.addEventListener('error', function (e) { K.fehler.push(String(e.message)); });
+        var vorGross = false;
+        var beobachtet = null;
+        function beobachteVeil(el) {
+          new MutationObserver(function (recs) {
+            for (var i = 0; i < recs.length; i++) {
+              var neu = i + 1 < recs.length ? recs[i + 1].oldValue : el.getAttribute('data-veil');
+              var wert = neu === null ? 'weg' : neu;
+              if (K.folge[K.folge.length - 1] !== wert) K.folge.push(wert);
+              if (K.armed && neu === null) K.weg++;
+            }
+          }).observe(el, { attributes: true, attributeFilter: ['data-veil'], attributeOldValue: true });
+        }
+        function schritt() {
+          requestAnimationFrame(schritt);
+          K.bilder++;
+          var el = null;
+          try { el = K.messEl ? K.messEl() : null; } catch (x) { el = null; }
+          if (!el || !el.isConnected) { vorGross = false; return; }
+          if (el !== beobachtet) {
+            beobachtet = el;
+            beobachteVeil(el);
+            if (K.svgWurzel) beobachteVeil(K.svgWurzel);
+          }
+          var r = el.getBoundingClientRect();
+          var gross = r.width >= 32 && r.height >= 32;
+          var veil = el.getAttribute('data-veil');
+          if (veil === null && K.svgWurzel) veil = K.svgWurzel.getAttribute('data-veil');
+          K.b = r.width;
+          K.h = r.height;
+          K.istGross = gross;
+          K.veil = veil;
+          if (K.armed) {
+            if (veil === 'frei') { K.freiBilder++; K.freiGesehen = true; } else if (K.freiGesehen) K.abgefallen++;
+            if (K.zaehleOffen && gross && veil === 'frei' && (vorGross || K.wachsArt === 'raf')) {
+              K.offenBilder++;
+              if (K.weg === 0) K.offenVorWeg++;
+              var tt = performance.now();
+              if (K.offenT0 < 0) K.offenT0 = tt;
+              K.offenT1 = tt;
+              if (K.offenErst < 0) K.offenErst = K.bilder;
+            }
+          }
+          // Klassen-Hintergrund: bei frei steht kein Attribut. Offen ist ein Bild, in dem das Element gross ist und data-veil fehlt, bevor je
+          // zensiert oder verdeckt zu sehen war (K.verdecktBilder: Bilder mit der vorlaeufigen Verdeckung).
+          if (K.klasse) {
+            if (veil === 'verdeckt') K.verdecktBilder++;
+            if (veil === 'zensiert' || veil === 'verdeckt') gesperrtGesehen = true;
+            if (K.armed && gross && veil === null && !gesperrtGesehen && (vorGross || K.wachsArt === 'raf')) K.klasseOffen++;
+          }
+          if (K.losZeit > 0 && K.nichtFreiMs < 0 && veil !== 'frei') K.nichtFreiMs = Math.round(performance.now() - K.losZeit);
+          vorGross = gross;
+        }
+        requestAnimationFrame(schritt);
+        K.waffne = function () { K.armed = true; };
+        // Loest das Wachsen aus: im Klick-Horcher (der Test klickt), in einem setTimeout, im rAF-Rueckruf der Seite, sofort oder gar nicht (maus: :hover).
+        K.los = function (art) {
+          K.wachsArt = art === 'raf' ? 'raf' : 'andere';
+          K.losZeit = performance.now();
+          if (art === 'zeit') setTimeout(function () { if (K.wachse) K.wachse(); }, 0);
+          else if (art === 'raf') requestAnimationFrame(function () { if (K.wachse) K.wachse(); });
+          else if (art === 'klick') document.addEventListener('click', function h() { document.removeEventListener('click', h, true); if (K.wachse) K.wachse(); }, true);
+          else if (art === 'sofort') { if (K.wachse) K.wachse(); }
+        };
+      })();
+    </script>
+    <style>
+      html, body { margin: 0; padding: 0; background: #fff; }
+      #b { position: relative; width: 1280px; height: 700px; }
+      .z { display: block; border: 0; }
+      .k { width: 20px; height: 20px; }
+      .g { width: 640px; height: 360px; }
+      .ka { width: 20px; height: 20px; overflow: hidden; }
+      .bgk { background-size: 100% 100%; }
+      .sk { transform-origin: 0 0; transform: scale(0.03); }
+      .sk.ueb { transition: transform 0.3s linear; }
+      .sk.hov:hover { transform: none; }
+      .fw:focus-within .sk, #ck:checked ~ .sk, .sk:target { transform: none; }
+      #viele { display: flex; flex-wrap: wrap; width: 1200px; }
+      #viele img { width: 20px; height: 20px; }
+    </style>
+  </head>
+  <body>
+    <div id="b"></div>
+    <script>
+      (function () {
+        var K = window.K;
+        var q = new URLSearchParams(location.search);
+        var S = q.get('s') || 'img';
+        var W = q.get('w') || 'stil';
+        var I = q.get('i') || 'treffer';
+        var T = q.get('t') || 'a';
+        var U = q.get('u') || '0';
+        var NS = 'http://www.w3.org/2000/svg';
+        var TREFFER = '/testbild/nsfw/IMG_0260.jpg';
+        var SAUBER = '/synthetisch/7.png';
+        var FILM = '/ablage/klein-film.webm';
+        var b = document.getElementById('b');
+        function adr(inhalt, extra) { return (inhalt === 'sauber' ? SAUBER : TREFFER) + '?u=' + encodeURIComponent(U) + (extra || ''); }
+        function lade(url) {
+          return new Promise(function (ok, nein) {
+            var i = new Image();
+            i.onload = function () { ok(i); };
+            i.onerror = function () { nein(new Error('Bild nicht ladbar: ' + url)); };
+            i.src = url;
+          });
+        }
+        // Der Film mit dem Treffer im ersten Bild: einmal je Server in der Seite aufgenommen (MediaRecorder, keine Mediendatei im Repo) und
+        // im Speicher des Testservers abgelegt, danach liefert der Server ihn aus (auch mit Range).
+        async function film() {
+          var da = await fetch(FILM, { method: 'GET' }).then(function (r) { return r.ok; }, function () { return false; });
+          if (!da) {
+            var bild = await lade(TREFFER + '?u=film');
+            var c = document.createElement('canvas');
+            c.width = 640;
+            c.height = 360;
+            var g = c.getContext('2d');
+            var mal = function () {
+              g.fillStyle = '#000';
+              g.fillRect(0, 0, 640, 360);
+              var f = Math.min(640 / bild.naturalWidth, 360 / bild.naturalHeight);
+              var w = bild.naturalWidth * f;
+              var h = bild.naturalHeight * f;
+              g.drawImage(bild, (640 - w) / 2, (360 - h) / 2, w, h);
+            };
+            mal();
+            var takt = setInterval(mal, 50);
+            var aufnahme = new MediaRecorder(c.captureStream(20));
+            var stuecke = [];
+            aufnahme.ondataavailable = function (e) { stuecke.push(e.data); };
+            var fertig = new Promise(function (ok) { aufnahme.onstop = ok; });
+            aufnahme.start();
+            await new Promise(function (ok) { setTimeout(ok, 900); });
+            aufnahme.stop();
+            await fertig;
+            clearInterval(takt);
+            var blob = new Blob(stuecke, { type: aufnahme.mimeType || 'video/webm' });
+            await fetch(FILM, { method: 'POST', body: blob, headers: { 'content-type': (aufnahme.mimeType || 'video/webm').split(';')[0] } });
+          }
+          return FILM + '?u=' + encodeURIComponent(U);
+        }
+        var KL = function (el) { el.style.width = '20px'; el.style.height = '20px'; };
+        var GR = function (el) { el.style.width = '640px'; el.style.height = '360px'; };
+        var P100 = function (el) { el.style.width = '100%'; el.style.height = '100%'; };
+
+        async function baue() {
+          if (S === 'roschleife') {
+            // Die Seite hat einen eigenen ResizeObserver, der in seinem Rueckruf ein kleines freies Bild umsteckt und neue kleine Bilder einfuegt.
+            var c = document.createElement('div');
+            c.style.cssText = 'width:100px;height:10px';
+            b.appendChild(c);
+            var a = document.createElement('img');
+            a.alt = '';
+            a.src = adr('sauber');
+            a.style.cssText = 'display:block;width:20px;height:20px';
+            b.appendChild(a);
+            new ResizeObserver(function () {
+              b.removeChild(a);
+              b.appendChild(a);
+              var x = new Image();
+              x.alt = '';
+              x.style.cssText = 'display:block;width:20px;height:20px';
+              x.src = adr('sauber');
+              b.appendChild(x);
+            }).observe(c);
+            K.messEl = function () { return a; };
+            K.wachse = function () {
+              var i = 0;
+              var t = setInterval(function () { c.style.width = 100 + ++i + 'px'; if (i >= 12) clearInterval(t); }, 40);
+            };
+            return;
+          }
+          if (S === 'luecke') {
+            // Ein kleines Bild mit Treffer (schon geladen) kommt im rAF-Rueckruf 1 in den Baum und waechst im rAF-Rueckruf 2 ohne DOM-Mutation.
+            await lade(adr('treffer', '&lk=1'));
+            var V = q.get('v') || 'insertRule';
+            var st0 = document.createElement('style');
+            document.head.appendChild(st0);
+            st0.sheet.insertRule('.lk { width: 16px; height: 16px; display: block; }', 0);
+            K.starteLuecke = function () {
+              requestAnimationFrame(function () {
+                var im = document.createElement('img');
+                im.className = 'lk';
+                im.alt = '';
+                im.src = adr('treffer', '&lk=1');
+                b.appendChild(im);
+                K.messEl = function () { return im; };
+                K.wachsArt = 'raf';
+                K.losZeit = performance.now();
+                requestAnimationFrame(function () {
+                  if (V === 'insertRule') st0.sheet.insertRule('.lk { width: 640px; height: 360px; }', st0.sheet.cssRules.length);
+                  else if (V === 'regel') { st0.sheet.cssRules[0].style.width = '640px'; st0.sheet.cssRules[0].style.height = '360px'; }
+                  else { var sh = new CSSStyleSheet(); sh.replaceSync('.lk { width: 640px; height: 360px; }'); document.adoptedStyleSheets = [sh]; }
+                });
+              });
+            };
+            return;
+          }
+          if (S === 'viele') {
+            // n kleine Bilder (Standard 300): n minus 1 saubere (eine Adresse, einmal geladen) und eines mit Treffer, das waechst
+            // (w=stil: Groesse im Stil, w=transform: nur transform, nach einem Klick ohne Uebergang).
+            var N = parseInt(q.get('n') || '300', 10);
+            var feld = document.createElement('div');
+            feld.id = 'viele';
+            var wo = N === 300 ? 150 : N - 100;
+            for (var n = 0; n < N; n++) {
+              var e = document.createElement('img');
+              e.alt = '';
+              if (n === wo) { e.id = 'wachsend'; e.src = adr('treffer'); } else e.src = adr('sauber');
+              feld.appendChild(e);
+            }
+            b.appendChild(feld);
+            var w = feld.querySelector('#wachsend');
+            K.messEl = function () { return w; };
+            if (W === 'transform') {
+              w.style.width = '640px';
+              w.style.height = '360px';
+              w.classList.add('sk');
+              K.wachse = function () { w.style.transform = 'none'; };
+            } else {
+              K.wachse = function () { w.style.width = '640px'; w.style.height = '360px'; };
+            }
+            return;
+          }
+          var z;
+          var wurzel;
+          var messEl = null;
+          var mal = null;
+          if (S === 'img') { z = document.createElement('img'); z.alt = ''; z.src = adr(I); }
+          else if (S === 'imgset') { z = document.createElement('img'); z.alt = ''; z.srcset = adr(I) + ' 1x, ' + adr(I, '&d=2') + ' 2x'; }
+          else if (S === 'bgInline') { z = document.createElement('div'); z.style.backgroundImage = 'url(' + adr(I) + ')'; z.style.backgroundSize = '100% 100%'; }
+          else if (S === 'bgKlasse') {
+            z = document.createElement('div');
+            z.classList.add('bgk', 'bgz');
+            var st = document.createElement('style');
+            st.textContent = '.bgz{background-image:url(' + adr(I) + ')}';
+            document.head.appendChild(st);
+          } else if (S === 'canvas') {
+            var bild = await lade(adr(I, '&cv=1'));
+            z = document.createElement('canvas');
+            var bm = W === 'eigen' ? 16 : W === 'attr' ? 20 : 640;
+            z.width = bm;
+            z.height = W === 'eigen' ? 16 : W === 'attr' ? 20 : 360;
+            mal = function () { z.getContext('2d').drawImage(bild, 0, 0, z.width, z.height); };
+            mal();
+          } else if (S === 'svgbild') {
+            // SVG als img ohne width und height (keine Eigengroesse), darin der Treffer als eingebettetes Bild.
+            var blob = await fetch(adr(I, '&sv=1')).then(function (r) { return r.blob(); });
+            var b64 = await new Promise(function (ok) { var fr = new FileReader(); fr.onload = function () { ok(fr.result); }; fr.readAsDataURL(blob); });
+            z = document.createElement('img');
+            z.alt = '';
+            z.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" preserveAspectRatio="none"><image width="640" height="480" href="' + b64 + '"/></svg>');
+          } else if (S === 'svg') {
+            z = document.createElementNS(NS, 'svg');
+            z.setAttribute('viewBox', '0 0 640 360');
+            z.setAttribute('preserveAspectRatio', 'none');
+            var im = document.createElementNS(NS, 'image');
+            im.setAttribute('href', adr(I, '&svg=1'));
+            im.setAttribute('width', '640');
+            im.setAttribute('height', '360');
+            z.appendChild(im);
+            messEl = im;
+            K.svgWurzel = z;
+          } else if (S === 'video' || S === 'videoPoster') {
+            var adresse = await film();
+            z = document.createElement('video');
+            z.muted = true;
+            z.loop = true;
+            z.playsInline = true;
+            if (S === 'videoPoster') { z.preload = 'none'; z.poster = adr(I); } else z.preload = 'auto';
+            z.src = adresse;
+          } else if (S === 'iframe') {
+            z = document.createElement('iframe');
+            z.srcdoc = '<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%}img{display:block;width:100%;height:100%}</style><img id=i src="' + location.origin + adr(I, '&in=1') + '">';
+            var rahmen = z;
+            messEl = function () { var dd = rahmen.contentDocument; return dd ? dd.getElementById('i') : null; };
+            K.statusRoh = function () { var dd = rahmen.contentDocument; return dd ? dd.documentElement.dataset.veilStatus || null : null; };
+          }
+          wurzel = z;
+          z.classList.add('z');
+          var wachse = null;
+          if (W === 'gross') { GR(z); b.appendChild(wurzel); }
+          else if (W === 'stil') { KL(z); b.appendChild(wurzel); wachse = function () { GR(z); }; }
+          else if (W === 'klasse') { z.classList.add('k'); b.appendChild(wurzel); wachse = function () { z.classList.remove('k'); z.classList.add('g'); }; }
+          else if (W === 'attr') {
+            z.setAttribute('width', '20');
+            z.setAttribute('height', '20');
+            b.appendChild(wurzel);
+            wachse = function () { z.setAttribute('width', '640'); z.setAttribute('height', '360'); if (mal) mal(); };
+          } else if (W === 'eltern') {
+            var ka = document.createElement('div');
+            ka.className = 'ka';
+            P100(z);
+            ka.appendChild(wurzel);
+            b.appendChild(ka);
+            wachse = function () { ka.style.overflow = 'visible'; GR(ka); };
+          } else if (W === 'display') {
+            KL(z);
+            b.appendChild(wurzel);
+            K.verberge = function () { z.style.display = 'none'; };
+            wachse = function () { GR(z); z.style.display = 'block'; };
+          } else if (W === 'umstecken') {
+            var k1 = document.createElement('div');
+            k1.className = 'ka';
+            var k2 = document.createElement('div');
+            k2.style.cssText = 'position:absolute;left:0;top:100px;width:640px;height:360px';
+            P100(z);
+            k1.appendChild(wurzel);
+            b.appendChild(k1);
+            b.appendChild(k2);
+            wachse = function () { k2.appendChild(wurzel); };
+          } else if (W === 'quellegross') {
+            // Klein und frei, dann im selben Zug neue Quelle (j=treffer|sauber) und gross: die Quelle wirft die Marke klein-frei weg, der Waechter sieht nichts mehr.
+            KL(z);
+            b.appendChild(wurzel);
+            wachse = function () { z.src = adr(q.get('j') || 'treffer', '&neu=1'); GR(z); };
+          } else if (W === 'rueckkehr') {
+            // Klein und frei, aus dem Dokument genommen (K.aus), nach der Aufraeumfrist gross wieder eingehaengt.
+            KL(z);
+            b.appendChild(wurzel);
+            K.aus = function () { b.removeChild(wurzel); };
+            wachse = function () { GR(z); b.appendChild(wurzel); };
+          } else if (W === 'vollbild') {
+            KL(z);
+            b.appendChild(wurzel);
+            wachse = function () {
+              K.fs = 'versucht';
+              try { z.requestFullscreen().then(function () { K.fs = 'ok'; }, function (x) { K.fs = 'fehler:' + x.name; }); } catch (x) { K.fs = 'fehler:' + x.name; }
+            };
+          } else if (W === 'transform') {
+            GR(z);
+            z.classList.add('sk');
+            b.appendChild(wurzel);
+            if (T === 'a' || T === 'b') wachse = function () { z.style.transform = 'none'; };
+            else if (T === 'c') { z.classList.add('ueb'); wachse = function () { z.classList.remove('sk'); }; }
+            else if (T === 'd') z.classList.add('hov');
+            else if (T === 'e') wachse = function () { z.animate([{ transform: 'scale(0.03)' }, { transform: 'none' }], { duration: 300, fill: 'forwards' }); };
+          } else if (W === 'fokus' || W === 'checked' || W === 'target') {
+            // Nur transform waechst, ausgeloest ueber :focus-within (Tab), :checked am Geschwister (Klick) oder :target (Sprungziel).
+            GR(z);
+            z.classList.add('sk');
+            if (W === 'fokus') {
+              var fw = document.createElement('div');
+              fw.className = 'fw';
+              var kn = document.createElement('button');
+              kn.id = 'knopf';
+              kn.textContent = 'x';
+              kn.style.cssText = 'position:absolute;left:700px;top:0';
+              fw.appendChild(kn);
+              fw.appendChild(wurzel);
+              b.appendChild(fw);
+            } else if (W === 'checked') {
+              var ckw = document.createElement('div');
+              var ck = document.createElement('input');
+              ck.type = 'checkbox';
+              ck.id = 'ck';
+              ck.style.cssText = 'position:absolute;left:700px;top:0';
+              ckw.appendChild(ck);
+              ckw.appendChild(wurzel);
+              b.appendChild(ckw);
+            } else {
+              z.id = 'ziel';
+              b.appendChild(wurzel);
+            }
+          } else if (W === 'eigen') {
+            GR(z);
+            b.appendChild(wurzel);
+            wachse = function () { z.width = 640; z.height = 360; mal(); };
+          } else if (W === 'dispstart') {
+            GR(z);
+            z.style.display = 'none';
+            b.appendChild(wurzel);
+            wachse = function () { z.style.display = 'block'; };
+          } else if (W === 'pip') {
+            KL(z);
+            b.appendChild(wurzel);
+            wachse = function () {
+              K.fs = 'versucht';
+              try { z.requestPictureInPicture().then(function () { K.fs = 'ok'; }, function (x) { K.fs = 'fehler:' + x.name + ' ' + x.message; }); } catch (x) { K.fs = 'fehler:' + x.name + ' ' + x.message; }
+            };
+          } else if (W === 'duenn') {
+            z.style.width = '0.4px';
+            z.style.height = '100px';
+            b.appendChild(wurzel);
+            wachse = function () { z.style.width = '400px'; z.style.height = '300px'; };
+          } else if (W === 'klein20') {
+            // SVG-Bild ohne Eigengroesse, wirklich klein dargestellt (20 mal 20, beide Kanten unter 32), dann gross.
+            KL(z);
+            b.appendChild(wurzel);
+            wachse = function () { GR(z); };
+          } else if (W === 'null') {
+            z.style.width = '0';
+            z.style.height = '0';
+            b.appendChild(wurzel);
+            wachse = function () { GR(z); };
+          } else if (W === 'gkg') {
+            GR(z);
+            b.appendChild(wurzel);
+            K.machKlein = function () { KL(z); };
+            K.machGross = function () { GR(z); };
+          } else if (W === 'quelle') {
+            KL(z);
+            b.appendChild(wurzel);
+            K.tausche = function () {
+              if (S === 'img') z.src = adr('treffer', '&neu=1');
+              else z.style.backgroundImage = 'url(' + adr('treffer', '&neu=1') + ')';
+            };
+            wachse = function () { GR(z); };
+          }
+          K.wachse = wachse;
+          K.messEl = messEl ? (typeof messEl === 'function' ? messEl : function () { return messEl; }) : function () { return z; };
+        }
+        baue().then(
+          function () { document.documentElement.dataset.kleinBereit = '1'; },
+          function (x) { document.documentElement.dataset.kleinBereit = 'fehler:' + (x && x.message ? x.message : x); },
+        );
+      })();
+    </script>
+  </body>
+</html>

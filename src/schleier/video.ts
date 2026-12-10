@@ -235,6 +235,11 @@ export class VideoTakt {
   private readonly faellig = new Set<VideoLauf>();
   private readonly staende = new WeakMap<HTMLVideoElement, ElementStand>();
   private readonly budget: Budget;
+
+  // Das Budget je Dokument, geteilt mit den Leinwand-Pruefungen (leinwand-waechter.ts).
+  get gemeinsamesBudget(): Budget {
+    return this.budget;
+  }
   private letzteFreigabe = Number.NEGATIVE_INFINITY;
   private budgetTimer: Frist | null = null;
   private dokumentHoerer = false;

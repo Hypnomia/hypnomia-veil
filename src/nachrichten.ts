@@ -308,6 +308,10 @@ export interface AntwortPruefeOk {
   treffer: Treffer[];
   flaechen: Flaeche[];
   bild?: string;
+  // Nur bei bewegten Bildern (GIF mit mehreren Bildern, APNG, WebP mit Animation, AVIF-Folge, Runde 6 O3): das Bild bewegt sich. Sonst fehlt das Feld.
+  bewegt?: true;
+  // Nur bei bewegtem Bild ohne Flaechen und mit `rendern`: genau das gepruefte Bild als Daten-Adresse (das saubere Standbild).
+  standbild?: string;
   ms: ZeitenPruefung;
   kalt: boolean;
 }

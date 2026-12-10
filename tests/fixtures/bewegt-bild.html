@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Veil Testseite bewegte Bilder</title>
+    <script src="/waechter.js"></script>
+    <style>
+      html, body { margin: 0; padding: 0; background: #ffffff; }
+      body { min-height: 720px; }
+    </style>
+  </head>
+  <body>
+    <!-- Runde 6, O3: bewegte Bilder zeigen nur das gepruefte Einzelbild. Die Seite ist leer; der Test baut je Fall ein Element auf (window.B.fuege) und misst
+         von aussen per Aufnahme der Marke (oben links im Bild, Bild 1 gruen, jedes weitere Bild rot). Die Bilder kommen vom Testserver (/bewegt/<name>).
+         Platz je Element (Slot k): links 20 + k * 230, oben 20, 200 mal 150. Gemessen wird ein Ausschnitt von 8 mal 8 Bildpunkten bei (x + 3, 23).
+         Mit ?fenster=1 (Firefox) sitzt das Element in einem Fenster #f<k> aus genau diesem Ausschnitt (overflow hidden), damit eine Elementaufnahme nie
+         mehr als die Marke zeigt. Parameter: f=<fremder Ursprung>. -->
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var fenster = q.get('fenster') === '1';
+        var fremd = q.get('f') || 'http://127.0.0.1:47175';
+        var SVGNS = 'http://www.w3.org/2000/svg';
+        var TYPEN = { gif: 'image/gif', png: 'image/png', webp: 'image/webp', svg: 'image/svg+xml' };
+        var zaehler = 0;
+        var B = (window.B = {
+          basis: location.origin,
+          fremd: fremd,
+          fehler: [],
+          ziel: {}, // Slot -> Element, das data-veil traegt
+          art: {}, // Slot -> Art des Aufbaus
+          bewegt: {}, // Slot -> wahr, solange die Seite dem Element ein bewegtes Bild gibt
+          seitenSrc: {}, // Slot -> Adresse, die die Seite zuletzt gesetzt hat
+          freiOhne: {}, // Slot -> Zahl der Bilder (rAF, dann setTimeout), in denen ein bewegtes Bild ab 32 Bildpunkten `frei` war ohne data-veil-bewegt-standbild
+          freiOhneWann: [],
+          freiAlle: {}, // Slot -> Zahl der Bilder, in denen data-veil gleich frei stand (mit oder ohne Standbild-Marke)
+          traeger: {}, // Slot -> weitere Elemente, die das Urteil tragen koennten (feImage)
+        });
+        window.addEventListener('error', function (e) {
+          B.fehler.push(String(e.message || e));
+        });
+        window.addEventListener('unhandledrejection', function (e) {
+          B.fehler.push('Ablehnung: ' + String(e.reason));
+        });
+        B.status = function () {
+          var roh = document.documentElement.dataset.veilStatus;
+          return roh ? JSON.parse(roh) : null;
+        };
+
+        function endung(datei) {
+          return datei.split('.').pop();
+        }
+        function adresse(ursprung, datei, extra) {
+          return ursprung + '/bewegt/' + datei + '?u=' + Date.now().toString(36) + zaehler++ + (extra || '');
+        }
+        function basis64(bytes) {
+          var s = '';
+          var u = new Uint8Array(bytes);
+          for (var i = 0; i < u.length; i += 8192) s += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+          return btoa(s);
+        }
+        // Liefert die Adresse fuer einen Fall: a gleicher Ursprung, b fremder Ursprung ohne CORS, c fremder Ursprung mit CORS, d data:, e blob:, f blob: (wird nach dem Laden widerrufen).
+        B.quelle = async function (datei, quelle, langsam) {
+          var lang = langsam ? '&langsam=' + langsam : '';
+          if (quelle === 'b') return adresse(fremd, datei, lang);
+          if (quelle === 'c') return adresse(fremd, datei, '&cors=1' + lang);
+          if (quelle === 'd' || quelle === 'e' || quelle === 'f') {
+            var antwort = await fetch(adresse(location.origin, datei, ''));
+            var bytes = await antwort.arrayBuffer();
+            if (quelle === 'd') return 'data:' + TYPEN[endung(datei)] + ';base64,' + basis64(bytes);
+            return URL.createObjectURL(new Blob([bytes], { type: TYPEN[endung(datei)] }));
+          }
+          return adresse(location.origin, datei, lang);
+        };
+
+        function lage(slot) {
+          return 20 + slot * 230;
+        }
+        // Setzt Lage und Groesse und haengt das Element (oder das Fenster darum) in die Seite.
+        function einsetzen(slot, el, traeger, css) {
+          el.style.position = 'absolute';
+          el.style.width = '200px';
+          el.style.height = '150px';
+          el.style.margin = '0';
+          el.style.padding = '0';
+          el.style.border = '0';
+          if (css) el.style.cssText += ';' + css;
+          if (fenster) {
+            var w = document.createElement('div');
+            w.id = 'f' + slot;
+            w.style.cssText = 'position:absolute;left:' + (lage(slot) + 3) + 'px;top:23px;width:8px;height:8px;overflow:hidden';
+            el.style.left = '-3px';
+            el.style.top = '-3px';
+            w.appendChild(traeger || el);
+            document.body.appendChild(w);
+          } else {
+            el.style.left = lage(slot) + 'px';
+            el.style.top = '20px';
+            document.body.appendChild(traeger || el);
+          }
+        }
+
+        // o: { art, slot, datei, quelle, datei2, langsam, css, bewegt, adresse }
+        B.fuege = async function (o) {
+          var slot = o.slot || 0;
+          var datei = o.datei || 'gif2.gif';
+          var art = o.art || 'img';
+          var quelle = o.quelle || 'a';
+          var src = o.adresse || (await B.quelle(datei, quelle, o.langsam)); // adresse: genau diese Adresse noch einmal verwenden (Zwischenspeicher)
+          B.art[slot] = art;
+          B.bewegt[slot] = o.bewegt !== false;
+          B.seitenSrc[slot] = src;
+          var el;
+          if (art === 'img' || art === 'svgDatei') {
+            el = document.createElement('img');
+            el.id = 'e' + slot;
+            el.alt = '';
+            if (quelle === 'c') el.crossOrigin = 'anonymous';
+            if (quelle === 'f') el.addEventListener('load', function () { URL.revokeObjectURL(src); }, { once: true });
+            einsetzen(slot, el, null, o.css);
+            el.src = src;
+          } else if (art === 'blobWiderrufen') {
+            // Ein SVG mit foreignObject (das Canvas wird beim Zeichnen verschmutzt) als blob:-Adresse. Das Bild wird erst geladen und die Adresse widerrufen,
+            // dann erst in die Seite gesetzt: der Schleier sieht es mit toter Adresse (Bytes nicht holbar) und mit nicht lesbaren Pixeln.
+            // B.vorb[slot] haelt die Vorbedingungen, gemessen am abgesetzten Element vor dem Einsetzen.
+            var svgText =
+              '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="40" height="40" fill="#00ff00"/>' +
+              '<foreignObject x="0" y="40" width="200" height="110"><div xmlns="http://www.w3.org/1999/xhtml" style="font:20px sans-serif">Test</div></foreignObject></svg>';
+            var tot = URL.createObjectURL(new Blob([svgText], { type: 'image/svg+xml' }));
+            el = document.createElement('img');
+            el.id = 'e' + slot;
+            el.alt = '';
+            await new Promise(function (ok, nein) {
+              el.onload = ok;
+              el.onerror = function () { nein(new Error('SVG nicht geladen')); };
+              el.src = tot;
+            });
+            URL.revokeObjectURL(tot);
+            var vorb = { geladen: el.naturalWidth > 0, holbar: 'ja', lesbar: 'ja' };
+            try {
+              var antw = await fetch(tot);
+              vorb.holbar = antw.ok ? 'ja' : 'nein (Status ' + antw.status + ')';
+            } catch (f) {
+              vorb.holbar = 'nein';
+            }
+            try {
+              var cv = document.createElement('canvas');
+              cv.width = 8;
+              cv.height = 8;
+              var cx = cv.getContext('2d');
+              cx.drawImage(el, 0, 0, 8, 8);
+              cx.getImageData(0, 0, 1, 1);
+            } catch (f2) {
+              vorb.lesbar = 'nein';
+            }
+            B.vorb = B.vorb || {};
+            B.vorb[slot] = vorb;
+            B.seitenSrc[slot] = tot;
+            einsetzen(slot, el, null, o.css);
+          } else if (art === 'srcset') {
+            var src2 = await B.quelle(o.datei2 || 'gif2b.gif', 'a');
+            el = document.createElement('img');
+            el.id = 'e' + slot;
+            el.alt = '';
+            el.sizes = '(min-width: 1000px) 400px, 200px';
+            einsetzen(slot, el, null, o.css);
+            el.srcset = src + ' 200w, ' + src2 + ' 400w';
+            el.src = src;
+            B.seitenSrc[slot] = src;
+            B.seitenSrc2 = src2;
+          } else if (art === 'picture') {
+            var src3 = await B.quelle(o.datei2 || 'gif2b.gif', 'a');
+            var pic = document.createElement('picture');
+            var so = document.createElement('source');
+            so.media = '(min-width: 1000px)';
+            so.srcset = src3;
+            pic.appendChild(so);
+            el = document.createElement('img');
+            el.id = 'e' + slot;
+            el.alt = '';
+            pic.appendChild(el);
+            einsetzen(slot, el, pic, o.css);
+            el.src = src;
+            B.seitenSrc2 = src3;
+          } else if (art === 'bgInline') {
+            el = document.createElement('div');
+            el.id = 'e' + slot;
+            el.style.backgroundImage = 'url("' + src + '")';
+            el.style.backgroundSize = '200px 150px';
+            el.style.backgroundRepeat = 'no-repeat';
+            einsetzen(slot, el, null, o.css);
+          } else if (art === 'bgKlasse') {
+            var st = document.createElement('style');
+            st.textContent = '.hgk' + slot + '{background-image:url("' + src + '");background-size:200px 150px;background-repeat:no-repeat}';
+            document.head.appendChild(st);
+            el = document.createElement('div');
+            el.id = 'e' + slot;
+            el.className = 'hgk' + slot;
+            einsetzen(slot, el, null, o.css);
+          } else if (art === 'bgImageSet') {
+            el = document.createElement('div');
+            el.id = 'e' + slot;
+            el.style.backgroundImage = 'image-set(url("' + src + '") 1x)';
+            el.style.backgroundSize = '200px 150px';
+            el.style.backgroundRepeat = 'no-repeat';
+            einsetzen(slot, el, null, o.css);
+          } else if (art === 'feImage') {
+            // SVG mit Filter, dessen feImage das bewegte Bild fuellt (Filterbereich = ganze Flaeche, Bild oben links).
+            var fs = document.createElementNS(SVGNS, 'svg');
+            fs.setAttribute('width', '200');
+            fs.setAttribute('height', '150');
+            fs.id = 's' + slot;
+            var fl = document.createElementNS(SVGNS, 'filter');
+            fl.setAttribute('id', 'fl' + slot);
+            fl.setAttribute('x', '0');
+            fl.setAttribute('y', '0');
+            fl.setAttribute('width', '1');
+            fl.setAttribute('height', '1');
+            fl.setAttribute('filterUnits', 'objectBoundingBox');
+            el = document.createElementNS(SVGNS, 'feImage');
+            el.id = 'e' + slot;
+            el.setAttribute('x', '0');
+            el.setAttribute('y', '0');
+            el.setAttribute('width', '200');
+            el.setAttribute('height', '150');
+            el.setAttribute('preserveAspectRatio', 'none');
+            fl.appendChild(el);
+            fs.appendChild(fl);
+            var rc = document.createElementNS(SVGNS, 'rect');
+            rc.setAttribute('width', '200');
+            rc.setAttribute('height', '150');
+            rc.setAttribute('filter', 'url(#fl' + slot + ')');
+            fs.appendChild(rc);
+            einsetzen(slot, fs, null, o.css);
+            el.setAttribute('href', src);
+            B.traeger[slot] = [el, rc, fs];
+          } else if (art === 'svgBild') {
+            var svg = document.createElementNS(SVGNS, 'svg');
+            svg.setAttribute('width', '200');
+            svg.setAttribute('height', '150');
+            svg.id = 's' + slot;
+            el = document.createElementNS(SVGNS, 'image');
+            el.id = 'e' + slot;
+            el.setAttribute('width', '200');
+            el.setAttribute('height', '150');
+            svg.appendChild(el);
+            einsetzen(slot, svg, null, o.css);
+            el.setAttribute('href', src);
+          }
+          B.ziel[slot] = el;
+          return { slot: slot, src: src };
+        };
+
+        // Aenderung der Seite an einem vorhandenen img: neue Adresse (aus dem Testserver, gleicher Ursprung).
+        B.setzeSrc = async function (slot, datei, bewegt) {
+          var src = await B.quelle(datei, 'a');
+          B.seitenSrc[slot] = src;
+          B.bewegt[slot] = bewegt !== false;
+          B.ziel[slot].src = src;
+          return src;
+        };
+        // Die Seite wechselt die Klasse eines Klassen-Hintergrunds auf eine andere Klasse mit einem anderen bewegten GIF.
+        B.klasseWechsel = async function (slot, datei) {
+          var src = await B.quelle(datei, 'a');
+          var st = document.createElement('style');
+          st.textContent = '.hgw' + slot + '{background-image:url("' + src + '");background-size:200px 150px;background-repeat:no-repeat}';
+          document.head.appendChild(st);
+          B.seitenSrc[slot] = src;
+          B.bewegt[slot] = true;
+          B.ziel[slot].className = 'hgw' + slot;
+          return src;
+        };
+        B.wachse = function (slot, b, h) {
+          B.ziel[slot].style.width = b + 'px';
+          B.ziel[slot].style.height = h + 'px';
+        };
+
+        B.lies = function (slot) {
+          var el = B.ziel[slot];
+          if (!el) return null;
+          var r = el.getBoundingClientRect();
+          var src = el.tagName.toLowerCase() === 'img' ? el.getAttribute('src') : el.tagName.toLowerCase() === 'image' ? el.getAttribute('href') : getComputedStyle(el).backgroundImage || '';
+          var tr = (B.traeger[slot] || [el]).filter(function (x) { return x.hasAttribute('data-veil'); })[0] || el;
+          return {
+            veil: tr.getAttribute('data-veil') || '',
+            standbild: tr.getAttribute('data-veil-bewegt-standbild') || '',
+            src: (src || '').slice(0, 400),
+            eigen: /^(url\("?)?data:/.test(src || ''),
+            seite: document.documentElement.getAttribute('data-veil-seite') || '',
+            b: Math.round(r.width),
+            h: Math.round(r.height),
+            frei: B.freiOhne[slot] || 0,
+            freiAlle: B.freiAlle[slot] || 0,
+          };
+        };
+
+        // Waechter: nach jedem gezeichneten Bild (rAF, dann setTimeout) zaehlen, ob ein bewegtes Bild ab 32 Bildpunkten `frei` stand, ohne dass das Standbild gesetzt ist.
+        function probe() {
+          var html = document.documentElement;
+          if (!html || html.getAttribute('data-veil-seite') === 'aus') return;
+          Object.keys(B.ziel).forEach(function (k) {
+            var el = B.ziel[k];
+            if (!el || !B.bewegt[k] || !el.isConnected) return;
+            var r = el.getBoundingClientRect();
+            if (r.width < 32 || r.height < 32) return;
+            if (el.getAttribute('data-veil') === 'frei') B.freiAlle[k] = (B.freiAlle[k] || 0) + 1;
+            if (el.getAttribute('data-veil') === 'frei' && !el.hasAttribute('data-veil-bewegt-standbild')) {
+              B.freiOhne[k] = (B.freiOhne[k] || 0) + 1;
+              if (B.freiOhneWann.length < 50) B.freiOhneWann.push(k + '@' + Math.round(performance.now()));
+            }
+          });
+        }
+        function schritt() {
+          setTimeout(probe, 0);
+          requestAnimationFrame(schritt);
+        }
+        requestAnimationFrame(schritt);
+
+        // Sonde S2: was zeichnet drawImage eines bewegten img auf eine Leinwand? Je Zeitpunkt ein Buchstabe fuer die Farbe bei (4, 4): g gruen (Bild 1), r rot (Bild 2 oder 3), ? sonst.
+        B.sondeZeichnen = async function (datei, anzahl, abstand) {
+          var src = await B.quelle(datei, 'a');
+          var lose = new Image();
+          lose.src = src;
+          var haengt = document.createElement('img');
+          haengt.alt = '';
+          haengt.style.cssText = 'position:absolute;left:20px;top:200px;width:200px;height:150px';
+          document.body.appendChild(haengt);
+          haengt.src = src;
+          await Promise.all([lose.decode(), haengt.decode()]);
+          var k = document.createElement('canvas');
+          k.width = 200;
+          k.height = 150;
+          var x = k.getContext('2d', { willReadFrequently: true });
+          function farbe(bild) {
+            x.clearRect(0, 0, 200, 150);
+            x.drawImage(bild, 0, 0, 200, 150);
+            var p = x.getImageData(4, 4, 1, 1).data;
+            return p[1] > 150 && p[0] < 110 ? 'g' : p[0] > 150 && p[1] < 110 ? 'r' : '?';
+          }
+          var a = '';
+          var b = '';
+          for (var i = 0; i < anzahl; i++) {
+            a += farbe(lose);
+            b += farbe(haengt);
+            await new Promise(function (ok) { setTimeout(ok, abstand); });
+          }
+          haengt.remove();
+          return { losesBild: a, eingehaengt: b };
+        };
+
+        document.documentElement.dataset.bbBereit = '1';
+      })();
+    </script>
+  </body>
+</html>

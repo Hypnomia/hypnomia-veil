@@ -34,10 +34,10 @@ Without the pack, I also leave a short note about it in my popup, about once a w
 
 ## Getting it
 
-- **Once:** €9.99, a single purchase. Later versions of the pack are free for you, see [Updates](updates.md).
-- **As a member:** included in my tier **Hypnotic Pet**, €10 a month.
+- **Once:** €9.99, a single purchase, only on [Patreon](https://www.patreon.com/c/HypnosisMia). Later versions of the pack are free for you, see [Updates](updates.md).
+- **As a member:** included in my tier **Hypnotic Pet**, €10 a month on Patreon or $10 a month on [SubscribeStar](https://subscribestar.adult/hypnomia).
 
-Both on [Patreon](https://www.patreon.com/c/HypnosisMia) and [SubscribeStar](https://subscribestar.adult/hypnomia). Members find the file in a post for Hypnotic Pet.
+Members find the file in a post for Hypnotic Pet.
 
 Keep the file somewhere safe. You need it again for a new browser or after a reinstall.
 

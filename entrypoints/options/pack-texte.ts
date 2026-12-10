@@ -125,7 +125,8 @@ export const TEXT_NEU_EINLEITUNG =
   'The Mia Pack holds my pictures, sounds and words, and it unlocks the rest of me. I check it here and keep it on this device only. It never leaves your browser.';
 export const TEXT_KERN = 'This is me dressed for the office. The Mia Pack is me off duty.';
 export const TEXT_KAUF_TITEL = 'Get the Mia Pack';
-export const TEXT_KAUF_PREIS = '€9.99, paid once, and later versions are free for you. Or included in my Hypnotic Pet tier, €10 a month.';
+export const TEXT_KAUF_PREIS =
+  '€9.99, paid once on Patreon, and later versions are free for you. Or included in my Hypnotic Pet tier, €10 a month on Patreon or $10 a month on SubscribeStar.';
 export const TEXT_KAUF_PATREON = 'Get it on Patreon';
 export const TEXT_KAUF_SUBSCRIBESTAR = 'Get it on SubscribeStar';
 export const TEXT_KAUF_TRENNER = 'Already have the file?';
