@@ -67,14 +67,15 @@ test('Ohne Pack: eine Karte, Kaufblock mit Preis und zwei Links, eigene Dateiwah
     const patreon = seite.locator('#kauf-patreon');
     const star = seite.locator('#kauf-subscribestar');
     await expect(patreon).toHaveText('Get it on Patreon');
-    await expect(star).toHaveText('Get it on SubscribeStar');
+    await expect(star).toHaveText('or join on SubscribeStar');
     await expect(patreon).toHaveAttribute('href', links.patreon);
     await expect(star).toHaveAttribute('href', links.subscribestar);
     for (const a of [patreon, star]) {
       await expect(a).toHaveAttribute('target', '_blank');
       await expect(a).toHaveAttribute('rel', /noopener/);
-      await expect(a.locator('svg')).toHaveCount(1);
     }
+    await expect(patreon.locator('svg')).toHaveCount(1);
+    await expect(star.locator('svg')).toHaveCount(0);
     await expect(seite.locator('#datei-trenner')).toHaveText('Already have the file?');
     // Fund 6: eigener Pillenknopf, Zeile "No file chosen yet", kein "Datei auswählen" des Browsers sichtbar
     await expect(seite.locator('.pack-wahl-knopf')).toHaveText('Choose the pack file');
@@ -100,7 +101,118 @@ test('Ohne Pack: eine Karte, Kaufblock mit Preis und zwei Links, eigene Dateiwah
     await expect(seite.locator('#lizenz-block')).toBeVisible();
     await seite.locator('#abbrechen').click();
     await expect(seite.locator('#datei-name')).toHaveText(TEXT_DATEI_KEINE);
-    console.log('Karte ohne Pack: Kauf (Preis, 2 Links mit Logo, noopener), eigene Dateiwahl mit Namen, Fokusrahmen');
+    console.log('Karte ohne Pack: Kauf (Preis, Patreon mit Logo, SubscribeStar als Textzeile, noopener), eigene Dateiwahl mit Namen, Fokusrahmen');
+  } finally {
+    await seite.close();
+  }
+});
+
+test('Kaufblock (Entscheidung 363): Patreon ist der eine Knopf, SubscribeStar eine Textzeile darunter (1280 und 360)', async () => {
+  const seite = await oeffne();
+  const fehler: string[] = [];
+  try {
+    for (const [breite, ziel, handy, sollV, sollK, sollP] of [
+      [1280, 44, undefined, 14, 14, 16],
+      [360, 48, '1', 16, 16, 16],
+    ] as const) {
+      await seite.setViewportSize({ width: breite, height: 800 });
+      await expect.poll(() => seite.evaluate(() => document.documentElement.dataset.handy)).toBe(handy);
+      await reiterFuer(seite, '#kauf-subscribestar');
+      await expect(seite.locator('#kauf-subscribestar')).toBeVisible();
+      await seite.waitForTimeout(150);
+      const m = await seite.evaluate(() => {
+        const q = (s: string) => document.querySelector<HTMLElement>(s);
+        const v = q('#kauf-subscribestar');
+        const k = q('#kauf-patreon');
+        const p = q('#kauf-preis');
+        const wurzel = getComputedStyle(document.documentElement);
+        const zahl = (n: string) => parseFloat(wurzel.getPropertyValue(n));
+        if (!v || !k || !p) return null;
+        const rv = v.getBoundingClientRect();
+        const rk = k.getBoundingClientRect();
+        const cv = getComputedStyle(v);
+        const neu = q('#neu');
+        k.focus();
+        return {
+          text: v.textContent,
+          href: v.getAttribute('href'),
+          target: v.getAttribute('target'),
+          rel: v.getAttribute('rel'),
+          name: v.tagName,
+          hatVerweis: v.classList.contains('kauf-verweis'),
+          hatKnopf: v.classList.contains('kauf-knopf'),
+          elternOk: v.parentElement?.tagName === 'P' && v.parentElement.classList.contains('kauf-zeile') && v.parentElement.parentElement === neu,
+          bilder: v.querySelectorAll('svg, img').length,
+          knoepfeAnzahl: neu ? neu.querySelectorAll('a.kauf-knopf').length : -1,
+          knopfIstPatreon: neu ? neu.querySelector('a.kauf-knopf') === k : false,
+          knopfText: k.textContent,
+          knopfSvg: k.querySelectorAll('svg').length,
+          vB: rv.width,
+          vH: rv.height,
+          vOben: rv.top,
+          kUnten: rk.bottom,
+          kB: rk.width,
+          kH: rk.height,
+          zielWert: zahl('--v-ziel'),
+          rahmen: [cv.borderTopWidth, cv.borderRightWidth, cv.borderBottomWidth, cv.borderLeftWidth],
+          hintergrund: cv.backgroundColor,
+          schriftV: parseFloat(cv.fontSize),
+          schriftK: parseFloat(getComputedStyle(k).fontSize),
+          schriftP: parseFloat(getComputedStyle(p).fontSize),
+          schriftMin: zahl('--v-g-12'),
+          fokusBreite: zahl('--v-fokus-breite'),
+          fokusAbstand: zahl('--v-fokus-abstand'),
+        };
+      });
+      const w = `bei ${breite} Breite`;
+      if (!m) {
+        fehler.push(`${w}: #kauf-subscribestar, #kauf-patreon oder #kauf-preis fehlt`);
+        continue;
+      }
+      if (m.text !== 'or join on SubscribeStar') fehler.push(`${w}: Text ist "${m.text}"`);
+      if (m.href !== links.subscribestar) fehler.push(`${w}: href ist "${m.href}"`);
+      if (m.target !== '_blank') fehler.push(`${w}: target ist "${m.target}"`);
+      if (m.rel !== 'noopener') fehler.push(`${w}: rel ist "${m.rel}"`);
+      if (m.name !== 'A') fehler.push(`${w}: Elementname ist ${m.name}`);
+      if (!m.hatVerweis) fehler.push(`${w}: Klasse kauf-verweis fehlt`);
+      if (m.hatKnopf) fehler.push(`${w}: Klasse kauf-knopf ist gesetzt`);
+      if (!m.elternOk) fehler.push(`${w}: Eltern sind nicht p.kauf-zeile in #neu`);
+      if (m.bilder !== 0) fehler.push(`${w}: ${m.bilder} svg oder img im Verweis`);
+      if (m.knoepfeAnzahl !== 1) fehler.push(`${w}: ${m.knoepfeAnzahl} a.kauf-knopf in #neu`);
+      if (!m.knopfIstPatreon) fehler.push(`${w}: der Knopf in #neu ist nicht #kauf-patreon`);
+      if (m.knopfText !== 'Get it on Patreon') fehler.push(`${w}: Knopftext ist "${m.knopfText}"`);
+      if (m.knopfSvg !== 1) fehler.push(`${w}: ${m.knopfSvg} svg im Patreon-Knopf`);
+      if (!(m.vB > 0 && m.vH > 0)) fehler.push(`${w}: Verweis nicht sichtbar (${m.vB} x ${m.vH})`);
+      if (!(m.kB > 0 && m.kH > 0)) fehler.push(`${w}: Knopf nicht sichtbar (${m.kB} x ${m.kH})`);
+      if (m.vOben < m.kUnten - 0.5) fehler.push(`${w}: Verweis oben ${m.vOben} liegt ueber Knopf unten ${m.kUnten}`);
+      if (m.zielWert !== ziel) fehler.push(`${w}: --v-ziel ist ${m.zielWert}, erwartet ${ziel}`);
+      if (m.vH < m.zielWert) fehler.push(`${w}: Hoehe ${m.vH} unter --v-ziel ${m.zielWert}`);
+      if (m.vB < m.zielWert) fehler.push(`${w}: Breite ${m.vB} unter --v-ziel ${m.zielWert}`);
+      if (m.rahmen.some((r) => r !== '0px')) fehler.push(`${w}: Rahmen ${m.rahmen.join(' ')}`);
+      if (m.hintergrund !== 'rgba(0, 0, 0, 0)') fehler.push(`${w}: Hintergrund ${m.hintergrund}`);
+      if (m.schriftV !== sollV || m.schriftK !== sollK || m.schriftP !== sollP) fehler.push(`${w}: Schrift Verweis ${m.schriftV} Knopf ${m.schriftK} Preis ${m.schriftP}, erwartet ${sollV} ${sollK} ${sollP}`);
+      if (breite === 1280 && !(m.schriftV === m.schriftK && m.schriftV < m.schriftP)) fehler.push(`${w}: Schrift des Verweises ${m.schriftV} ist nicht gleich dem Knopf ${m.schriftK} und kleiner als der Preis ${m.schriftP}`);
+      if (m.schriftV < m.schriftMin) fehler.push(`${w}: Schrift ${m.schriftV} unter --v-g-12 ${m.schriftMin}`);
+      // Fokus: #kauf-patreon wurde im Messlauf fokussiert, ein Tab geht zum Verweis
+      await seite.keyboard.press('Tab');
+      const f = await seite.evaluate(() => {
+        const a = document.activeElement as HTMLElement | null;
+        if (!a) return null;
+        const c = getComputedStyle(a);
+        return { id: a.id, visible: a.matches(':focus-visible'), stil: c.outlineStyle, breite: parseFloat(c.outlineWidth), abstand: parseFloat(c.outlineOffset) };
+      });
+      if (!f || f.id !== 'kauf-subscribestar') fehler.push(`${w}: Tab von #kauf-patreon landet auf "${f?.id}"`);
+      else {
+        if (!f.visible) fehler.push(`${w}: Verweis passt nicht auf :focus-visible`);
+        if (f.stil !== 'solid') fehler.push(`${w}: outline-style ist ${f.stil}`);
+        if (f.breite !== m.fokusBreite) fehler.push(`${w}: outline-width ${f.breite} statt --v-fokus-breite ${m.fokusBreite}`);
+        if (f.abstand !== m.fokusAbstand) fehler.push(`${w}: outline-offset ${f.abstand} statt --v-fokus-abstand ${m.fokusAbstand}`);
+      }
+      console.log(
+        `kaufblock ${breite}: Verweis ${m.vB.toFixed(1)} x ${m.vH.toFixed(1)}, oben ${m.vOben.toFixed(1)}, Knopf unten ${m.kUnten.toFixed(1)}, Schrift Verweis ${m.schriftV} Knopf ${m.schriftK} Preis ${m.schriftP}, --v-ziel ${m.zielWert}`,
+      );
+    }
+    expect(fehler).toEqual([]);
   } finally {
     await seite.close();
   }
@@ -190,7 +302,7 @@ test('360 px: Karte ohne und mit Pack ohne waagrechtes Scrollen, alle Fingerziel
     const pruefe = () =>
       seite.evaluate(() => {
         const breit = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        const klein = [...document.querySelectorAll<HTMLElement>('#stand a.kauf-knopf, #stand .pack-wahl-knopf, #stand button, #stand summary')]
+        const klein = [...document.querySelectorAll<HTMLElement>('#stand a.kauf-knopf, #stand a.kauf-verweis, #stand .pack-wahl-knopf, #stand button, #stand summary')]
           .filter((e) => e.getClientRects().length > 0)
           .map((e) => ({ id: e.id || e.className, h: Math.round(e.getBoundingClientRect().height) }))
           .filter((x) => x.h < 40);

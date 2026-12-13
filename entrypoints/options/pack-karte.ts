@@ -44,7 +44,7 @@ function e<K extends keyof HTMLElementTagNameMap>(tag: K, o: Optionen = {}, ...k
   return x;
 }
 
-function kaufLink(id: string, adresse: string, logo: 'patreon' | 'subscribestar', text: string): HTMLAnchorElement {
+function kaufLink(id: string, adresse: string, logo: 'patreon', text: string): HTMLAnchorElement {
   const a = e('a', { id, klasse: 'kauf-knopf', attr: { href: adresse, target: '_blank', rel: 'noopener' } });
   a.append(logoSvg(logo, 24), e('span', { text }));
   return a;
@@ -79,11 +79,13 @@ function baueKarte(stand: HTMLElement): void {
   kern.append(e('div', { id: 'kern-bilder', klasse: 'kern-bilder', hidden: true }), e('p', { id: 'kern-text', text: TEXT_KERN }));
   const kauf = e('div', { id: 'neu', klasse: 'kauf' });
   const knoepfe = e('div', { klasse: 'knoepfe kauf-knoepfe' });
-  knoepfe.append(
-    kaufLink('kauf-patreon', links.patreon, 'patreon', TEXT_KAUF_PATREON),
-    kaufLink('kauf-subscribestar', links.subscribestar, 'subscribestar', TEXT_KAUF_SUBSCRIBESTAR),
+  knoepfe.append(kaufLink('kauf-patreon', links.patreon, 'patreon', TEXT_KAUF_PATREON));
+  // Zweiter Kaufweg (Entscheidung 363): eine Textzeile unter dem Knopf, ohne Plakette.
+  const zeile = e('p', { klasse: 'kauf-zeile' });
+  zeile.append(
+    e('a', { id: 'kauf-subscribestar', klasse: 'kauf-verweis', text: TEXT_KAUF_SUBSCRIBESTAR, attr: { href: links.subscribestar, target: '_blank', rel: 'noopener' } }),
   );
-  kauf.append(e('h2', { id: 'neu-titel', klasse: 'abschnitt-titel', text: TEXT_KAUF_TITEL }), e('p', { id: 'kauf-preis', text: TEXT_KAUF_PREIS }), knoepfe);
+  kauf.append(e('h2', { id: 'neu-titel', klasse: 'abschnitt-titel', text: TEXT_KAUF_TITEL }), e('p', { id: 'kauf-preis', text: TEXT_KAUF_PREIS }), knoepfe, zeile);
   ohne.append(
     e('p', { id: 'neu-einleitung', text: TEXT_NEU_EINLEITUNG }),
     kern,

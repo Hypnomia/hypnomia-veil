@@ -375,8 +375,8 @@ const MASS_NAME = /^--v-(ab|luft|ikon|zeichen|regler|schalter)/;
 // Abzug, Teilung, Faktor unter 1, jede negative Zahl, jedes Minus vor einer Variable oder Klammer: alles, was ein Ziel verkleinern kann (auf dem Wert ohne var())
 const KLEINER = /\/|\s-\s|(?<![\w.)-])-\s*(?:\d|\.\d|VAR|\()|\*\s*(?:0?\.\d+(?![\d.])|0(?![\d.]))/;
 // Elemente und Rollen wie bei Strom B; dazu die benannte Liste der Klassen und Auswahlen dieser Seite (am Quelltext belegt, siehe Test "r19Ziele: die benannte Liste"):
-// .hilfe-rund und .hilfe-link (a), .weiter, .pack-wahl-knopf (Teil des Dateiwahl-Knopfs), .kauf-knopf (a), .preset-box (Karte der Auswahl), .preset-schau und .v-bk-schau (Knopf Schau), .v-bk-knopf (Baustein-Knopf), .v-reiter (Reiter)
-export const BEDIENBAR_KLASSEN = new Set(['hilfe-rund', 'hilfe-link', 'weiter', 'pack-wahl-knopf', 'kauf-knopf', 'preset-box', 'preset-schau', 'v-bk-knopf', 'v-bk-schau', 'v-reiter']);
+// .hilfe-rund und .hilfe-link (a), .weiter, .pack-wahl-knopf (Teil des Dateiwahl-Knopfs), .kauf-knopf (a), .kauf-verweis (a, Textzeile unter dem Kauf-Knopf), .preset-box (Karte der Auswahl), .preset-schau und .v-bk-schau (Knopf Schau), .v-bk-knopf (Baustein-Knopf), .v-reiter (Reiter)
+export const BEDIENBAR_KLASSEN = new Set(['hilfe-rund', 'hilfe-link', 'weiter', 'pack-wahl-knopf', 'kauf-knopf', 'kauf-verweis', 'preset-box', 'preset-schau', 'v-bk-knopf', 'v-bk-schau', 'v-reiter']);
 // ganze Auswahlen, bei denen das letzte Glied ein span oder label ist: .wort-chip span (Chip), .wahl.stufen span (Stufe), .zeit-tage label (Wochentag)
 export const BEDIENBAR_AUSWAHLEN = new Set(['.wort-chip span', '.wahl.stufen span', '.zeit-tage label']);
 const BEDIENBAR_ELEMENT = /^(button|input|select|textarea|a|summary)(?![\w-])/i;
@@ -834,6 +834,7 @@ test('r19Ziele: die benannte Liste ist am Quelltext belegt, jede Klasse steht in
     weiter: [`${OPTIONEN}uebersicht.ts`, /neu\('button', 'weiter'\)/],
     'pack-wahl-knopf': [`${OPTIONEN}pack-karte.ts`, /e\('span', \{ klasse: 'pack-wahl-knopf'/],
     'kauf-knopf': [`${OPTIONEN}pack-karte.ts`, /e\('a', \{ id, klasse: 'kauf-knopf'/],
+    'kauf-verweis': [`${OPTIONEN}pack-karte.ts`, /e\('a', \{ id: 'kauf-subscribestar', klasse: 'kauf-verweis'/],
     'preset-box': ['src/oberflaeche/presets-ansicht.ts', /neu\('span', 'preset-box'\)/],
     'preset-schau': ['src/oberflaeche/presets-ansicht.ts', /neu\('button', 'preset-schau'\)/],
     'v-bk-knopf': ['src/oberflaeche/baukasten-ansicht.ts', /knopf\('v-bk-knopf'/],

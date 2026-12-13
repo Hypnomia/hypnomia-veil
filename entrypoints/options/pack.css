@@ -42,6 +42,8 @@
 .kauf-knopf { display: inline-flex; align-items: center; gap: var(--v-ab-12); min-height: var(--v-ziel); padding: 0 var(--v-ab-16); border: var(--v-strich) solid var(--v-f-akzent); border-radius: var(--v-ecke-steuer); background: var(--v-f-flaeche); color: var(--v-f-akzent); font-size: var(--v-g-14); line-height: var(--v-z-14); font-weight: var(--v-gw-stark); text-decoration: none; }
 .kauf-knopf:hover { border-color: var(--v-f-akzent-tief); background: var(--v-f-puder-zart); color: var(--v-f-akzent-tief); }
 .kauf-knopf svg { flex: none; }
+/* Zweiter Kaufweg (Entscheidung 363): eine Textzeile unter dem Knopf, das ganze Element ist der Verweis; Schrift wie der Knopftext; Farbe, Unterstreichung und Ring kommen von den Regeln fuer a in seite.css */
+.kauf-verweis { display: inline-flex; align-items: center; min-height: var(--v-ziel); font-size: var(--v-g-14); }
 #kauf-preis { font-weight: var(--v-gw-text); }
 .trenner { margin-top: var(--v-luft-24); }
 #pack-ohne .trenner { margin-top: 0; }

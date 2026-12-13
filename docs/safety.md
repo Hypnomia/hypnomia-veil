@@ -46,6 +46,22 @@ What does go out:
 
 That’s all. A click on one of my ads, or a visit with **Visits** switched on, opens one of my own pages in a tab. Those pages belong to the sites they’re on.
 
+## What I don’t cover yet
+
+In version 1.0, pictures of these kinds get past me unchecked, so they stay uncovered:
+
+- a picture that works as a button in a form
+- a picture that a page’s design shows in place of something else on the page, a headline or a link, say
+- extra pictures that a page’s design attaches before or after something on the page: tiles, ornaments, some preview pictures
+- a picture used as the frame around a box
+- a picture used as the bullet of a list
+- a picture built in as an embedded file instead of a normal picture
+- a picture a site only shows you when you’re signed in. When I load a picture again to check it, I do that without your cookies or logins, so the site may hand me a different one. Then I judge that one, and yours can stay uncovered.
+- a tiny picture, under 32 pixels on both sides, that a page stretches large. I treat tiny pictures as too small to check.
+- a video I’ve covered whole that you pop out into your browser’s small floating video window. The blur doesn’t follow it there.
+
+The two you’re most likely to meet are the extra pictures from a page’s design and the ones behind a sign-in. I plan to close these nine in version 1.0.1. It isn’t a complete list: I miss other things too.
+
 ## Not a safety filter
 
 I’m a game, not a parental control. I miss things, and I cover more than I need to. Don’t rely on me to keep anything away from anyone.

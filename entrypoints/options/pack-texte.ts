@@ -128,7 +128,7 @@ export const TEXT_KAUF_TITEL = 'Get the Mia Pack';
 export const TEXT_KAUF_PREIS =
   '€9.99, paid once on Patreon, and later versions are free for you. Or included in my Hypnotic Pet tier, €10 a month on Patreon or $10 a month on SubscribeStar.';
 export const TEXT_KAUF_PATREON = 'Get it on Patreon';
-export const TEXT_KAUF_SUBSCRIBESTAR = 'Get it on SubscribeStar';
+export const TEXT_KAUF_SUBSCRIBESTAR = 'or join on SubscribeStar';
 export const TEXT_KAUF_TRENNER = 'Already have the file?';
 export const TEXT_KNOPF_DATEI = 'Choose the pack file';
 export const TEXT_DATEI_KEINE = 'No file chosen yet';

@@ -12,6 +12,22 @@ That’s often me doing my job: I cover more than I need to. To let more through
 - Some sites refuse when I load a picture a second time to check it. Those pictures stay covered, on purpose. In Firefox, some streamed videos stay blurred for the same reason.
 - **Hide pages until checked** hides the whole page until I’ve checked it. Switch it off if pages feel slow.
 
+### Moving pictures stand still
+
+GIFs and other moving pictures (animated WebP and APNG too) stand still with me. I check one frame and show you exactly that one: covered like any picture if I found something, a clean still if I didn’t. Harmless ones stand still too. Only tiny ones, under 32 pixels on both sides, keep moving.
+
+### Games, charts and maps look blurred
+
+Some pages paint their own picture: games, charts, some players. I check those again and again while the picture changes.
+
+- They can be blurred for a moment, until my check is in. On these I always use blur, whatever you picked under **Look**.
+- After I found something, they stay blurred until several checks in a row came back clean.
+- When many of them paint at once, several can stay blurred for longer.
+- A map or 3D view can stay blurred until you move it. Drag it or zoom.
+- If the page or your browser won’t let me read one, it stays covered.
+
+Too much for you? [Pause](pause.md), or **Leave this site alone** in my popup.
+
 ### A site looks broken
 
 Open my popup on that site and tap **Leave this site alone**, then reload the page. If that fixes it, tell me on Discord which site it was, so I can do better.

@@ -36,6 +36,7 @@ const TESTBILD = '_DSC6278.JPG';
 const OHNE_TESTBILDER = process.env.VEIL_OHNE_TESTBILDER === '1';
 
 const paketJson = JSON.parse(readFileSync(path.join(wurzel, 'package.json'), 'utf8'));
+const links = JSON.parse(readFileSync(path.join(wurzel, 'data', 'links.json'), 'utf8'));
 const paket = path.join(ausgabe, `${paketJson.name}-${paketJson.version}-firefox.zip`);
 if (!existsSync(paket)) {
   console.error(`firefox: Paket fehlt: ${path.relative(wurzel, paket)} (npm run zip:firefox)`);
@@ -228,8 +229,79 @@ try {
   // Session 17 (Paket C): Karte "Mia Pack" ohne Pack: Kauf mit Preis und zwei Links, eigene Dateiwahl
   pruefe((await text('#stand-titel')) === 'Mia Pack', 'Karte heisst Mia Pack');
   pruefe((await text('#kauf-preis')).startsWith('€9.99, paid once'), 'Kaufblock nennt den Preis');
-  pruefe((await text('#kauf-patreon')) === 'Get it on Patreon' && (await text('#kauf-subscribestar')) === 'Get it on SubscribeStar', 'zwei Kauf-Knoepfe');
+  pruefe((await text('#kauf-patreon')) === 'Get it on Patreon' && (await text('#kauf-subscribestar')) === 'or join on SubscribeStar', 'zwei Kauf-Knoepfe');
   pruefe((await driver.findElement(By.css('#kauf-patreon')).getAttribute('target')) === '_blank', 'Kauf-Link oeffnet in neuem Tab');
+  // Entscheidung 363: Patreon ist der eine Knopf, SubscribeStar eine Textzeile darunter. Gemessen bei 1280 und bei 360 Breite, beide im Iframe; Firefox-Fenster werden nicht
+  // schmaler als 500, darum liegt die Seite bei 360 in einem Iframe der Breite (wie handy.test.mjs und optionen-e9d-a.test.mjs), der danach wieder entfernt wird.
+  const KAUF_MESS = `
+    const w = d.defaultView;
+    const q = (s) => d.querySelector(s);
+    const v = q('#kauf-subscribestar'), k = q('#kauf-patreon'), neu = q('#neu');
+    if (!v || !k || !neu) return null;
+    const rv = v.getBoundingClientRect(), rk = k.getBoundingClientRect(), cv = w.getComputedStyle(v);
+    return {
+      text: v.textContent, href: v.getAttribute('href'), target: v.getAttribute('target'), rel: v.getAttribute('rel'), name: v.tagName,
+      hatVerweis: v.classList.contains('kauf-verweis'), hatKnopf: v.classList.contains('kauf-knopf'),
+      elternOk: v.parentElement.tagName === 'P' && v.parentElement.classList.contains('kauf-zeile') && v.parentElement.parentElement === neu,
+      bilder: v.querySelectorAll('svg, img').length, knoepfe: neu.querySelectorAll('a.kauf-knopf').length, knopfIstPatreon: neu.querySelector('a.kauf-knopf') === k,
+      knopfText: k.textContent, knopfSvg: k.querySelectorAll('svg').length,
+      vB: rv.width, vH: rv.height, vOben: rv.top, kUnten: rk.bottom, kB: rk.width, kH: rk.height,
+      ziel: parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue('--v-ziel')),
+      rahmen: [cv.borderTopWidth, cv.borderRightWidth, cv.borderBottomWidth, cv.borderLeftWidth], hintergrund: cv.backgroundColor,
+      handy: d.documentElement.getAttribute('data-handy'), breite: w.innerWidth,
+      schriftV: parseFloat(cv.fontSize), schriftK: parseFloat(w.getComputedStyle(k).fontSize), schriftP: parseFloat(w.getComputedStyle(q('#kauf-preis')).fontSize),
+    };`;
+  const kaufImIframe = (breite) => driver.executeAsyncScript(
+    `const breite = arguments[0];
+     const fertig = arguments[arguments.length - 1];
+     const f = document.createElement('iframe');
+     f.style.cssText = 'width:' + breite + 'px;height:800px;position:fixed;left:0;top:0;border:0';
+     f.src = location.href.split('#')[0];
+     const schlaf = (ms) => new Promise((r) => setTimeout(r, ms));
+     f.onload = async () => {
+       let aus;
+       try {
+         const d = f.contentDocument;
+         for (let i = 0; i < 100 && !d.getElementById('kauf-subscribestar'); i++) await schlaf(100);
+         const v = d.getElementById('kauf-subscribestar');
+         const p = v && v.closest('[role=tabpanel]');
+         if (p && p.hidden) {
+           const t = d.getElementById(p.getAttribute('aria-labelledby'));
+           if (t) t.click();
+         }
+         for (let i = 0; i < 50 && v && ((p && p.hidden) || v.getClientRects().length === 0); i++) await schlaf(100);
+         await schlaf(150);
+         aus = (() => { ${KAUF_MESS} })();
+       } catch (e) {
+         aus = { fehler: String(e) };
+       }
+       f.remove();
+       fertig(aus);
+     };
+     document.body.append(f);`,
+    breite,
+  );
+  const kauf1280 = await kaufImIframe(1280);
+  const kauf360 = await kaufImIframe(360);
+  for (const [w, m, ziel, soll, sV, sK, sP] of [['1280 Breite', kauf1280, 44, 1280, 14, 14, 16], ['360 Breite', kauf360, 48, 360, 16, 16, 16]]) {
+    const n = (t) => `Kaufblock 363: ${t} (${w})`;
+    if (!m || m.fehler) {
+      pruefe(false, n(`Messung gelungen ${JSON.stringify(m)}`));
+      continue;
+    }
+    pruefe(m.breite === soll, n(`innere Breite des Iframes ist ${soll} (gemessen ${m.breite})`));
+    console.log(`firefox: kaufblock ${w}: Fensterbreite ${m.breite}, Verweis ${m.vB.toFixed(1)} x ${m.vH.toFixed(1)}, oben ${m.vOben.toFixed(1)}, Knopf unten ${m.kUnten.toFixed(1)}, --v-ziel ${m.ziel}, data-handy ${m.handy}`);
+    pruefe(m.text === 'or join on SubscribeStar', n(`Text "${m.text}"`));
+    pruefe(m.href === links.subscribestar && m.target === '_blank' && m.rel === 'noopener', n(`href, target, rel ${m.href} ${m.target} ${m.rel}`));
+    pruefe(m.name === 'A' && m.hatVerweis && !m.hatKnopf && m.elternOk, n(`Element a.kauf-verweis in p.kauf-zeile in #neu ${m.name} ${m.hatVerweis} ${m.hatKnopf} ${m.elternOk}`));
+    pruefe(m.bilder === 0, n(`keine Plakette (${m.bilder} svg oder img)`));
+    pruefe(m.knoepfe === 1 && m.knopfIstPatreon && m.knopfText === 'Get it on Patreon' && m.knopfSvg === 1, n(`Patreon ist der eine Knopf ${m.knoepfe} ${m.knopfIstPatreon} ${m.knopfText} ${m.knopfSvg}`));
+    pruefe(m.vB > 0 && m.vH > 0 && m.kB > 0 && m.kH > 0 && m.vOben >= m.kUnten - 0.5, n(`Lage: Verweis oben ${m.vOben} unter Knopf unten ${m.kUnten}`));
+    pruefe(m.schriftV === sV && m.schriftK === sK && m.schriftP === sP, n(`Schrift Verweis ${m.schriftV} Knopf ${m.schriftK} Preis ${m.schriftP} (erwartet ${sV} ${sK} ${sP})`));
+    pruefe(m.ziel === ziel && m.vH >= m.ziel && m.vB >= m.ziel, n(`Trefferflaeche ${m.vB} x ${m.vH} bei Fensterbreite ${m.breite}, --v-ziel ${m.ziel} (erwartet ${ziel})`));
+  }
+  pruefe(kauf1280 && kauf1280.handy === null, 'Kaufblock 363: bei 1280 Breite kein Handy-Stand');
+  pruefe(kauf360 && kauf360.handy === '1', 'Kaufblock 363: der Iframe bei 360 Breite steht im Handy-Stand');
   pruefe((await text('.pack-wahl-knopf')) === 'Choose the pack file' && (await text('#datei-name')) === 'No file chosen yet', 'eigene Dateiwahl in Mias Sprache');
   pruefe(!(await sichtbar('#pack-daten')), 'ohne Pack keine Pack-Daten sichtbar');
   pruefe(!(await sichtbar('#entfernen')), 'ohne Pack kein Entfernen-Knopf');
