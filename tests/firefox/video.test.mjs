@@ -454,6 +454,455 @@ try {
     pruefe((await urteil('vl')) === 'verdeckt', 'nicht mehr verdeckt');
     pruefe((await status()).videoWechsel === 1, `videoWechsel ${(await status()).videoWechsel}`);
   });
+
+  // ---------- Regel PS: Pruefung beim Anhalten eines freien Videos (Namen beginnen mit "ps", VEIL_NUR=ps faehrt nur sie) ----------
+  // Sinngemaess wie tests/chromium/video-pause.spec.ts. Kein Seek ausser den vier Spruengen im Stand von ps-v (egal, wohin Firefox springt: jede Landung loest ein seeked und eine
+  // Sofortpruefung aus). Einen Pixelbeleg gibt es hier nicht: diese Datei hat kein Schaerfemass (Belegt wird ueber das Urteil im Stand und die Zaehler).
+  // Volles Trefferbild ab 3,5 s (Ende der Blende); currentTime liegt nach pause() bis rund 0,07 s Medienzeit unter der Medienzeit des angehaltenen Bilds, Schwelle 3,8 laesst 0,3 s Spiel.
+  const SCHWELLE_HALT = 3.8;
+  const UNTERGRENZE_HALT = 3.5;
+  const jetzt = () => driver.executeScript('return performance.now()');
+  const zeiten = async () => (await status())?.videoZeiten ?? [];
+  const ereignisse = (id) => driver.executeScript('return window.__ereignisse.filter((e) => e.id === arguments[0])', id);
+  const steheFrei = async (id, opt = {}) => {
+    await neuesVideo({ id, abspielen: false, ...opt });
+    await bis(`frei ${id}`, async () => (await urteil(id)) === 'frei', 30_000);
+  };
+  const ruheSeitStart = async (ms) =>
+    bis(`letzter Start mindestens ${ms} ms her`, async () => {
+      const z = await zeiten();
+      return z.length === 0 || (await jetzt()) - z[z.length - 1].t >= ms;
+    }, 20_000);
+  const haltAn = (o) =>
+    driver.executeAsyncScript(
+      `const o = arguments[0]; const fertig = arguments[arguments.length - 1];
+       const v = document.getElementById(o.id); v.playbackRate = o.rate;
+       window.spieleBis(v, o.schwelle).then((a) => {
+         (o.sprung || []).forEach((s, i) => { document.getElementById(s).currentTime = 1 + i * 0.3; });
+         document.dispatchEvent(new CustomEvent('veil-test', { detail: JSON.stringify({ videoVerzoegerungMs: 0 }) }));
+         fertig({ ct: v.currentTime, t: a.t, paused: v.paused, ended: v.ended });
+       });`,
+      o,
+    );
+  const pruefeAufbau = async (id, p0, a, was) => {
+    pruefe(a.paused, `${was}: Video steht nicht`);
+    pruefe((await urteil(id)) === 'frei', `${was}: Urteil beim Anhalten nicht frei`);
+    pruefe(a.ct >= UNTERGRENZE_HALT && a.ct <= 5.5, `${was}: Zeit beim Anhalten ${a.ct}`);
+    const n = (await pruefungen()) - p0;
+    pruefe(n === 1, `${was}: ${n} Pruefungsstarts seit play (verlangt genau einer)`);
+    const z = await zeiten();
+    pruefe(a.t - z[z.length - 1].t < 1400, `${was}: die haengende Pruefung war schon beantwortet`);
+  };
+  const pruefeVerdeckt = async (id, pAnhalten, a, frist, startsMax, was, zerlegeP0 = null) => {
+    await bis(`${was}: verdeckt im Stand`, async () => (await urteil(id)) === 'verdeckt', 12_000);
+    const w = (await wechsel(id)).filter((x) => x.v === 'verdeckt').pop();
+    const dt = w.t - a.t;
+    const nach = (await pruefungen()) - pAnhalten;
+    console.log(`firefox: ${was} verdeckt im Stand ${dt.toFixed(0)} ms nach dem Anhalten, ${nach} Pruefungsstart(s) danach`);
+    pruefe(dt <= frist, `${was}: verdeckt erst ${dt} ms nach dem Anhalten (Frist ${frist})`);
+    pruefe(nach <= startsMax, `${was}: ${nach} Starts nach dem Anhalten (hoechstens ${startsMax})`);
+    if (zerlegeP0 !== null) {
+      // Zeitzerlegung: die Wartezeit bis `verdeckt` kommt vom Test (Verzoegerung 1500 ms der haengenden Pruefung ab ihrem Start s1), nicht vom Produkt. Die Stand-Pruefung startet, sobald die
+      // haengende beantwortet ist (Verzoegerung plus eine Antwortzeit des Erkenners), und ist eine Antwortzeit nach ihrem Start verdeckt.
+      const gesamt = (await pruefungen()) - zerlegeP0;
+      const z = await zeiten();
+      const st = z.slice(z.length - gesamt).map((x) => x.t);
+      pruefe(st.length >= 2, `${was}: Zeitzerlegung: nur ${st.length} Starts seit play`);
+      const s1 = st[0];
+      const s2 = st[1];
+      console.log(`firefox: ${was} kuenstlich bis zur Antwort der haengenden Pruefung: ${(s1 + 1500 - a.t).toFixed(0)} ms; Stand-Pruefung startet ${(s2 - (s1 + 1500)).toFixed(0)} ms danach; verdeckt ${(w.t - s2).toFixed(0)} ms nach ihrem Start`);
+      pruefe(s2 - (s1 + 1500) >= 0 && s2 - (s1 + 1500) <= 400, `${was}: Stand-Pruefung startete ${s2 - (s1 + 1500)} ms nach der Antwort der haengenden`);
+      pruefe(w.t - s2 <= 600, `${was}: verdeckt ${w.t - s2} ms nach dem Start der Stand-Pruefung`);
+    }
+    const st = await driver.executeScript("const v = document.getElementById(arguments[0]); return [v.paused || v.ended, v.currentTime]", id);
+    pruefe(st[0] === true && st[1] === a.ct, `${was}: das Video steht nicht mehr am selben Bild ${JSON.stringify(st)}`);
+    const p2 = await pruefungen();
+    await warte(2500);
+    pruefe((await pruefungen()) === p2, `${was}: Pruefkreis, weiterer Start im Stand`);
+    const lauf = (await ereignisse(id)).filter((e) => e.t > a.t && (e.n === 'play' || e.n === 'playing'));
+    pruefe(lauf.length === 0, `${was}: das Video lief nach dem Anhalten weiter`);
+  };
+
+  await test('ps-a) Pause am neuen Bild bei haengender Pruefung: verdeckt im Stand mit hoechstens einem weiteren Start', async () => {
+    await oeffne('blende');
+    await steheFrei('a1');
+    await ruheSeitStart(1200);
+    await setzeTest({ videoVerzoegerungMs: 1500 });
+    const p0 = await pruefungen();
+    const a = await haltAn({ id: 'a1', schwelle: SCHWELLE_HALT, rate: 4 });
+    await pruefeAufbau('a1', p0, a, 'ps-a');
+    await pruefeVerdeckt('a1', p0 + 1, a, 4000, 1, 'ps-a', p0);
+  });
+
+  await test('ps-e) Ende der Aufnahme bei haengender Pruefung: verdeckt im Stand mit hoechstens einem weiteren Start', async () => {
+    await oeffne('ende');
+    await steheFrei('e1', { schleife: false });
+    await ruheSeitStart(1200);
+    await setzeTest({ videoVerzoegerungMs: 1500 });
+    const p0 = await pruefungen();
+    const a = await driver.executeAsyncScript(
+      `const fertig = arguments[arguments.length - 1];
+       const v = document.getElementById('e1'); v.playbackRate = 4;
+       const ende = new Promise((f) => v.addEventListener('ended', () => f(performance.now()), { once: true }));
+       v.play().catch(() => {});
+       Promise.race([ende, new Promise((f) => setTimeout(() => f(-1), 15000))]).then((t) => {
+         document.dispatchEvent(new CustomEvent('veil-test', { detail: JSON.stringify({ videoVerzoegerungMs: 0 }) }));
+         fertig({ ct: v.currentTime, t, paused: v.paused, ended: v.ended });
+       });`,
+    );
+    pruefe(a.t > 0 && a.ended, 'ps-e: das Video lief nicht ins Ende');
+    pruefe((await urteil('e1')) === 'frei', 'ps-e: Urteil beim Ende nicht frei');
+    pruefe((await pruefungen()) - p0 === 1, 'ps-e: nicht genau ein Pruefungsstart seit play');
+    const z = await zeiten();
+    pruefe(a.t - z[z.length - 1].t < 1400, 'ps-e: die haengende Pruefung war schon beantwortet');
+    console.log(`firefox: ps-e Ereignisfolge ${JSON.stringify((await ereignisse('e1')).map((e) => [e.n, Math.round(e.t), e.paused, e.ended]))}`);
+    await pruefeVerdeckt('e1', p0 + 1, a, 4000, 1, 'ps-e', p0);
+  });
+
+  await test('ps-5) kein Pruefkreis: Pause im sauberen Abschnitt gibt genau eine Pruefung, danach Ruhe und pause() auf dem stehenden Video ohne Start', async () => {
+    await oeffne();
+    await neuesVideo({ id: 'k1', autoplay: true });
+    await bis('frei', async () => (await urteil('k1')) === 'frei', 30_000);
+    await bis('neutraler Abschnitt, Pruefung meist fertig', async () => {
+      const ct = await driver.executeScript("return document.getElementById('k1').currentTime");
+      const z = await zeiten();
+      const her = z.length ? (await jetzt()) - z[z.length - 1].t : 0;
+      return ct >= 0.3 && ct <= 1.8 && her >= 450 && her <= 700;
+    }, 30_000);
+    const p0 = await pruefungen();
+    await driver.executeScript("document.getElementById('k1').pause()");
+    await warte(1800);
+    pruefe((await pruefungen()) - p0 === 1, `ps-5 (1): pause() gab ${(await pruefungen()) - p0} Starts`);
+    pruefe((await urteil('k1')) === 'frei', 'ps-5 (1): Urteil nicht mehr frei');
+    const p3 = await pruefungen();
+    await warte(2500);
+    pruefe((await pruefungen()) === p3, 'ps-5 (3): Start in der Ruhe im Stand');
+    await driver.executeScript("document.getElementById('k1').pause()");
+    await warte(1500);
+    pruefe((await pruefungen()) === p3, 'ps-5 (4): pause() auf dem stehenden Video gab einen Start');
+  });
+
+  await test('ps-k) Riegel-Folge: fuenfmal play und pause im selben Aufruf (Abstand 1300 ms) gibt je Runde hoechstens einen Pruefungsstart', async () => {
+    await oeffne();
+    await neuesVideo({ id: 'k2', autoplay: true });
+    await bis('frei', async () => (await urteil('k2')) === 'frei', 30_000);
+    await bis('neutraler Abschnitt, Pruefung meist fertig', async () => {
+      const ct = await driver.executeScript("return document.getElementById('k2').currentTime");
+      const z = await zeiten();
+      const her = z.length ? (await jetzt()) - z[z.length - 1].t : 0;
+      return ct >= 0.3 && ct <= 1.8 && her >= 450 && her <= 700;
+    }, 30_000);
+    await driver.executeScript("document.getElementById('k2').pause()");
+    await warte(1800);
+    pruefe((await urteil('k2')) === 'frei', 'ps-k: Urteil nach der Pause nicht frei');
+    for (let i = 0; i < 5; i++) {
+      const vor = await pruefungen();
+      await driver.executeScript("const v = document.getElementById('k2'); v.play().catch(() => {}); v.pause();");
+      await warte(1300);
+      const n = (await pruefungen()) - vor;
+      console.log(`firefox: ps-k Runde ${i + 1}: ${n} Pruefungsstart(s)`);
+      pruefe(n <= 1, `ps-k: Runde ${i + 1} gab ${n} Starts`);
+      pruefe((await urteil('k2')) === 'frei', 'ps-k: Urteil nicht mehr frei');
+    }
+  });
+
+  // ps-m: die Pruefung im Stand wartet nicht auf den Mindestabstand je Video und verschiebt den Bezug des Takts nicht. Rechnung: s1 ist die Sofortpruefung bei play, ta die Pause rund 500 ms danach.
+  // Mit Mindestabstand startete die Stand-Pruefung erst bei s1 + 1000 (rund 500 ms nach der Pause); ohne ihn sofort (s2 - ta <= 300 ms). Verschobe sie den Bezug, startete die Pruefung nach
+  // dem Weiterspielen bei s2 + 1000 (rund s1 + 1510); ohne Verschiebung bei s1 + 1000 (s3 - s1 zwischen 990 und 1250 ms).
+  await test('ps-m) Pruefung im Stand ohne Mindestabstand und ohne Verschiebung des Bezugs', async () => {
+    await oeffne();
+    await steheFrei('m1');
+    await ruheSeitStart(1200);
+    const p0 = await pruefungen();
+    const r = await driver.executeAsyncScript(
+      `const fertig = arguments[arguments.length - 1];
+       const v = document.getElementById('m1');
+       const warte = (ms) => new Promise((f) => setTimeout(f, ms));
+       const spielt = new Promise((f) => v.addEventListener('play', () => f(performance.now()), { once: true }));
+       v.play().catch(() => {});
+       spielt.then(async (tp) => {
+         await warte(500);
+         v.pause();
+         const ct = v.currentTime;
+         await warte(200);
+         v.play().catch(() => {});
+         // Nach dem zweiten play nur 1500 ms weiterlaufen (neutraler Abschnitt), dann anhalten: der harte Schnitt bei 3,0 s liegt ausserhalb des Falls.
+         await warte(1500);
+         v.pause();
+         fertig({ tp, ct, tpEnde: performance.now(), ctEnde: v.currentTime });
+       });`,
+    );
+    await warte(300);
+    const pause = (await ereignisse('m1')).find((e) => e.n === 'pause');
+    pruefe(!!pause, 'ps-m: das Ereignis pause kam nicht');
+    const ta = pause.t;
+    const n = (await pruefungen()) - p0;
+    const z = await zeiten();
+    const starts = z.slice(z.length - n).map((x) => x.t);
+    pruefe(starts.length >= 3, `ps-m: nur ${starts.length} Starts seit dem ersten play`);
+    const [s1, s2, s3] = starts;
+    console.log(`firefox: ps-m s1-tp ${(s1 - r.tp).toFixed(0)} ms, ta-s1 ${(ta - s1).toFixed(0)} ms, s2-ta ${(s2 - ta).toFixed(0)} ms, s3-s1 ${(s3 - s1).toFixed(0)} ms, Starts seit play: ${n}, currentTime bei der Pause ${r.ct}`);
+    pruefe(s1 - r.tp >= -50 && s1 - r.tp <= 80, `ps-m Voraussetzung: s1 - tp = ${s1 - r.tp} ms`);
+    pruefe(ta - s1 >= 450 && ta - s1 <= 700, `ps-m Voraussetzung: ta - s1 = ${ta - s1} ms`);
+    pruefe(r.ct < 2.5 && r.ctEnde < 2.5, `ps-m Voraussetzung: currentTime bei der Pause ${r.ct}, am Ende ${r.ctEnde}`);
+    pruefe((await wechsel('m1')).filter((w) => w.v === 'verdeckt' && w.t <= r.tpEnde).length === 0, 'ps-m Voraussetzung: das Urteil wurde vor dem Anhalten am Ende verdeckt');
+    pruefe(s2 - ta <= 300 && s2 >= ta - 5, `ps-m (1): s2 - ta = ${s2 - ta} ms`);
+    pruefe(s3 - s1 >= 990 && s3 - s1 <= 1250, `ps-m (2): s3 - s1 = ${s3 - s1} ms`);
+  });
+
+  // ps-f: natuerlicher Fall ohne Verzoegerung und ohne Testhaken. Das Video laeuft mit Geschwindigkeit 16 (Modus endbild: Testbild 0,5 bis 1,0 s, Ende bei 1,0 s; Schnitt und Ende liegen rund 31 und 62 ms nach play) so kurz, dass sein Ende in die
+  // Antwortzeit der Pruefung beim Abspielen faellt. Ohne die Regel bliebe das Endbild in diesem Aufbau offen: die Pruefung beim Abspielen hat das neutrale Anfangsbild gelesen, die Schnitterkennung
+  // laeuft waehrend einer Pruefung nicht und hat direkt danach kein Bezugsbild, im Stand prueft der Takt nicht. Mit der Regel braucht es die Antwort der laufenden Pruefung plus eine Antwortzeit des
+  // Erkenners; 500 ms lassen Spiel unter Last. Kein Pixelbeleg (diese Datei hat kein Schaerfemass).
+  await test('ps-f) Trefferbild nur in den letzten Bildern, ohne Verzoegerung, Geschwindigkeit 16: verdeckt im Stand spaetestens 500 ms nach dem Ende', async () => {
+    const gruende = [];
+    let geprueft = false;
+    for (let versuch = 1; versuch <= 5 && !geprueft; versuch++) {
+      await oeffne('endbild');
+      await steheFrei('f1', { schleife: false });
+      await ruheSeitStart(1200);
+      const p0 = await pruefungen();
+      const r = await driver.executeAsyncScript(
+        `const fertig = arguments[arguments.length - 1];
+         const v = document.getElementById('f1'); v.playbackRate = 16;
+         const ende = new Promise((f) => v.addEventListener('ended', () => f({ te: performance.now(), urteil: v.getAttribute('data-veil') || '', kenn: window.kennfeldJetzt(v) }), { once: true }));
+         v.play().catch(() => {});
+         const rate = v.playbackRate;
+         Promise.race([ende, new Promise((f) => setTimeout(() => f(null), 15000))]).then((e) => fertig(e ? { te: e.te, urteil: e.urteil, kenn: e.kenn, ct: v.currentTime, ended: v.ended, rate } : null));`,
+      );
+      let s1 = 0;
+      if (!r || !r.ended) gruende.push(`Versuch ${versuch}: das Video lief nicht ins Ende`);
+      else if (r.rate !== 16) gruende.push(`Versuch ${versuch}: playbackRate ist ${r.rate}, nicht 16`);
+      else if (r.urteil !== 'frei') gruende.push(`Versuch ${versuch}: beim Ereignis ended war das Urteil schon "${r.urteil}"`);
+      else if (!r.kenn.rot) gruende.push(`Versuch ${versuch}: Kennfeld bei ended nicht rot (${r.kenn.blau ? 'blau' : `anderes(${r.kenn.r},${r.kenn.g},${r.kenn.b})`}): das stehende Bild ist nicht das Trefferbild`);
+      else {
+        const z = await zeiten();
+        const n = (await pruefungen()) - p0;
+        const st = z.slice(z.length - n).map((x) => x.t);
+        // Das Ereignis pause kommt unmittelbar vor ended: die Pruefung im Stand darf dort schon starten, darum zaehlt nur ein Start zwischen s1 und te - 5 ms als ungueltig.
+        const zwischen = st.slice(1).filter((t) => t < r.te - 5);
+        if (st.length === 0) gruende.push(`Versuch ${versuch}: kein Pruefungsstart seit play`);
+        else if (zwischen.length > 0) gruende.push(`Versuch ${versuch}: ${zwischen.length} Pruefungsstart(s) zwischen s1 und te - 5 ms`);
+        else if (r.te - st[0] > 250) gruende.push(`Versuch ${versuch}: te - s1 = ${(r.te - st[0]).toFixed(0)} ms (hoechstens 250)`);
+        else s1 = st[0];
+      }
+      if (gruende.length >= versuch) continue;
+      await bis('ps-f: verdeckt', async () => (await urteil('f1')) === 'verdeckt', 8000);
+      const w = (await wechsel('f1')).filter((x) => x.v === 'verdeckt').pop();
+      const z = await zeiten();
+      const n = (await pruefungen()) - p0;
+      const st = z.slice(z.length - n).map((x) => x.t);
+      const s2 = st[1];
+      pruefe(s2 !== undefined, 'ps-f: kein zweiter Start');
+      console.log(`firefox: ps-f Kennfeld bei ended rot (${r.kenn.r},${r.kenn.g},${r.kenn.b}), te-s1 ${(r.te - s1).toFixed(0)} ms, s2-te ${(s2 - r.te).toFixed(0)} ms, tv-s2 ${(w.t - s2).toFixed(0)} ms, tv-te ${(w.t - r.te).toFixed(0)} ms`);
+      pruefe(w.t - r.te <= 500, `ps-f: verdeckt ${w.t - r.te} ms nach dem Ende`);
+      pruefe(s2 >= r.te - 5, `ps-f: s2 liegt ${r.te - s2} ms vor dem Ende (nicht im Stand)`);
+      // Ohne die Regel kaeme die Pruefung im Stand erst ueber eine gemeldete Schnittpruefung, fruehestens 300 ms (schnittMinMs) nach s1; mit der Regel startet sie beim Ende oder bei der Antwort von s1.
+      pruefe(s2 - s1 < 300, `ps-f: s2 - s1 = ${(s2 - s1).toFixed(0)} ms (s1 ${s1.toFixed(0)}, s2 ${s2.toFixed(0)}, te ${r.te.toFixed(0)}), verlangt unter 300`);
+      pruefe(st.filter((t) => t > s1 && t <= w.t).length <= 2, 'ps-f: mehr als zwei Starts nach s1 bis verdeckt');
+      const stand = await driver.executeScript("const v = document.getElementById('f1'); return [v.ended, v.currentTime]");
+      pruefe(stand[0] === true && stand[1] === r.ct, `ps-f: das Video steht nicht am selben Bild ${JSON.stringify(stand)}`);
+      const p2 = await pruefungen();
+      await warte(2500);
+      pruefe((await pruefungen()) === p2, 'ps-f: Start im Stand nach verdeckt');
+      geprueft = true;
+    }
+    pruefe(geprueft, `ps-f: kein gueltiger Versuch in fuenf Laeufen: ${JSON.stringify(gruende)}`);
+  });
+
+  await test('ps-n) ein nie gespieltes, stehendes, freies Video: pause() und 2500 ms Ruhe geben keinen Pruefungsstart', async () => {
+    await oeffne();
+    await steheFrei('n1');
+    await ruheSeitStart(1200);
+    const p0 = await pruefungen();
+    await driver.executeScript("document.getElementById('n1').pause()");
+    await warte(2500);
+    pruefe((await pruefungen()) === p0, 'ps-n: Pruefungsstart');
+    pruefe((await urteil('n1')) === 'frei', 'ps-n: Urteil nicht frei');
+  });
+
+  await test('ps-v) volles Budget: die Schuld geht nicht verloren, die Pruefung im Stand laeuft nach (Spruenge im Stand sinngemaess)', async () => {
+    await oeffne('blende');
+    await steheFrei('v1');
+    const extras = ['x1', 'x2', 'x3', 'x4'];
+    for (const x of extras) {
+      await steheFrei(x);
+      await driver.executeScript("const v = document.getElementById(arguments[0]); v.style.width = '100px'; v.style.height = '75px'; v.style.marginBottom = '4px';", x);
+    }
+    await ruheSeitStart(1200);
+    await setzeTest({ videoVerzoegerungMs: 1500 });
+    const p0 = await pruefungen();
+    const a = await haltAn({ id: 'v1', schwelle: SCHWELLE_HALT, rate: 4, sprung: extras });
+    await pruefeAufbau('v1', p0, a, 'ps-v');
+    await bis('ps-v: verdeckt', async () => (await urteil('v1')) === 'verdeckt', 12_000);
+    const w = (await wechsel('v1')).filter((x) => x.v === 'verdeckt').pop();
+    const danach = (await zeiten()).filter((z) => z.t >= a.t - 20).map((z) => z.t);
+    console.log(`firefox: ps-v Starts nach dem Anhalten (ms): ${JSON.stringify(danach.map((t) => Math.round(t - a.t)))}, verdeckt nach ${(w.t - a.t).toFixed(0)} ms`);
+    pruefe(danach.length >= 5, `ps-v: nur ${danach.length} Starts nach dem Anhalten`);
+    const stand = danach[4];
+    // Das Budget erlaubt hoechstens vier Starts in 1000 ms: der fuenfte Start ist fruehestens 1000 ms nach dem ersten der vier, also liegt dieser immer mindestens 1000 ms vor der
+    // Stand-Pruefung. (1a) Vier andere Starts im Fenster [stand - 1050, stand) und (1b) der vierte Start davor ist mindestens 990 ms alt: das Budget hat die Pruefung zurueckgehalten.
+    const vierVor = danach.slice(0, 4);
+    pruefe(vierVor.filter((t) => stand - t < 1050).length >= 4, 'ps-v (1a): keine vier anderen Starts im Fenster von 1050 ms vor der Stand-Pruefung');
+    pruefe(stand - vierVor[0] >= 990, `ps-v (1b): das Budget hat die Stand-Pruefung nicht zurueckgehalten (${Math.round(stand - vierVor[0])} ms nach dem ersten der vier)`);
+    console.log(`firefox: ps-v (1c) die Stand-Pruefung startete ${Math.round(stand - a.t)} ms nach dem Anhalten`);
+    pruefe(w.t > stand, 'ps-v (2): verdeckt vor dem Start der Stand-Pruefung');
+    pruefe(w.t - a.t <= 5000, `ps-v (3): verdeckt erst ${w.t - a.t} ms nach dem Anhalten`);
+    const lauf = (await ereignisse('v1')).filter((e) => e.t > a.t && (e.n === 'play' || e.n === 'playing'));
+    pruefe(lauf.length === 0, 'ps-v (2): das Video lief weiter');
+  });
+
+  // ps-w (Regel PS7): sinngemaess wie PS-w in tests/chromium/video-pause.spec.ts (w2 spielt mit Geschwindigkeit 0,8, w1 wechselt alle 100 ms zwischen play und pause, 3 s lang).
+  await test('ps-w) Folge aus pause und play alle 100 ms: hoechstens sieben Starts des Wechslers, das andere Video behaelt seinen Takt, die Schuld des letzten Anhaltens geht nicht verloren', async () => {
+    await oeffne();
+    await steheFrei('w1');
+    await steheFrei('w2');
+    await ruheSeitStart(1200);
+    const r = await driver.executeAsyncScript(
+      `const fertig = arguments[arguments.length - 1];
+       const w1 = document.getElementById('w1');
+       const w2 = document.getElementById('w2');
+       const warte = (ms) => new Promise((f) => setTimeout(f, ms));
+       (async () => {
+         w2.playbackRate = 0.8;
+         const t0 = performance.now();
+         w2.play().catch(() => {});
+         for (let k = 0; k < 30; k++) {
+           if (k % 2 === 0) w1.play().catch(() => {});
+           else w1.pause();
+           await warte(100);
+         }
+         const gelesen = { t0, tEnde: performance.now(), ct1: w1.currentTime, ct2: w2.currentTime, w2Spielt: !w2.paused && !w2.ended };
+         // w2 steht ab hier im neutralen Abschnitt (sonst erreichte es in der Wartezeit das Trefferbild bei 3,0 s).
+         gelesen.tW2Pause = performance.now();
+         w2.pause();
+         fertig(gelesen);
+       })();`,
+    );
+    // Die geschuldete Pruefung des letzten Anhaltens darf bis zu einer Taktzeit spaeter starten: erst nach 1400 ms lesen.
+    await warte(1400);
+    const z = await zeiten();
+    const von = r.t0 - 20;
+    const bisT = r.t0 + 3000;
+    const s1 = z.filter((x) => x.kennung === 'w1' && x.t >= von && x.t <= bisT).map((x) => x.t);
+    const s2 = z.filter((x) => x.kennung === 'w2' && x.t >= von && x.t <= bisT).map((x) => x.t);
+    const luecken = s2.slice(1).map((t, i) => t - s2[i]);
+    console.log(`firefox: ps-w Starts w1: ${s1.length} (ohne PS7 etwa 9 bis 12), w2: ${s2.length}, Luecken w2 ${JSON.stringify(luecken.map(Math.round))}`);
+    const ev = await ereignisse('w1');
+    pruefe(ev.filter((e) => e.n === 'pause' && e.t >= von && e.t <= r.tEnde + 50).length >= 12, 'ps-w Voraussetzung: weniger als 12 pause-Ereignisse von w1');
+    pruefe(r.w2Spielt, 'ps-w Voraussetzung: w2 lief nicht die ganze Zeit');
+    pruefe(r.ct1 < 2.5 && r.ct2 < 2.8, `ps-w Voraussetzung: neutraler Abschnitt verlassen (${r.ct1}, ${r.ct2})`);
+    pruefe((await wechsel('w1')).concat(await wechsel('w2')).filter((w) => w.v === 'verdeckt').length === 0, 'ps-w Voraussetzung: ein Video wurde verdeckt');
+    pruefe(s1.length <= 7, `ps-w (1): ${s1.length} Starts von w1 in 3 s`);
+    pruefe(s2.length >= 2, `ps-w (2): nur ${s2.length} Starts von w2`);
+    pruefe(luecken.every((l) => l <= 1250), `ps-w (2): Luecke von w2 ueber eine Taktzeit plus 250 ms: ${JSON.stringify(luecken)}`);
+    const letzte = ev.filter((e) => e.n === 'pause').pop();
+    const nachLetzter = z.filter((x) => x.kennung === 'w1' && x.t >= letzte.t - 5).map((x) => x.t);
+    pruefe(nachLetzter.length >= 1, 'ps-w (3): nach dem letzten pause() startet keine Pruefung von w1');
+    pruefe(nachLetzter[0] - letzte.t <= 1300, `ps-w (3): erster Start ${nachLetzter[0] - letzte.t} ms nach dem letzten pause`);
+    // Die vom letzten play offene Sofortpruefung (alter Grund) darf nach dem Stopp-Start noch einmal starten (PS6): hoechstens ein weiterer Start, danach 1500 ms Ruhe.
+    await warte(2800);
+    const alle3 = (await zeiten()).filter((x) => x.kennung === 'w1' && x.t >= letzte.t - 5).map((x) => x.t);
+    console.log(`firefox: ps-w (3) Starts nach dem letzten pause: ${alle3.length}, ms nach dem Ereignis ${JSON.stringify(alle3.map((t) => Math.round(t - letzte.t)))}`);
+    pruefe(alle3.length <= 2, `ps-w (3): ${alle3.length} Starts nach dem letzten pause`);
+    const jetzt3 = await driver.executeScript('return performance.now()');
+    pruefe(jetzt3 - alle3[alle3.length - 1] >= 1500, 'ps-w (3): weniger als 1500 ms Ruhe nach dem letzten Start');
+  });
+
+  // ps-y (Regel PS7): sinngemaess wie PS-y in tests/chromium/video-pause.spec.ts: eine Schuld, die allein auf ihren Stopp-Zeitpunkt wartet.
+  await test('ps-y) Schuld ohne alten Grund wartet auf ihren Stopp-Zeitpunkt (ta + 1000) und startet dann', async () => {
+    let gueltig = false;
+    const gruende = [];
+    for (let versuch = 0; versuch < 3 && !gueltig; versuch++) {
+      await oeffne();
+      await neuesVideo({ id: 'y1', autoplay: true });
+      await bis('frei', async () => (await urteil('y1')) === 'frei', 30_000);
+      const plan = await bis('neuer Start im neutralen Anfang', async () => {
+        const z = (await zeiten()).filter((x) => x.kennung === 'y1');
+        if (!z.length) return null;
+        const her = (await jetzt()) - z[z.length - 1].t;
+        const ct = await driver.executeScript("return document.getElementById('y1').currentTime");
+        return her >= 0 && her <= 120 && ct >= 0.2 && ct <= 1.3 ? { her } : null;
+      }, 40_000);
+      const r = await driver.executeAsyncScript(
+        `const fertig = arguments[arguments.length - 1];
+         const v = document.getElementById('y1');
+         const delay = 880 - arguments[0];
+         setTimeout(() => v.pause(), delay);
+         setTimeout(() => { v.play().catch(() => {}); }, delay + 300);
+         setTimeout(() => v.pause(), delay + 600);
+         setTimeout(() => fertig({ ct: v.currentTime, steht: v.paused }), delay + 600 + 3000);`,
+        plan.her,
+      );
+      const ev = (await ereignisse('y1')).filter((e) => e.n === 'pause' || e.n === 'play');
+      const pausen = ev.filter((e) => e.n === 'pause');
+      const ta = pausen[0]?.t;
+      const tPlay = ev.find((e) => e.n === 'play' && ta !== undefined && e.t > ta)?.t;
+      const tPause2 = pausen[1]?.t;
+      const z = (await zeiten()).filter((x) => x.kennung === 'y1').map((x) => x.t);
+      const vor = z.filter((t) => ta !== undefined && t < ta - 5);
+      const s1 = vor[vor.length - 1];
+      if (ta === undefined || tPlay === undefined || tPause2 === undefined || s1 === undefined || ta - s1 < 780 || ta - s1 > 980 || r.ct >= 2.8) {
+        gruende.push(`Versuch ${versuch + 1}: ta - s1 = ${ta !== undefined && s1 !== undefined ? Math.round(ta - s1) : 'n/a'}, ct ${r.ct}`);
+        continue;
+      }
+      gueltig = true;
+      console.log(`firefox: ps-y ta - s1 ${Math.round(ta - s1)} ms, Starts relativ zu ta: ${JSON.stringify(z.filter((t) => t >= ta - 5).map((t) => Math.round(t - ta)))}, tPlay ${Math.round(tPlay - ta)}, tPause2 ${Math.round(tPause2 - ta)}`);
+      pruefe(z.some((t) => t >= ta - 5 && t <= ta + 150), 'ps-y (1): kein Start in [ta - 5, ta + 150]');
+      pruefe(z.some((t) => t >= tPlay - 5 && t <= tPlay + 150), 'ps-y (2): kein Start in [tPlay - 5, tPlay + 150]');
+      pruefe(!z.some((t) => t >= tPause2 - 5 && t <= ta + 990), 'ps-y (3): Start beim zweiten Anhalten vor ta + 990');
+      const sStopp = z.find((t) => t >= ta + 995 && t <= ta + 1300);
+      pruefe(sStopp !== undefined, 'ps-y (4): kein Start in [ta + 995, ta + 1300]');
+      pruefe(sStopp === undefined || !z.some((t) => t > sStopp + 5 && t <= sStopp + 1500), 'ps-y (5): weiterer Start in den 1500 ms danach');
+      pruefe((await urteil('y1')) === 'frei' && (await wechsel('y1')).filter((w) => w.v === 'verdeckt').length === 0, 'ps-y (6): y1 wurde verdeckt');
+    }
+    pruefe(gueltig, `ps-y: kein gueltiger Versuch in drei Laeufen: ${JSON.stringify(gruende)}`);
+  });
+
+  // ps-z (Regel PS7): sinngemaess wie PS-z in tests/chromium/video-pause.spec.ts: eine beim Sichtbarwerden nachgeholte Schuld verschiebt den Bezug nicht.
+  await test('ps-z) eine beim Sichtbarwerden nachgeholte Schuld verschiebt den Bezug nicht, die Pruefung bei play startet sofort', async () => {
+    await oeffne();
+    await neuesVideo({ id: 'z1', autoplay: true });
+    await bis('frei', async () => (await urteil('z1')) === 'frei', 30_000);
+    await bis('neutraler Anfang', async () => {
+      const ct = await driver.executeScript("return document.getElementById('z1').currentTime");
+      return ct >= 0.2 && ct <= 0.5;
+    }, 30_000);
+    const r = await driver.executeAsyncScript(
+      `const fertig = arguments[arguments.length - 1];
+       const v = document.getElementById('z1');
+       const warte = (ms) => new Promise((f) => setTimeout(f, ms));
+       (async () => {
+         window.scrollTo(0, 2800);
+         const tAus = performance.now();
+         await warte(150);
+         v.pause();
+         const tPause = performance.now();
+         const ctPause = v.currentTime;
+         await warte(1450);
+         window.scrollTo(0, 0);
+         const tEin = performance.now();
+         await warte(400);
+         v.play().catch(() => {});
+         const tPlay = performance.now();
+         const ctPlay = v.currentTime;
+         await warte(300);
+         v.pause();
+         await warte(1400);
+         fertig({ tAus, tPause, tEin, tPlay, ctPause, ctPlay, ctEnde: v.currentTime });
+       })();`,
+    );
+    await warte(300);
+    const z = (await zeiten()).filter((x) => x.kennung === 'z1').map((x) => x.t);
+    console.log(`firefox: ps-z Starts von z1 relativ zu tEin (ms): ${JSON.stringify(z.filter((t) => t >= r.tAus - 1500).map((t) => Math.round(t - r.tEin)))}, tAus ${Math.round(r.tAus - r.tEin)}, tPause ${Math.round(r.tPause - r.tEin)}, tPlay ${Math.round(r.tPlay - r.tEin)}, Medienzeit bei tPause ${r.ctPause.toFixed(2)}, bei tPlay ${r.ctPlay.toFixed(2)}`);
+    pruefe(z.filter((t) => t >= r.tAus + 300 && t <= r.tEin - 5).length === 0, 'ps-z (1) Voraussetzung: Start von z1 ausserhalb des Bilds');
+    const beiEin = z.filter((t) => t >= r.tEin - 5 && t <= r.tPlay - 5);
+    pruefe(beiEin.length === 1 && beiEin[0] <= r.tEin + 300, `ps-z (2): ${beiEin.length} Starts zwischen Sichtbarwerden und play (verlangt genau einer, beim Sichtbarwerden)`);
+    const beiPlay = z.filter((t) => t >= r.tPlay - 5 && t <= r.tPlay + 150);
+    pruefe(beiPlay.length >= 1, 'ps-z (3): die Pruefung bei play startet nicht sofort');
+    pruefe(beiPlay.length >= 1 && z.filter((t) => t > beiPlay[0] && t <= r.tPlay + 290).length === 0, 'ps-z (3b): Schnitt-Weg aktiv, Aufbau trennt nicht');
+    pruefe(r.ctEnde < 2.5 && (await wechsel('z1')).filter((w) => w.v === 'verdeckt').length === 0, `ps-z (4): z1 verdeckt oder Abschnitt verlassen (${r.ctEnde})`);
+  });
 } catch (fehler) {
   console.error('firefox: FEHLER', fehler);
   fehlerListe.push('Aufbau');

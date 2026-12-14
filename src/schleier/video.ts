@@ -10,6 +10,9 @@ import {
   deckeZuBeiNachschau,
   neuesStandbild,
   standbildBerechtigt,
+  stoppSchuldet,
+  waehleStoppStart,
+  tilgtStoppSchuld,
   STAND_ABWEICHUNG_MAX,
   zeigtPoster,
   zeigtPosterAm,
@@ -23,6 +26,8 @@ import {
   type StandErgebnis,
   type StandFakten,
   type StandbildStand,
+  type StoppMerker,
+  type StoppWahl,
   type ZuGrund,
 } from './video-standbild.ts';
 
@@ -58,7 +63,7 @@ export interface VideoHaken {
   // Liest das aktuelle Einzelbild und fragt den Erkenner. 'unlesbar' (kein Pixelzugriff) zaehlt wie ein Fehler.
   pruefe(el: HTMLVideoElement): Promise<VideoErgebnis | 'unlesbar'>;
   // Eine Video-Pruefung beginnt (im selben Augenblick, in dem das Budget sie zaehlt): Zaehler und Zeitstempel des Testhakens.
-  beiStart(art: 'erst' | 'takt', zeit: number): void;
+  beiStart(art: 'erst' | 'takt', zeit: number, el: HTMLVideoElement): void;
   // Die Frist einer Nachpruefung ist abgelaufen (Zaehler des Testhakens).
   beiFrist(): void;
   // Was das Element gerade wirklich zeigt (Attribut data-veil), unabhaengig vom Urteil im Zustand: ein vorlaeufig verdecktes Video zeigt
@@ -162,6 +167,8 @@ type Frist = ReturnType<typeof setTimeout>;
 interface ElementStand {
   letzterWechsel: number;
   letzterStart: number;
+  // Beginn der letzten Pruefung einer Stopp-Schuld (Regel PS7): hoechstens eine je Taktzeit ohne Mindestabstand.
+  letzterStopp: number;
   unterwegs: boolean;
   // Erledigt sich, wenn die laufende Pruefung endet.
   ende: Promise<void> | null;
@@ -212,12 +219,17 @@ export interface VideoLauf {
   // Aufnahme der laufenden Standbild-Pruefung (null = die laufende Pruefung ist eine gewoehnliche).
   standAufnahme: StandAufnahme | null;
   // Stand des Videos beim Start der laufenden Pruefung: stand es schon, galt die Pruefung (auch eine gewoehnliche, etwa nach einem Sprung) genau diesem Bild.
-  startStand: { steht: boolean; lief: boolean; ct: number } | null;
+  startStand: { steht: boolean; lief: boolean; ct: number; epoche: number; quelle: string; sprung: number } | null;
   // Nachschau im Takt und Bildwaechter, solange `kopie` besteht.
   standNachschau: ReturnType<typeof setInterval> | null;
   standWaechter: number | null;
   // Zaehlt loadstart und emptied (Quellenwechsel).
   epoche: number;
+  // ---- Pruefung beim Anhalten eines freien Videos (Regel PS, video-standbild.ts) ----
+  // Das Bild, das die letzte saubere Pruefung im Stand gelesen hat (nur in `fertig` gesetzt, faellt bei jedem Zeichen einer Aenderung), oder null.
+  stoppGeprueft: StoppMerker | null;
+  // Pause oder Ende eines freien Videos schuldet eine Pruefung des stehenden Bilds, die noch nicht getilgt ist.
+  stoppSchuld: boolean;
 }
 
 interface KopieStand {
@@ -295,7 +307,7 @@ export class VideoTakt {
   private standVon(el: HTMLVideoElement): ElementStand {
     let s = this.staende.get(el);
     if (!s) {
-      s = { letzterWechsel: Number.NEGATIVE_INFINITY, letzterStart: Number.NEGATIVE_INFINITY, unterwegs: false, ende: null, nach: null, nr: 0 };
+      s = { letzterWechsel: Number.NEGATIVE_INFINITY, letzterStart: Number.NEGATIVE_INFINITY, letzterStopp: Number.NEGATIVE_INFINITY, unterwegs: false, ende: null, nach: null, nr: 0 };
       this.staende.set(el, s);
     }
     return s;
@@ -323,17 +335,20 @@ export class VideoTakt {
       clearTimeout(uhr);
     }
     if (!pruefbar()) return 'kein';
-    return this.fuehreAus(s, 'erst', fn);
+    return this.fuehreAus(s, 'erst', fn, true, false, el);
   }
 
   // Startet eine Pruefung: Budget, Beginn und "unterwegs" gelten je Element. fn laeuft sofort (der Pixelzugriff geschieht im selben Takt).
-  private fuehreAus<T>(s: ElementStand, art: 'erst' | 'takt', fn: () => Promise<T>, imBudget = true): Promise<T> {
+  // `stopp` (nur die Pruefung einer Stopp-Schuld, F8 und PS7): der Bezug des Mindestabstands (`letzterStart`) bleibt, so startet nach dem Weiterspielen jede Pruefung zur selben Zeit wie sonst;
+  // stattdessen zaehlt `letzterStopp` (hoechstens ein Stopp-Start je Taktzeit).
+  private fuehreAus<T>(s: ElementStand, art: 'erst' | 'takt', fn: () => Promise<T>, imBudget = true, stopp = false, el?: HTMLVideoElement): Promise<T> {
     const jetzt = performance.now();
     const nr = ++s.nr;
     s.unterwegs = true;
-    s.letzterStart = jetzt;
+    if (stopp) s.letzterStopp = jetzt;
+    else s.letzterStart = jetzt;
     if (imBudget) this.budget.nimm(jetzt);
-    this.haken.beiStart(art, jetzt);
+    this.haken.beiStart(art, jetzt, el ?? ({ id: '' } as HTMLVideoElement));
     let p: Promise<T>;
     try {
       p = fn();
@@ -401,6 +416,8 @@ export class VideoTakt {
       standNachschau: null,
       standWaechter: null,
       epoche: 0,
+      stoppGeprueft: null,
+      stoppSchuld: false,
     };
     z.video = lauf;
     this.laeufe.add(lauf);
@@ -418,6 +435,11 @@ export class VideoTakt {
     auf('playing', () => this.plane(lauf));
     auf('pause', () => this.beiStopp(lauf));
     auf('ended', () => this.beiStopp(lauf));
+    // PS4 (die Schuld geht nie verloren): war das Video beim Anhalten noch nicht pruefbar (readyState unter 2), holt das Erreichen der Bilddaten die Pruefung im Stand nach.
+    auf('canplay', () => this.fordereStopp(lauf));
+    auf('loadeddata', () => this.fordereStopp(lauf));
+    auf('loadedmetadata', () => this.fordereStopp(lauf)); // PS7: Bildmasse da (berechtigt verlangt videoWidth)
+    auf('resize', () => this.fordereStopp(lauf));
     auf('emptied', () => {
       this.verwirfWartendeFreigabe(lauf);
       this.entwaffne(lauf);
@@ -471,9 +493,11 @@ export class VideoTakt {
     if (lauf.verpasst || (!lauf.el.paused && !lauf.el.ended)) {
       lauf.verpasst = false;
       this.alsFaellig(lauf, true);
+      this.fordereStopp(lauf); // PS7: eine offene Stopp-Schuld wird auch hier nachgeholt (die Wahl in verteile sieht sie)
     } else {
       this.plane(lauf);
       this.standbildPlane(lauf);
+      this.fordereStopp(lauf); // PS4: die Schuld bleibt bis zur Sichtbarkeit bestehen
     }
   }
 
@@ -493,6 +517,29 @@ export class VideoTakt {
       this.alsFaellig(lauf, true);
     }
     this.standbildPlane(lauf); // E3c: im Stand wird das Standbild geprueft (nur unter den Bedingungen der Regel)
+    // PS1: ein freies Video ohne Leinwand schuldet eine Pruefung des stehenden Bilds, ausser dieses Bild hat die letzte saubere Pruefung schon gelesen.
+    if (!lauf.tot && stoppSchuldet({ soll: lauf.soll, schnell: lauf.schnell, merker: lauf.stoppGeprueft, ct: lauf.el.currentTime, epoche: lauf.epoche, quelle: lauf.el.currentSrc })) {
+      lauf.stoppSchuld = true;
+      this.fordereStopp(lauf);
+    }
+  }
+
+  // Die Schuld steht, das Video steht und ist ein freies Video ohne Leinwand (Soll und Schnell gelten wie bei der Entstehung, F1).
+  private schuldSteht(lauf: VideoLauf): boolean {
+    return lauf.stoppSchuld && lauf.soll === 'frei' && !lauf.schnell && this.steht(lauf);
+  }
+
+  // F6: solange die Schuld steht, das Video steht und nicht springt, laeuft eine Pruefung dieses Laufs, oder der Lauf ist faellig, oder `stand.nach` ist gesetzt.
+  // Hier wird nur eingereiht, wenn keine Pruefung laeuft (deren Ende ruft diese Methode wieder). Waehrend eines Sprungs fordert sie nichts: `seeked` loest die Sofortpruefung aus.
+  private fordereStopp(lauf: VideoLauf): void {
+    if (lauf.tot || !lauf.stoppSchuld) return;
+    if (lauf.soll !== 'frei' || lauf.schnell || !this.steht(lauf)) {
+      lauf.stoppSchuld = false;
+      return;
+    }
+    if (lauf.el.seeking || lauf.laeuft) return;
+    // PS7: nicht als Sofortpruefung einreihen (sonst gaelte die Schuld als alter Grund und verschoebe den Bezug des Mindestabstands), sondern als Stopp-Grund (`verteile`).
+    this.alsFaellig(lauf, false);
   }
 
   private beiZeit(lauf: VideoLauf): void {
@@ -511,9 +558,12 @@ export class VideoTakt {
     if (!lauf || lauf.schnell === an) return;
     lauf.schnell = an;
     if (an) this.kopieWeg(lauf, 'play'); // K7/K4: ein Video, das die Leinwand bekommt, verliert zuerst seine Kopie
+    if (an) lauf.stoppSchuld = false; // F5: die Leinwand fordert ihre Pruefungen selbst
     this.entwaffne(lauf);
-    if (!an) this.plane(lauf);
-    else if (!lauf.laeuft) this.armiere(lauf);
+    if (!an) {
+      this.plane(lauf);
+      this.fordereStopp(lauf);
+    } else if (!lauf.laeuft) this.armiere(lauf);
   }
 
   // Die Leinwand hat das naechste Bild analysiert: eine Pruefung darf starten, wenn keine laeuft und die Untergrenze verstrichen ist.
@@ -632,6 +682,8 @@ export class VideoTakt {
         lauf.sofortOffen = false;
         lauf.verpasst = true;
       }
+      // PS7: die Stopp-Schuld setzt nie `verpasst` (sonst holte sichtGeaendert sie als Sofortpruefung nach und verschoebe den Bezug). Sie bleibt als `stoppSchuld` stehen
+      // und wird von jeder Stelle nachgeholt, an der das Video wieder pruefbar werden kann (fordereStopp).
     }
     if (lauf.handle !== null) {
       try {
@@ -668,18 +720,40 @@ export class VideoTakt {
 
   // ---------- Verteilen: aelteste letzte Pruefung zuerst, Budget je Dokument ----------
 
+  // Die Wahl des Starts fuer einen Lauf (Regel PS7): 'alt' (genau wie vor der Regel PS), 'stopp' (Stopp-Schuld, hoechstens einmal je Taktzeit, Vorrang, kein Bezug), eine Wartezeit,
+  // oder null, wenn keiner der beiden Gruende gilt (das Video ist nicht pruefbar).
+  private wahlFuer(lauf: VideoLauf, jetzt: number): StoppWahl | null {
+    const stoppGrund = this.schuldSteht(lauf) && this.berechtigt(lauf, true);
+    const altGrund = this.berechtigt(lauf, lauf.sofortOffen);
+    if (!altGrund && !stoppGrund) return null;
+    const abstandAlt = lauf.schnell ? (this.g.schnellMs ?? 15) : lauf.schnitt ? (this.g.schnittMinMs ?? 300) : this.g.taktMs;
+    return waehleStoppStart({
+      jetzt,
+      altGrund,
+      fruehAlt: lauf.stand.letzterStart + abstandAlt,
+      schuld: stoppGrund,
+      fruehStopp: lauf.stand.letzterStopp + this.g.taktMs,
+    });
+  }
+
   private verteile(): void {
     let wartezeit = 0;
-    const liste = [...this.faellig].sort((a, b) => a.stand.letzterStart - b.stand.letzterStart);
+    // F11 und PS7: Vorrang nur fuer Laeufe, deren Wahl jetzt `stopp` ist (eine Uhrzeit vor dem Sortieren), sonst aelteste letzte Pruefung zuerst.
+    const t0 = performance.now();
+    const vorrang = new Map<VideoLauf, number>();
+    for (const l of this.faellig) vorrang.set(l, this.wahlFuer(l, t0) === 'stopp' ? 1 : 0);
+    const liste = [...this.faellig].sort((a, b) => vorrang.get(b)! - vorrang.get(a)! || a.stand.letzterStart - b.stand.letzterStart);
     for (const lauf of liste) {
       const jetzt = performance.now(); // jede Pruefung kostet Zeit (Pixel lesen): die Uhr je Video neu lesen
       if (lauf.tot) {
         this.faellig.delete(lauf);
         continue;
       }
-      if (!this.berechtigt(lauf, lauf.sofortOffen)) {
+      // F7: die Schuld einer Stopp-Pruefung gilt wie eine Sofortpruefung (auch im Stand); ist das Video nicht pruefbar, bleibt die Schuld und gilt als verpasst.
+      const wahl = this.wahlFuer(lauf, jetzt);
+      if (wahl === null) {
         this.faellig.delete(lauf);
-        if (lauf.sofortOffen) lauf.verpasst = true;
+        if (lauf.sofortOffen) lauf.verpasst = true; // die Stopp-Schuld bleibt als Merker stehen (fordereStopp holt sie nach), sie setzt nie `verpasst`
         lauf.sofortOffen = false;
         continue;
       }
@@ -689,16 +763,14 @@ export class VideoTakt {
         lauf.stand.nach = () => this.alsFaellig(lauf, false);
         continue;
       }
-      const abstand = lauf.schnell ? (this.g.schnellMs ?? 15) : lauf.schnitt ? (this.g.schnittMinMs ?? 300) : this.g.taktMs;
-      const fruehestens = lauf.stand.letzterStart + abstand;
-      if (jetzt < fruehestens) {
-        // Zu bald nach der letzten Pruefung dieses Videos: nie oefter als einmal je Taktzeit.
+      if (typeof wahl === 'object') {
+        // Zu bald nach der letzten Pruefung dieses Videos (alter Grund: einmal je Taktzeit) oder nach dem letzten Stopp-Start: der Lauf wartet auf seinen Zeitpunkt, die Schuld bleibt (PS4).
         this.faellig.delete(lauf);
         if (!lauf.fruehTimer) {
           lauf.fruehTimer = setTimeout(() => {
             lauf.fruehTimer = null;
             this.alsFaellig(lauf, false);
-          }, fruehestens - jetzt + 1);
+          }, wahl.warteBis - jetzt + 1);
         }
         continue;
       }
@@ -709,7 +781,7 @@ export class VideoTakt {
         continue; // bleibt faellig; dank der Sortierung kommt beim naechsten Platz das aelteste zuerst
       }
       this.faellig.delete(lauf);
-      this.starte(lauf);
+      this.starte(lauf, wahl);
     }
     if (this.budgetTimer) {
       clearTimeout(this.budgetTimer);
@@ -723,7 +795,7 @@ export class VideoTakt {
     }
   }
 
-  private starte(lauf: VideoLauf): void {
+  private starte(lauf: VideoLauf, wahl: 'alt' | 'stopp'): void {
     lauf.laeuft = true;
     lauf.verfallen = false;
     lauf.sofortOffen = false;
@@ -734,7 +806,16 @@ export class VideoTakt {
     // E3c: gilt diese Pruefung dem Standbild? Dann wird im selben Augenblick, in dem die Pixel gelesen werden (fuehreAus ruft die Pruefung sofort), der Daumen
     // des gezeigten Bilds aufgenommen. Ob die Pruefung zaehlt, entscheidet erst die Antwort (bewerteStandbildPruefung).
     lauf.standAufnahme = this.standAufnahmeJetzt(lauf);
-    lauf.startStand = { steht: lauf.el.paused || lauf.el.ended, lief: !lauf.el.paused && !lauf.el.ended && !lauf.el.seeking, ct: lauf.el.currentTime };
+    lauf.startStand = {
+      steht: lauf.el.paused || lauf.el.ended,
+      lief: !lauf.el.paused && !lauf.el.ended && !lauf.el.seeking,
+      ct: lauf.el.currentTime,
+      epoche: lauf.epoche,
+      quelle: lauf.el.currentSrc,
+      sprung,
+    };
+    // F8 und PS7: die Pruefung einer Stopp-Schuld (Wahl von `verteile`) verschiebt den Bezug des Mindestabstands nicht und zaehlt als Stopp-Start.
+    const stoppStart = wahl === 'stopp';
     // Frist: bleibt die Antwort ueber 2 Taktzeiten aus (haengender Erkenner), gilt das wie ein Fehler: sofort verdecken. Eine zweite
     // Anfrage startet erst, wenn diese beendet ist (laeuft bleibt gesetzt); ihre spaete Antwort wird nicht mehr gewertet.
     lauf.fristTimer = setTimeout(() => {
@@ -755,7 +836,7 @@ export class VideoTakt {
       this.gleicheAn(lauf);
     }, this.g.taktMs * 2);
     const aufn = lauf.standAufnahme;
-    this.fuehreAus(lauf.stand, 'takt', () => this.haken.pruefe(lauf.el), !lauf.schnell).then(
+    this.fuehreAus(lauf.stand, 'takt', () => this.haken.pruefe(lauf.el), !lauf.schnell, stoppStart, lauf.el).then(
       (ergebnis) => this.fertig(lauf, ergebnis, sprung, generation, aufn),
       () => this.fertig(lauf, 'fehler', sprung, generation, aufn),
     );
@@ -771,6 +852,18 @@ export class VideoTakt {
     if (lauf.tot || lauf.z.generation !== generation || !this.haken.aktiv()) return;
     this.beiErgebnis?.(lauf.el, lauf.z);
     const e: VideoErgebnis = ergebnis === 'unlesbar' ? 'fehler' : ergebnis;
+    // PS4: gilt diese Antwort dem stehenden Bild von heute (Aufnahme im Stand, seither nichts geaendert)? Nur dann tilgt sie die Schuld und belegt das Bild als sauber geprueft.
+    const tilgt =
+      !lauf.verfallen &&
+      !!startStand &&
+      tilgtStoppSchuld(startStand, {
+        steht: this.steht(lauf),
+        seeking: lauf.el.seeking,
+        ct: lauf.el.currentTime,
+        epoche: lauf.epoche,
+        quelle: lauf.el.currentSrc,
+        sprung: lauf.z.sprung,
+      });
     if (lauf.verfallen) {
       // Die Antwort kam nach der Frist: das Video ist schon verdeckt, die Antwort zeigt ein altes Bild und zaehlt nicht.
       lauf.verfallen = false;
@@ -791,12 +884,18 @@ export class VideoTakt {
       // Standbilds schon: eine zweite Pruefung desselben Bilds brauchte niemand.
       if (e !== 'sauber' && startStand?.steht && this.steht(lauf) && lauf.el.currentTime === startStand.ct && !lauf.el.seeking) this.standbildBeenden(lauf);
     }
+    if (tilgt) {
+      lauf.stoppSchuld = false;
+      // F4: der Merker "dieses stehende Bild ist sauber geprueft" entsteht nur hier (nicht sauber fuehrte oben schon zu `verdeckt`).
+      if (ergebnis === 'sauber') lauf.stoppGeprueft = { ct: lauf.el.currentTime, epoche: lauf.epoche, quelle: lauf.el.currentSrc };
+    }
     if (lauf.nochmal) {
       lauf.nochmal = false;
       this.alsFaellig(lauf, true);
     } else {
       this.plane(lauf);
       this.standbildPlane(lauf); // E3c: die naechste Pruefung desselben Standbilds, falls noch eine fehlt
+      this.fordereStopp(lauf); // PS4: eine Antwort von vor dem Anhalten tilgt nicht, dann laeuft die Pruefung im Stand nach
     }
   }
 
@@ -1072,6 +1171,9 @@ export class VideoTakt {
     }
     // Quellenwechsel (Fenster und Element melden dasselbe Ereignis, die Epoche zaehlt dann zweimal: sie wird nur auf Ungleichheit verglichen).
     if (name === 'loadstart' || name === 'emptied') lauf.epoche++;
+    // Regel PS: das Weiterspielen und der Quellenwechsel beenden die Schuld, jedes Zeichen einer Aenderung nimmt den Merker "sauber geprueft" weg (vor dem Zweig der Kopie).
+    if (name === 'play' || name === 'playing' || name === 'loadstart' || name === 'emptied') lauf.stoppSchuld = false;
+    if (lauf.stoppGeprueft && deckeZuBeiEreignis(name, el.currentTime, lauf.stoppGeprueft.ct)) lauf.stoppGeprueft = null;
     if (lauf.kopie) {
       if (deckeZuBeiEreignis(name, el.currentTime, lauf.kopie.ct)) this.kopieWeg(lauf, name as ZuGrund);
       return;
@@ -1158,6 +1260,8 @@ export class VideoTakt {
   private beendeLauf(lauf: VideoLauf): void {
     lauf.tot = true;
     lauf.sofortOffen = false;
+    lauf.stoppSchuld = false;
+    lauf.stoppGeprueft = null;
     this.haken.beiSauber?.(lauf.el, null);
     this.entwaffne(lauf);
     this.kopieWeg(lauf, 'emptied'); // M3: eine Kopie geht mit dem Lauf (Aushaengen, Vergessen, Abbau), nie verwaist

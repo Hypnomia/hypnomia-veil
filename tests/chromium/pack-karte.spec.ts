@@ -302,13 +302,17 @@ test('360 px: Karte ohne und mit Pack ohne waagrechtes Scrollen, alle Fingerziel
     const pruefe = () =>
       seite.evaluate(() => {
         const breit = document.documentElement.scrollWidth - document.documentElement.clientWidth;
-        const klein = [...document.querySelectorAll<HTMLElement>('#stand a.kauf-knopf, #stand a.kauf-verweis, #stand .pack-wahl-knopf, #stand button, #stand summary')]
+        const gemessen = [...document.querySelectorAll<HTMLElement>('#stand a.kauf-knopf, #stand a.kauf-verweis, #stand .pack-wahl-knopf, #stand button, #stand summary')]
           .filter((e) => e.getClientRects().length > 0)
-          .map((e) => ({ id: e.id || e.className, h: Math.round(e.getBoundingClientRect().height) }))
-          .filter((x) => x.h < 40);
-        return { breit, klein };
+          .map((e) => ({ id: e.id || e.className, h: Math.round(e.getBoundingClientRect().height) }));
+        const klein = gemessen.filter((x) => x.h < 40);
+        return { breit, klein, gemessen };
       });
+    // Ohne Pack steht der Kaufblock im Reiter Mia Pack. Ist der Reiter zu, hat kein Ziel ein Rechteck und die Messung waere leer: der Reiter wird vor der Messung geoeffnet.
+    await reiterFuer(seite, '#kauf-patreon');
+    await expect(seite.locator('#kauf-subscribestar')).toBeVisible();
     const ohne = await pruefe();
+    expect(ohne.gemessen.map((x) => x.id)).toEqual(expect.arrayContaining(['kauf-patreon', 'kauf-subscribestar', 'pack-wahl-knopf']));
     expect(ohne.breit).toBeLessThanOrEqual(0);
     expect(ohne.klein).toEqual([]);
     await seite.locator('#datei').setInputFiles(packPfad);
@@ -317,12 +321,13 @@ test('360 px: Karte ohne und mit Pack ohne waagrechtes Scrollen, alle Fingerziel
     await reiterFuer(seite, '#pack-bildreihe img');
     await expect(seite.locator('#pack-bildreihe img').first()).toBeVisible();
     const mit = await pruefe();
+    expect(mit.gemessen.map((x) => x.id)).toEqual(expect.arrayContaining(['lizenz-zeigen', 'datei-summary', 'entfernen']));
     expect(mit.breit).toBeLessThanOrEqual(0);
     expect(mit.klein).toEqual([]);
     await seite.locator('#stand').screenshot({ path: path.join(ordner, 'karte-360.png') });
     await seite.locator('#entfernen').click();
     await seite.locator('#entfernen-ja').click();
-    console.log('360 px: kein waagrechtes Scrollen, Fingerziele >= 40 px (ohne und mit Pack)');
+    console.log(`360 px: kein waagrechtes Scrollen, Fingerziele >= 40 px (ohne und mit Pack); gemessen ohne Pack ${ohne.gemessen.length}: ${ohne.gemessen.map((x) => `${x.id} ${x.h}`).join(', ')}; mit Pack ${mit.gemessen.length}: ${mit.gemessen.map((x) => `${x.id} ${x.h}`).join(', ')}`);
   } finally {
     await seite.close();
   }

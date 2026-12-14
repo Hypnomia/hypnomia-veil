@@ -18,6 +18,9 @@ import {
   zaehlerBeiSeekingImStand,
   posterAenderungWirkt,
   neuBeurteilenBeiBildmasse,
+  stoppSchuldet,
+  tilgtStoppSchuld,
+  waehleStoppStart,
 } from '../../src/schleier/video-standbild.ts';
 
 const fakten = (aus = {}) => ({
@@ -336,4 +339,117 @@ test('P11: keine Neubeurteilung ohne Bildmasse, mit Lauf, oder wenn das Video ni
   assert.equal(neuBeurteilenBeiBildmasse(true, 0, false), false);
   assert.equal(neuBeurteilenBeiBildmasse(true, 640, true), false);
   assert.equal(neuBeurteilenBeiBildmasse(false, 640, false), false);
+});
+
+// ---------- Regel PS: Pruefung beim Anhalten eines freien Videos ----------
+
+const stoppFakten = (aus = {}) => ({ soll: 'frei', schnell: false, merker: null, ct: 3.7, epoche: 1, quelle: 'blob:a', ...aus });
+const merkerGleich = { ct: 3.7, epoche: 1, quelle: 'blob:a' };
+
+test('PS1: ein freies Video ohne Merker schuldet beim Anhalten eine Pruefung', () => {
+  assert.equal(stoppSchuldet(stoppFakten()), true);
+});
+
+test('PS1: ein verdecktes Video und ein Zonen-Video schulden nichts (F1)', () => {
+  assert.equal(stoppSchuldet(stoppFakten({ soll: 'verdeckt' })), false);
+  assert.equal(stoppSchuldet(stoppFakten({ schnell: true })), false);
+  assert.equal(stoppSchuldet(stoppFakten({ soll: 'verdeckt', merker: merkerGleich })), false);
+});
+
+test('PS1: ein Merker mit gleicher Zeit, Epoche und Quelle nimmt die Schuld weg (das stehende Bild ist schon sauber geprueft)', () => {
+  assert.equal(stoppSchuldet(stoppFakten({ merker: merkerGleich })), false);
+});
+
+test('PS1: eine Abweichung in Zeit, Epoche oder Quelle gegenueber dem Merker: die Schuld bleibt', () => {
+  assert.equal(stoppSchuldet(stoppFakten({ merker: { ...merkerGleich, ct: 3.8 } })), true);
+  assert.equal(stoppSchuldet(stoppFakten({ merker: { ...merkerGleich, epoche: 2 } })), true);
+  assert.equal(stoppSchuldet(stoppFakten({ merker: { ...merkerGleich, quelle: 'blob:b' } })), true);
+});
+
+const stoppStart = (aus = {}) => ({ steht: true, ct: 3.7, epoche: 1, quelle: 'blob:a', sprung: 2, ...aus });
+const stoppJetzt = (aus = {}) => ({ steht: true, seeking: false, ct: 3.7, epoche: 1, quelle: 'blob:a', sprung: 2, ...aus });
+
+test('PS4: eine Aufnahme im Lauf tilgt die Schuld nie, auch wenn bei der Antwort alles gleich ist', () => {
+  assert.equal(tilgtStoppSchuld(stoppStart({ steht: false }), stoppJetzt()), false);
+});
+
+test('PS4: Aufnahme im Stand und alles gleich: getilgt', () => {
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt()), true);
+});
+
+test('PS4: je eine Abweichung (steht, Zeit, Epoche, Quelle, seeking, Sprung) tilgt nicht', () => {
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt({ steht: false })), false);
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt({ ct: 3.71 })), false);
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt({ epoche: 2 })), false);
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt({ quelle: 'blob:b' })), false);
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt({ seeking: true })), false);
+  assert.equal(tilgtStoppSchuld(stoppStart(), stoppJetzt({ sprung: 3 })), false);
+});
+
+// ---------- Regel PS7: hoechstens ein Stopp-Start je Taktzeit ----------
+
+const wahlFakten = (aus = {}) => ({ jetzt: 5000, altGrund: false, fruehAlt: 6000, schuld: false, fruehStopp: 6000, ...aus });
+
+test('PS7: alter Grund und fruehAlt erreicht: Start alt, auch wenn der Stopp-Grund ebenfalls reif ist', () => {
+  assert.equal(waehleStoppStart(wahlFakten({ altGrund: true, fruehAlt: 5000 })), 'alt');
+  assert.equal(waehleStoppStart(wahlFakten({ altGrund: true, fruehAlt: 4000, schuld: true, fruehStopp: 4000 })), 'alt');
+});
+
+test('PS7: nur der Stopp-Grund reif: Start stopp', () => {
+  assert.equal(waehleStoppStart(wahlFakten({ schuld: true, fruehStopp: 5000 })), 'stopp');
+  assert.equal(waehleStoppStart(wahlFakten({ altGrund: true, fruehAlt: 6000, schuld: true, fruehStopp: 4000 })), 'stopp');
+});
+
+test('PS7: nichts reif: warten bis zum Minimum der geltenden Zeiten', () => {
+  assert.deepEqual(waehleStoppStart(wahlFakten({ altGrund: true, fruehAlt: 5400 })), { warteBis: 5400 });
+  assert.deepEqual(waehleStoppStart(wahlFakten({ schuld: true, fruehStopp: 5700 })), { warteBis: 5700 });
+  assert.deepEqual(waehleStoppStart(wahlFakten({ altGrund: true, fruehAlt: 5400, schuld: true, fruehStopp: 5200 })), { warteBis: 5200 });
+  assert.deepEqual(waehleStoppStart(wahlFakten({ altGrund: true, fruehAlt: 5400, schuld: true, fruehStopp: 6100 })), { warteBis: 5400 });
+});
+
+test('PS7: gilt keiner der beiden Gruende, gibt es nichts zu warten', () => {
+  assert.deepEqual(waehleStoppStart(wahlFakten()), { warteBis: Number.POSITIVE_INFINITY });
+  // Ein Zeitpunkt eines Grundes, der nicht gilt, zaehlt nicht.
+  assert.deepEqual(waehleStoppStart(wahlFakten({ fruehAlt: 5100, fruehStopp: 5100 })), { warteBis: Number.POSITIVE_INFINITY });
+});
+
+test('PS7 (a): eine Folge von Schulden alle 200 ms ueber 3 s ohne alten Grund gibt hoechstens einen Stopp-Start je Taktzeit', () => {
+  const TAKT = 1000;
+  let letzterStopp = Number.NEGATIVE_INFINITY;
+  const starts = [];
+  for (let t = 0; t < 3000; t += 10) {
+    // die Schuld steht ununterbrochen (jedes pause erzeugt eine neue), nie ein alter Grund
+    const w = waehleStoppStart({ jetzt: t, altGrund: false, fruehAlt: Number.NEGATIVE_INFINITY, schuld: true, fruehStopp: letzterStopp + TAKT });
+    if (w === 'stopp') {
+      starts.push(t);
+      letzterStopp = t;
+    }
+  }
+  assert.ok(starts.length <= 3, `Stopp-Starts ${JSON.stringify(starts)}`);
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= TAKT, `Abstand ${starts[i] - starts[i - 1]}`);
+});
+
+test('PS7 (b): mit altem Grund (Sprung im Stand bei offener Schuld) startet alt nie spaeter als fruehAlt und nie frueher, Stopp-Starts hoechstens einer je Taktzeit', () => {
+  const TAKT = 1000;
+  let letzterStart = 0; // ein alter Start liegt bei 0
+  let letzterStopp = Number.NEGATIVE_INFINITY;
+  const alt = [];
+  const stopp = [];
+  for (let t = 0; t <= 2000; t += 10) {
+    // seeked alle 150 ms: der alte Grund gilt ununterbrochen, die Schuld steht
+    const fruehAlt = letzterStart + TAKT;
+    const w = waehleStoppStart({ jetzt: t, altGrund: true, fruehAlt, schuld: true, fruehStopp: letzterStopp + TAKT });
+    if (w === 'alt') {
+      assert.ok(t >= fruehAlt && t - fruehAlt < 10, `alt bei ${t}, fruehAlt ${fruehAlt}`);
+      alt.push(t);
+      letzterStart = t;
+    } else if (w === 'stopp') {
+      assert.ok(t < fruehAlt, 'stopp nur, wenn alt noch nicht reif ist');
+      stopp.push(t);
+      letzterStopp = t;
+    }
+  }
+  assert.deepEqual(alt, [1000, 2000]);
+  for (let i = 1; i < stopp.length; i++) assert.ok(stopp[i] - stopp[i - 1] >= TAKT);
+  assert.ok(alt.length + stopp.length <= 5, `Starts alt ${JSON.stringify(alt)}, stopp ${JSON.stringify(stopp)}`);
 });

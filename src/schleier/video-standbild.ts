@@ -222,6 +222,94 @@ export function zaehlerBeiSeekingImStand(steht: boolean, aktuell: number): numbe
   return steht ? 0 : aktuell;
 }
 
+// ---------- Pruefung beim Anhalten eines freien Videos (Regel PS) ----------
+
+// Das Bild, das die letzte saubere Pruefung im Stand gelesen hat (Zeit, Epoche der Quelle, Quelle).
+export interface StoppMerker {
+  ct: number;
+  epoche: number;
+  quelle: string;
+}
+
+export interface StoppFakten {
+  // Urteil nach der Hysterese (`lauf.soll`): nur `frei` zeigt sichtbaren Bildinhalt (F1).
+  soll: 'frei' | 'verdeckt';
+  // Zonen-Video: die Leinwand fordert bei pause selbst eine Sofortpruefung an.
+  schnell: boolean;
+  merker: StoppMerker | null;
+  ct: number;
+  epoche: number;
+  quelle: string;
+}
+
+// PS1: bei pause und ended schuldet ein freies Video ohne Leinwand eine Sofortpruefung des stehenden Bilds, ausser das stehende Bild ist nachweislich das Bild, das die letzte
+// saubere Pruefung gelesen hat (gleiche Zeit, Epoche und Quelle, und der Merker ist nie durch ein Zeichen einer Aenderung gefallen). Im Zweifel wird geprueft.
+export function stoppSchuldet(f: StoppFakten): boolean {
+  if (f.soll !== 'frei' || f.schnell) return false;
+  const m = f.merker;
+  if (m && m.ct === f.ct && m.epoche === f.epoche && m.quelle === f.quelle) return false;
+  return true;
+}
+
+// Was beim Start einer Pruefung (im Augenblick, in dem die Pixel gelesen werden) und was bei ihrer Antwort galt.
+export interface StoppStart {
+  steht: boolean;
+  ct: number;
+  epoche: number;
+  quelle: string;
+  sprung: number;
+}
+export interface StoppJetzt {
+  steht: boolean;
+  seeking: boolean;
+  ct: number;
+  epoche: number;
+  quelle: string;
+  sprung: number;
+}
+
+// PS4: eine Antwort tilgt die Schuld nur, wenn ihre Aufnahme im Stand lag und von der Aufnahme bis zur Antwort alles gleich blieb: das Video steht noch, Zeit, Epoche und
+// Quelle sind gleich, kein Sprung laeuft, der Sprungzaehler ist gleich. Im Zweifel nicht getilgt.
+export function tilgtStoppSchuld(start: StoppStart, jetzt: StoppJetzt): boolean {
+  return (
+    start.steht &&
+    jetzt.steht &&
+    !jetzt.seeking &&
+    jetzt.ct === start.ct &&
+    jetzt.epoche === start.epoche &&
+    jetzt.quelle === start.quelle &&
+    jetzt.sprung === start.sprung
+  );
+}
+
+// ---------- Regel PS7: hoechstens eine Pruefung je Video und Taktzeit ohne Mindestabstand ----------
+
+export interface StoppWahlFakten {
+  jetzt: number;
+  // Der alte Grund (genau die Bedingung von vor der Regel PS): das Video ist pruefbar, im Stand nur bei einer Sofortpruefung.
+  altGrund: boolean;
+  // Fruehester Start des alten Grundes: letzter Start des Videos plus Abstand (Takt, Schnitt oder Zonen-Video).
+  fruehAlt: number;
+  // Der Stopp-Grund: die Schuld steht, das Video steht und ist pruefbar wie bei einer Sofortpruefung.
+  schuld: boolean;
+  // Fruehester Start des Stopp-Grundes: letzter Stopp-Start des Videos plus eine Taktzeit.
+  fruehStopp: number;
+}
+
+export type StoppWahl = 'alt' | 'stopp' | { warteBis: number };
+
+// Je Lauf gibt es zwei Gruende fuer einen Start. Der alte Grund laeuft genau wie vor der Regel PS (verschiebt den Bezug des Mindestabstands, kein Vorrang). Der Stopp-Grund
+// verschiebt ihn nicht und hat Vorrang im Budget, darf aber hoechstens einmal je Taktzeit starten. Gilt keiner von beiden, gibt es nichts zu warten (warteBis unendlich, der Aufrufer
+// nimmt den Lauf dann aus der Liste).
+export function waehleStoppStart(f: StoppWahlFakten): StoppWahl {
+  if (f.altGrund && f.jetzt >= f.fruehAlt) return 'alt';
+  if (f.schuld && f.jetzt >= f.fruehStopp) return 'stopp';
+  const zeiten: number[] = [];
+  if (f.altGrund) zeiten.push(f.fruehAlt);
+  if (f.schuld) zeiten.push(f.fruehStopp);
+  return { warteBis: zeiten.length ? Math.min(...zeiten) : Number.POSITIVE_INFINITY };
+}
+
 // ---------- Poster-Aenderung und Bildmasse (E3d, Nachtrag 2) ----------
 
 // P9: eine Aenderung des `poster`-Attributs wirkt nur, wenn das Video sein Poster zeigte oder zeigen koennte (nie gespielt oder ohne Bildmasse). Hat es schon gespielt und Bildmasse,

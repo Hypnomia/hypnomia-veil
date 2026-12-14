@@ -16,6 +16,15 @@
           }
         }).observe(document, { subtree: true, attributes: true, attributeFilter: ['data-veil'] });
         window.addEventListener('load', function () { window.__load = performance.now(); }, { once: true });
+        // Protokoll der Ereignisse der Videos (Regel PS): window.__ereignisse = [{ n (Name), t, id, ct, paused, ended }] fuer play, playing, pause, ended, seeking, seeked.
+        window.__ereignisse = [];
+        ['play', 'playing', 'pause', 'ended', 'seeking', 'seeked'].forEach(function (name) {
+          document.addEventListener(name, function (e) {
+            var v = e.target;
+            if (!v || v.localName !== 'video') return;
+            window.__ereignisse.push({ n: name, t: performance.now(), id: v.id, ct: v.currentTime, paused: v.paused, ended: v.ended });
+          }, true);
+        });
       })();
     </script>
     <title>Veil Video-Lauf-Testseite</title>
@@ -34,6 +43,10 @@
          Farbverlaeufen (harmlose Schnitte), der Treffer beginnt mit einem harten Schnitt bei 3 s.
          Die Videos legt der Test selbst an: window.neuesVideo({ id, autoplay, abspielen, unten, preload, springe }); window.neueQuelle() liefert eine frische Adresse. Mit ?modus=spaet steht schon beim
          Parsen ein Autoplay-Video #spaet ohne Quelle da, die Quelle kommt 1,5 s nach load.
+         Mit ?modus=blende (Regel PS): neutral 0 bis 3,0 s, lineare Blende von neutral auf das Testbild 3,0 bis 3,5 s, Testbild 3,5 bis 6 s, neutral 6 bis 10 s.
+         Mit ?modus=ende (Regel PS): neutral 0 bis 2,0 s, harter Schnitt, Testbild 2,0 bis 2,6 s, die Aufnahme endet bei 2,6 s (das letzte Bild ist das Testbild).
+         Mit ?modus=endbild (Regel PS): neutral 0 bis 0,5 s, harter Schnitt, Testbild 0,5 bis 1,0 s, die Aufnahme endet bei 1,0 s (bei Geschwindigkeit 16 liegen Schnitt und Ende rund 31 und 62 ms nach play, das zuletzt gezeigte Bild ist sehr wahrscheinlich ein Trefferbild; Chromium laesst bei hoher Geschwindigkeit die letzten Bilder aus).
+         window.spieleBis(v, sekunden) spielt ein Video ab und haelt es beim ersten gezeigten Bild mit Medienzeit ab `sekunden` an (Antwort: { ct, t }).
          Auf jedem Bild bewegt sich ein kleiner Punkt, damit der Browser auch im Treffer-Abschnitt laufend neue Einzelbilder liefert. -->
     <div id="platz"></div>
     <div id="abstand"></div>
@@ -45,12 +58,14 @@
         var modus = param.get('modus') || '';
         var platz = document.getElementById('platz');
         var unten = document.getElementById('unten');
-        var SCHLUESSEL = 'video-lauf-1:' + bild + ':' + (modus === 'zuerst' ? 'zuerst' : modus === 'schnitt' ? 'schnitt' : 'standard');
+        var SCHLUESSEL = 'video-lauf-1:' + bild + ':' + (modus === 'zuerst' || modus === 'schnitt' || modus === 'blende' || modus === 'ende' || modus === 'endbild' ? modus : 'standard');
         // Standard: neutral 0 bis 3 s, Treffer 3 bis 6 s, neutral 6 bis 10 s. Mit ?modus=zuerst: Treffer 0 bis 1,5 s, neutral bis 6 s (Firefox springt in
         // Aufnahmen ohne Suchindex nur auf Schluesselbilder, meist das erste: dort liegt dann der Treffer).
-        var TREFFER_VON = modus === 'zuerst' ? 0 : 3000;
-        var TREFFER_BIS = modus === 'zuerst' ? 1500 : 6000;
-        var DAUER_MS = modus === 'zuerst' ? 6000 : 10000;
+        var TREFFER_VON = modus === 'zuerst' ? 0 : modus === 'ende' ? 2000 : modus === 'endbild' ? 500 : modus === 'blende' ? 3500 : 3000;
+        var TREFFER_BIS = modus === 'zuerst' ? 1500 : modus === 'ende' || modus === 'endbild' ? 1e9 : 6000;
+        var DAUER_MS = modus === 'zuerst' ? 6000 : modus === 'ende' ? 2600 : modus === 'endbild' ? 1000 : 10000;
+        // ?modus=blende: ab hier wird das Testbild linear eingeblendet, bis es bei TREFFER_VON voll da ist.
+        var BLENDE_VON = modus === 'blende' ? 3000 : -1;
         var adresse = null;
         var filmBlob = null;
 
@@ -95,7 +110,14 @@
               var t = performance.now() - t0;
               if (t >= TREFFER_VON && t < TREFFER_BIS) g.drawImage(img, 0, 0, b, h);
               // ?modus=schnitt: ausserhalb des Treffers harmlose harte Schnitte (alle 600 ms zwischen zwei Farbverlaeufen), der Treffer kommt mit einem Schnitt bei 3 s
-              else farbverlauf(g, b, h, modus === 'schnitt' ? (Math.floor(t / 600) % 2 ? 40 : 220) : (t / 25) % 360);
+              else {
+                farbverlauf(g, b, h, modus === 'schnitt' ? (Math.floor(t / 600) % 2 ? 40 : 220) : (t / 25) % 360);
+                if (BLENDE_VON >= 0 && t >= BLENDE_VON && t < TREFFER_VON) {
+                  g.globalAlpha = (t - BLENDE_VON) / (TREFFER_VON - BLENDE_VON);
+                  g.drawImage(img, 0, 0, b, h);
+                  g.globalAlpha = 1;
+                }
+              }
               g.fillStyle = '#000';
               g.fillRect((t / 10) % (b - 8), h - 8, 8, 8);
               // Kennfeld oben links: rot im Treffer-Abschnitt, blau sonst (fuer treffersuche).
@@ -159,7 +181,7 @@
           var v = document.createElement('video');
           v.id = opt.id;
           v.muted = true;
-          v.loop = true;
+          v.loop = opt.schleife !== false;
           v.setAttribute('playsinline', '');
           if (opt.autoplay) v.autoplay = true;
           if (opt.preload) v.preload = opt.preload;
@@ -170,6 +192,74 @@
           v.src = adresse;
           if (opt.abspielen !== false) v.play().catch(function () {});
           return v;
+        };
+
+        // Regel PS: mittlerer Helligkeitsunterschied benachbarter Bildpunkte des gezeigten Bilds (Leinwand 240 x 180, nur Zahlen), dasselbe Mass wie "kante" der Tests.
+        window.kanteJetzt = function (v) {
+          var c = document.createElement('canvas');
+          c.width = 240;
+          c.height = 180;
+          var g = c.getContext('2d');
+          g.drawImage(v, 0, 0, 240, 180);
+          var d = g.getImageData(0, 0, 240, 180).data;
+          var summe = 0;
+          var n = 0;
+          for (var y = 0; y < 180; y++) for (var x = 0; x < 239; x++) {
+            var i = (y * 240 + x) * 4;
+            var h1 = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+            var h2 = 0.299 * d[i + 4] + 0.587 * d[i + 5] + 0.114 * d[i + 6];
+            summe += Math.abs(h1 - h2);
+            n++;
+          }
+          return summe / n;
+        };
+
+        // Regel PS (Diagnose): liest das Kennfeld oben links im gezeigten Bild (die Aufnahme malt dort 12 x 12 Bildpunkte, rot im Treffer-Abschnitt, blau sonst) und mittelt nur die Mitte
+        // des Felds. Die Leinwand hat die Groesse des Videos, damit das Feld 1:1 liegt. Liest das Bild des Videos, nicht die Darstellung (ein verdecktes Video stoert nicht).
+        window.kennfeldJetzt = function (v) {
+          var c = document.createElement('canvas');
+          c.width = v.videoWidth || 1;
+          c.height = v.videoHeight || 1;
+          var g = c.getContext('2d');
+          g.drawImage(v, 0, 0);
+          var d = g.getImageData(4, 4, 5, 5).data;
+          var r = 0;
+          var gr = 0;
+          var b = 0;
+          var n = d.length / 4;
+          for (var i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+          r = Math.round(r / n);
+          gr = Math.round(gr / n);
+          b = Math.round(b / n);
+          return { r: r, g: gr, b: b, rot: r > 150 && b < 100, blau: b > 150 && r < 100 };
+        };
+
+        // Regel PS: spielt das Video ab und haelt es beim ersten gezeigten Bild an, dessen Medienzeit mindestens `schwelle` Sekunden betraegt
+        // (requestVideoFrameCallback, sonst requestAnimationFrame und currentTime). Antwort: { ct, t } im Augenblick des Anhaltens.
+        window.spieleBis = function (v, schwelle) {
+          return new Promise(function (fertig) {
+            var erledigt = false;
+            var halte = function (ct) {
+              if (erledigt) return;
+              erledigt = true;
+              v.pause();
+              fertig({ ct: ct, t: performance.now() });
+            };
+            if (typeof v.requestVideoFrameCallback === 'function') {
+              var schritt = function (jetzt, meta) {
+                if (meta.mediaTime >= schwelle) halte(meta.mediaTime);
+                else v.requestVideoFrameCallback(schritt);
+              };
+              v.requestVideoFrameCallback(schritt);
+            } else {
+              var rahmen = function () {
+                if (v.currentTime >= schwelle) halte(v.currentTime);
+                else requestAnimationFrame(rahmen);
+              };
+              requestAnimationFrame(rahmen);
+            }
+            v.play().catch(function () {});
+          });
         };
 
         // Liest das Kennfeld oben links im gezeigten Bild: true = rot (Treffer-Abschnitt), false = blau.

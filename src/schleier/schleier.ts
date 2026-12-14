@@ -636,7 +636,7 @@ export function starteSchleier(ctx: KontextLeicht): void {
         const r = await pruefeVideoBild(el);
         return r === 'leer' ? 'unlesbar' : r;
       },
-      beiStart: (art, zeit) => status.zaehleVideoStart(art, zeit),
+      beiStart: (art, zeit, el) => status.zaehleVideoStart(art, zeit, el.id),
       beiFrist: () => {
         status.videoFristen++;
         status.plane();

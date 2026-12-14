@@ -21,7 +21,7 @@ export interface StatusAnzeige extends Zaehlung {
   videoBildWarte: number;
   // Beginn der letzten 64 Video-Pruefungen (performance.now() des Content-Scripts, vom Content-Script selbst gestempelt) mit der Art:
   // erst = erste Pruefung eines Videos, takt = Nachpruefung.
-  videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }>;
+  videoZeiten: Array<{ t: number; art: 'erst' | 'takt'; kennung: string }>;
   // Testhaken: die letzten 256 Freigaben von Videos im Takt (Kennung, Stempel der Blitz-Sperre `vor`, Zeit nach der Rueckkehr von wende `nach`, performance.now()).
   videoFreigaben: Array<{ id: string; vor: number; nach: number }>;
   // Zonen-Leinwand (Bauplan Video-Zonen): gemalte Bilder, davon ganz gedeckte (Mosaik ueber das ganze Bild), Pruefungen im Zonen-Modus,
@@ -151,7 +151,7 @@ export class Status {
   bewegtUnklar = 0;
   klasseAusSpeicher = 0;
   readonly zonen: VideoZonenZaehler = { bilder: 0, ganz: 0, pruefungen: 0, rtt: [], ms: 0, msBilder: 0, msGrau: 0, msVerfolgung: 0, msMalen: 0, rueckfall: [] };
-  private videoZeiten: Array<{ t: number; art: 'erst' | 'takt' }> = [];
+  private videoZeiten: Array<{ t: number; art: 'erst' | 'takt'; kennung: string }> = [];
   private videoFreigaben: Array<{ id: string; vor: number; nach: number }> = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -159,10 +159,10 @@ export class Status {
 
   // Eine Video-Pruefung beginnt (Zaehler und Zeitstempel fuer den Testhaken).
   // `zeit` ist derselbe Augenblick, den das Budget zaehlt (ohne Rundung): so misst der Test genau das Fenster, das das Budget begrenzt.
-  zaehleVideoStart(art: 'erst' | 'takt', zeit: number): void {
+  zaehleVideoStart(art: 'erst' | 'takt', zeit: number, kennung = ''): void {
     this.videoPruefungen++;
     if (this.aktiv) {
-      this.videoZeiten.push({ t: zeit, art });
+      this.videoZeiten.push({ t: zeit, art, kennung });
       if (this.videoZeiten.length > 64) this.videoZeiten.shift();
     }
     this.plane();
